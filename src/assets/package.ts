@@ -23,9 +23,9 @@ export function exportProject(
   for (let i = 0; i < magic.length; i++) header.setUint8(i, magic.charCodeAt(i))
   header.setUint32(8, packageVersion, true)
   header.setUint32(12, json.size, true)
-  const images = doc.assets.map((asset) => pool.blob(asset))
+  const payloads = doc.assets.map((asset) => pool.blob(asset))
   return {
-    blob: new Blob([header.buffer, json, ...images], { type: 'application/octet-stream' }),
+    blob: new Blob([header.buffer, json, ...payloads], { type: 'application/octet-stream' }),
     ext: 'kinetic',
   }
 }
@@ -53,7 +53,7 @@ export async function importProject(
 ): Promise<SceneDocument> {
   signal?.throwIfAborted()
   if (file.size > maxPackageBytes)
-    invalid('Project package exceeds the 16 MiB document and 48 MiB image budgets.')
+    invalid('Project package exceeds the 16 MiB document and 48 MiB asset budgets.')
   const header = new DataView(await file.slice(0, headerSize).arrayBuffer())
   signal?.throwIfAborted()
   const signature = String.fromCharCode(
@@ -62,7 +62,7 @@ export async function importProject(
   if (signature !== magic) {
     const doc = await readScene(file, signal)
     if (doc.assets?.length)
-      invalid('This JSON file has image references without image data. Open the complete .kinetic package.')
+      invalid('This JSON file has asset references without their data. Open the complete .kinetic package.')
     return doc
   }
   if (header.byteLength !== headerSize) invalid('Incomplete .kinetic package header.')
@@ -74,16 +74,16 @@ export async function importProject(
   const doc = await readScene(file.slice(headerSize, headerSize + length), signal)
   assertAssetBudget(doc.assets)
   if (!doc.assets?.length)
-    invalid('The package contains no image manifest. Use .kinetic.json for projects without images.')
+    invalid('The package contains no asset manifest. Use .kinetic.json for projects without assets.')
   let offset = headerSize + length
-  const images = doc.assets.map((asset) => {
+  const payloads = doc.assets.map((asset) => {
     const start = offset
     offset += asset.size
     if (offset > file.size) invalid(`The package ends before “${asset.name}” is complete.`)
     return file.slice(start, offset, asset.mime)
   })
-  if (offset !== file.size) invalid('Unexpected trailing data after the last image in this package.')
-  await pool.hydrate(doc, images, signal)
+  if (offset !== file.size) invalid('Unexpected trailing data after the last asset in this package.')
+  await pool.hydrate(doc, payloads, signal)
   signal?.throwIfAborted()
   return doc
 }

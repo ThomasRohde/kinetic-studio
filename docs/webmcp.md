@@ -1,6 +1,6 @@
 # WebMCP reference
 
-Kinetic Studio offers fifteen tools on the active project. Start with `studio_describe({})`, then `scene_inspect({})`. See the [agent guide](agent-guide.md) for a worked example and ready-to-use prompts.
+Kinetic Studio offers eighteen tools on the active project. Start with `studio_describe({})`, then `scene_inspect({})`. See the [agent guide](agent-guide.md) for a worked example and ready-to-use prompts.
 
 The [adapter](../src/agent/bridge.ts) owns browser registration, cancellation and teardown. The [tool handlers](../src/agent/tools.ts) call the same scene store, modeling worker and viewport services as the editor. There is no separate AI service or network endpoint to configure.
 
@@ -10,7 +10,7 @@ Use JSON objects. Strings in project names, labels, diagnostics, materials and s
 
 - Most responses include `ok`, `projectId`, `revision` and `selectionRevision`. A read reports the revision it observed. Check `ok` even when the host reports transport success. A host may wrap a result as JSON text.
 - Every change needs the current `projectId` and integer `revision`. Copy them from a successful read or write. Re-inspect after a conflict or project switch. Never increment the revision yourself.
-- If the request depends on the selection, inspect `detail: "selection"` and retain **all three** stamps. `scene_apply`, `motion_define` and `material_apply` accept `selectionRevision`. It changes independently when selection or its order changes. Pin the intended IDs as well. If the selection changes while you work, stop and inspect before proposing another edit. Never retarget a pending edit to whatever happens to be selected next.
+- If the request depends on the selection, inspect `detail: "selection"` and retain **all three** stamps. `scene_apply`, `motion_define`, `material_apply` and `sound_apply` accept `selectionRevision`. It changes independently when selection or its order changes. Pin the intended IDs as well. If the selection changes while you work, stop and inspect before proposing another edit. Never retarget a pending edit to whatever happens to be selected next.
 - A batch succeeds as a unit after validation and geometry preparation. One document edit creates one undo entry. Selection alone, playback, framing and export review do not advance the revision.
 - Document IDs are stable. Object and motion IDs each have their own namespace. Use 1–96 ASCII letters, digits, dots, colons, underscores or hyphens, beginning with a letter or digit. Names are editable, 1–128 characters.
 - Use millimetres, seconds and degrees. The scene is right-handed with Z up. XYZ Euler rotations and scale act around an object-local pivot. Position is a translation in the parent frame.
@@ -20,7 +20,7 @@ Use JSON objects. Strings in project names, labels, diagnostics, materials and s
 
 | Tool               | Arguments                                                                                        | What to use                                                                                                                                                                                                                                                                                                                |
 | ------------------ | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `studio_describe`  | Optional `topic`                                                                                 | `overview` returns the project stamp and a runnable batch. `editing`, `geometry`, `sculta`, `motion`, `planetary`, `selection`, `materials`, `assets` and `physics` give examples and conventions.                                                                                                                         |
+| `studio_describe`  | Optional `topic`                                                                                 | `overview` returns the project stamp and a runnable batch. `editing`, `geometry`, `sculta`, `motion`, `planetary`, `selection`, `materials`, `assets`, `physics` and `sound` give examples and conventions.                                                                                                                         |
 | `scene_inspect`    | Optional `detail`, `ids` or `setId`, `motionId`, `assetId`, `time`, `explode`, `offset`, `limit` | Read the hierarchy, current selection, editable values, evaluated transforms or relationships. Modes are below.                                                                                                                                                                                                            |
 | `geometry_eval`    | `geometry`                                                                                       | Dry run through Sculta. Inspect `diagnostics` before committing the same definition in `scene_apply`. No change to the project or undo history.                                                                                                                                                                            |
 | `geometry_inspect` | `id`, optional `detail` and `offset`                                                             | `summary` returns local diagnostics. `source` returns Sculta-Pipe. `definition` returns the editable geometry as JSON text. A linked instance resolves its source solid.                                                                                                                                                   |
@@ -50,14 +50,14 @@ Include the project stamp in every call below except `scene_history` with `actio
 | Tool                 | Other inputs                                              | Effect                                                                                                                                                                                                 |
 | -------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `material_apply`     | `ids`, `setId` or selection stamp, one finish action      | Edit a group of solids atomically, with optional linked values.                                                                                                                                        |
-| `asset_import`       | `action` and transport fields                             | Open the image library, supply verified bytes, add walnut or rename an asset.                                                                                                                          |
+| `asset_import`       | `action` and transport fields                             | Open the image or recording library, supply verified bytes, add walnut or rename an asset.                                                                                                                          |
 | `simulation_control` | `action`, optional run and report fields                  | Run or review fixed steps, toggle collision shapes, reset, bake or discard.                                                                                                                            |
 | `scene_apply`        | `commands`, optional `label`                              | Commit 1–1,000 ordered commands. The response includes `applied`, up to 60 directly targeted IDs in `changed` and overall node and track counts.                                                       |
 | `motion_define`      | `motions`, optional `label`                               | Add or replace 1–1,000 complete motion records, matched by track ID. Use `scene_apply` to combine geometry and motion.                                                                                 |
 | `timeline_control`   | Optional `time`, `playing`, `speed`, `explode`            | Seek, play or pause, set speed from 0.05 to 8, or preview separation from 0 to 1. Send `explode: null` to restore timed tracks.                                                                        |
 | `camera_control`     | `action` plus `ids` or `patch`                            | `frame` fits a list of IDs or the whole assembly. `set` commits an undoable camera patch.                                                                                                              |
 | `scene_history`      | `action` defaults to `list`, `limit` defaults to 8 (1–30) | Reports `undo` and `redo` stacks newest first. `undo` and `redo` operate on one entry and only when its actor is `agent`. Revisiting a project starts fresh undo history.                              |
-| `project_export`     | `format`                                                  | Requests an export review dialog. Choose `project`, `glb` (still), `animated` (sampled GLB), `sculta`, `png` or `video`. Browser support affects video. A prepared dialog is not a completed download. |
+| `project_export`     | `format`                                                  | Requests an export review dialog. Choose `project`, `glb` (still), `animated` (sampled GLB), `sculta`, `png`, `wav` or `video`. Browser support affects video. A prepared dialog is not a completed download. |
 
 ### Finishes and image transport
 
@@ -126,6 +126,55 @@ if (!now.ok || now.projectId !== before.projectId || now.selectionRevision !== b
 // Check the intended IDs and current revision before sending material_apply.
 console.log(asset.id, asset.width, asset.height)
 ```
+
+### Sound tools
+
+Ask `studio_describe({"topic":"sound"})` for current presets, units, examples and binding kinds. Open the [acoustic material guide](acoustics.md) for per-control advice. Use the existing `timeline_control` for transport and `simulation_control` for preview and bake.
+
+| Tool | How to use it |
+| --- | --- |
+| `sound_inspect` | `detail` defaults to `summary`. Read `presets`, `profiles`, `sources`, `events`, `streams` or `levels`. Choose `ids` or `selected:true` to filter sources, events, streams and levels. Page with `offset` and `limit` (1–40, default 12) until `nextOffset` is null. A `time` in seconds sets the earliest event, includes streams still active at that point and selects the 40 ms bin for levels. |
+| `sound_apply` | Send a stamp and `ids`, a `setId` or the current selection stamp. One to 256 ordered IDs. Use `patch` for a partial change, `null` on a field to clear the override, `replace:true` to start fresh, `copyFrom` to copy a source or `reset:true` alone to remove the source. A `scale` of `major`, `minor` or `pentatonic` tunes in that order. Add `root` and `taper:true` to shorten upper decays by up to 34%. |
+| `sound_render` | Send the project stamp plus `start` and `duration` within the first 120 s. Returns levels for the requested interval at 48 kHz, including tails from earlier strikes. Reports peak, RMS, pre-limiter peak, compression, concurrent voices and up to ten loudest sources. Add `inline:true` for up to 3 s of WAV or `play:true` for up to 10 s of authorized monitoring. The default does neither. |
+
+An inspection shows the active take, warnings, dropped events, playback state and any measured output. Check `recording` and `previewId` before diagnosing a miss. For a strike, read `strikes` plus the two contact IDs, step and velocities when available. `levels` reports per-channel peaks before the master limiter when the monitor mix is ready. If unavailable, request a short offline render. A stale selection or revision requires another read.
+
+Example in a host-side adapter whose `call` function checks tool errors and unwraps the site's JSON. The user selects their bars first.
+
+```js
+const s = await call('sound_inspect', { detail: 'sources', selected: true })
+const change = await call('sound_apply', {
+  projectId: s.projectId, revision: s.revision, selectionRevision: s.selectionRevision,
+  patch: { preset: 'brass', decay: 1.75 }, scale: 'pentatonic', root: 'C4', taper: true,
+})
+const result = await call('sound_render', {
+  projectId: change.projectId, revision: change.revision, start: 0, duration: 1.5,
+})
+```
+
+For a mixed edit use `scene_apply`. Each command below is declarative. The example assumes a rotating part whose ID is `shaft`.
+
+```json
+[
+  { "op": "acousticProfile", "id": "drive", "patch": { "preset": "steel", "decay": 0.1 } },
+  { "op": "sound", "ids": ["shaft"], "patch": {
+    "profile": "drive", "gain": -12, "bindings": [
+      { "kind": "gear", "teeth": 24, "axis": "z" },
+      { "kind": "motor", "reference": 360, "axis": "z", "gain": -9 }
+    ]
+  } },
+  { "op": "mix", "patch": { "gain": -2, "room": 0.14, "spatial": 0.82, "seed": 42 } },
+  { "op": "timeline", "patch": { "loop": true, "loopRange": [0.2, 2] } }
+]
+```
+
+`bindings` replaces the whole list (up to eight). Inspect existing entries first. For authorized WAV or MP3 import set `media: "audio"` on `asset_import` actions `choose`, `inline` or `begin`. Use the [binary adapter](../scripts/transfer-audio.mjs) and attach the resulting ID in `patch.clip`, e.g. `{"assetId":"take","start":0.01,"end":0.32,"rate":1.1,"loop":false}`. See [recording limits](assets.md#working-with-recordings).
+
+#### Receiving audio
+
+- Opening a document never enables audio. The person at the editor must activate listening and unmute the mix before `play:true`. A project with any attached recording also requires **Sound → Recordings → Allow sample previews** for inline audio. Prefer offline levels when permission is absent.
+- An inline response has a `content` array with JSON metadata in a text block and a stereo PCM16 audio block (`audio/wav`). Only request this through a client that handles binary content outside the conversation. For ChatGPT desktop's in-app browser, parse the returned JSON in the client and pass the audio block to an audio-capable output. The tested Ternlet 1.22.1 bridge wrapped the result in a single text item. The [Ternlet journey](../tests/host/sound.mjs) decodes the nested block locally, verifies the WAV and writes it to a disposable directory. A normal chat-only client should request levels and open a user-reviewed WAV export instead.
+- Never paste raw encoded audio in chat. Report audition only after listening. A numerical report, a moving meter and an export dialog each establish different facts. For a production file, bake the desired simulation and use `project_export` with `format:"wav"` or `format:"video"`. Verify the downloaded file separately.
 
 ### Simulation
 
@@ -196,6 +245,7 @@ For the native Ternlet path on Windows, install Ternlet and WebView2, install pr
 pwsh -File scripts/ternlet/host.ps1 -Url 'http://127.0.0.1:4173/kinetic-studio/?new' -Journey scripts/ternlet/probe.mjs
 pwsh -File scripts/ternlet/host.ps1 -Url 'http://127.0.0.1:4173/kinetic-studio/?new'
 pwsh -File scripts/ternlet/host.ps1 -Url 'http://127.0.0.1:4173/kinetic-studio/?new=1' -Journey tests/host/phase2.mjs
+pwsh -File scripts/ternlet/host.ps1 -Url 'http://127.0.0.1:4173/kinetic-studio/?new=1' -Journey tests/host/sound.mjs
 ```
 
 Pass `-Exe` for a nonstandard installation or `-Journey` for another trusted local journey module. The default module is `tests/host/journey.mjs` and exports `async function run({tools,callTool,page})`. The [launcher](../scripts/ternlet/host.ps1) creates a disposable Windows profile under ignored `.test/ternlet-…`, grants that profile access to the supplied origin, and verifies the local endpoint owners. Use only a trusted studio URL. The origin grant is broader than a repository path.

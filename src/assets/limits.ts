@@ -1,5 +1,5 @@
 import { invalid } from '../core/errors'
-import type { ImageAsset } from '../core/schema'
+import type { ProjectAsset } from '../core/schema'
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
 export const MAX_ASSETS = 64
@@ -8,6 +8,26 @@ export const MAX_ASSET_EDGE = 4096
 export const MAX_ASSET_PIXELS = MAX_ASSET_EDGE ** 2
 export const MAX_TOTAL_ASSET_BYTES = 48 * 1024 ** 2
 export const MAX_TOTAL_ASSET_PIXELS = 2 * MAX_ASSET_PIXELS
+export const AUDIO_RATE = 48_000
+export const MAX_AUDIO_SECONDS = 120
+export const MAX_TOTAL_AUDIO_SECONDS = 180
+
+export function assertAudioSize(size: number) {
+  if (!Number.isSafeInteger(size) || size < 1) invalid('Choose a non-empty WAV or MP3 recording.')
+  if (size > MAX_ASSET_BYTES) invalid('Recording exceeds 8 MiB. Trim or compress it before importing.')
+}
+
+export function assertAudioFormat(channels: number, sampleRate: number, duration: number) {
+  if (
+    (channels !== 1 && channels !== 2) ||
+    !Number.isInteger(sampleRate) ||
+    sampleRate < 8000 ||
+    sampleRate > 192000
+  )
+    invalid('Choose mono or stereo audio at 8–192 kHz.')
+  if (!Number.isFinite(duration) || duration * AUDIO_RATE < 1 || duration > MAX_AUDIO_SECONDS)
+    invalid('Choose a non-empty recording up to 120 seconds long.')
+}
 
 export function assertImageSize(size: number) {
   if (!Number.isSafeInteger(size) || size < 1) invalid('Choose a non-empty PNG, JPEG or WebP image.')
@@ -22,25 +42,37 @@ export function assertDimensions(width: number, height: number) {
 }
 
 /** Check the whole manifest before reading or decoding any binary payloads. */
-export function assertAssetBudget(assets: readonly ImageAsset[] = []) {
+export function assertAssetBudget(assets: readonly ProjectAsset[] = []) {
   if (assets.length > MAX_ASSETS)
-    invalid('A project can contain up to 64 images. Remove unused images first.')
+    invalid('A project can contain up to 64 images and recordings combined. Remove unused assets first.')
   const ids = new Set<string>()
   const hashes = new Set<string>()
   let bytes = 0,
-    pixels = 0
+    pixels = 0,
+    frames = 0
   for (const asset of assets) {
     if (ids.has(asset.id)) invalid(`Duplicate asset ID “${asset.id}”.`)
-    if (hashes.has(asset.hash)) invalid(`Duplicate image “${asset.name}”. Reuse its existing asset ID.`)
+    if (hashes.has(asset.hash))
+      invalid(
+        `Duplicate ${'duration' in asset ? 'recording' : 'image'} “${asset.name}”. Reuse its existing asset ID.`,
+      )
     ids.add(asset.id)
     hashes.add(asset.hash)
-    assertImageSize(asset.size)
-    assertDimensions(asset.width, asset.height)
+    if ('duration' in asset) {
+      assertAudioSize(asset.size)
+      assertAudioFormat(asset.channels, asset.sampleRate, asset.duration)
+      frames += Math.round(asset.duration * AUDIO_RATE)
+    } else {
+      assertImageSize(asset.size)
+      assertDimensions(asset.width, asset.height)
+      pixels += asset.width * asset.height
+    }
     bytes += asset.size
-    pixels += asset.width * asset.height
   }
   if (bytes > MAX_TOTAL_ASSET_BYTES)
-    invalid('Project images exceed 48 MiB. Compress them or remove unused images.')
+    invalid('Project assets exceed 48 MiB. Compress them or remove unused assets.')
   if (pixels > MAX_TOTAL_ASSET_PIXELS)
     invalid('Project images exceed 33,554,432 pixels. Reduce their dimensions or remove unused images.')
+  if (frames > MAX_TOTAL_AUDIO_SECONDS * AUDIO_RATE)
+    invalid('Project recordings exceed 180 seconds. Trim them or remove unused recordings.')
 }

@@ -214,5 +214,22 @@ export function planetary() {
       },
     })
   commands.push({ op: 'timeline', patch: { duration: 12, loop: true, fps: 30 } })
+  commands.push(
+    {
+      op: 'sound',
+      ids: ['sun'],
+      patch: { preset: 'brass', gain: -3, bindings: [{ kind: 'gear', teeth: 24, phase: 7.5 }] },
+    },
+    {
+      op: 'sound',
+      ids: ['shaft'],
+      patch: {
+        preset: 'steel',
+        gain: -3,
+        bindings: [{ kind: 'motor', driveId: 'sun', reference: 240, note: 165 }],
+      },
+    },
+    { op: 'mix', patch: { room: 0.16, spatial: 0.72 } },
+  )
   return batches
 }

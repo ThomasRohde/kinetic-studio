@@ -9,6 +9,9 @@ export const MAX_STEPS = 14_400
 export const MAX_POSES = 48_000
 export const MAX_MESH_TRIANGLES = 100_000
 export const MAX_CONTACTS = 2_048
+export const MAX_ACOUSTIC_PAIRS = 8_192
+export const MAX_ACOUSTIC_FRAMES = 64_000
+export const ACOUSTIC_STRIDE = 12
 export const MAX_RUN_MS = 30_000
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/)
@@ -58,12 +61,29 @@ export const jointSchema = z.strictObject({
   limits: z.tuple([coordinate, coordinate]).optional(),
 })
 
+const colliderIndex = z
+  .int()
+  .min(0)
+  .max(MAX_COLLIDERS - 1)
+export const acousticSchema = z.strictObject({
+  version: z.literal(1),
+  pairs: z
+    .array(z.strictObject({ a: id, b: id, colliderA: colliderIndex, colliderB: colliderIndex }))
+    .max(MAX_ACOUSTIC_PAIRS),
+  values: z.array(z.int()).max(MAX_ACOUSTIC_FRAMES * ACOUSTIC_STRIDE),
+  overflow: z
+    .int()
+    .min(0)
+    .max((MAX_STEPS * MAX_COLLIDERS * (MAX_COLLIDERS - 1)) / 2),
+})
+
 // Each track is a dense sequence [local x, y, z, quaternion x, y, z, w].
 // The initial sample is included, so N steps always produce N + 1 poses.
 const recorded = z.number().min(-1e8).max(1e8)
 export const bakeSchema = z.strictObject({
   hz,
   steps: z.int().min(1).max(MAX_STEPS),
+  acoustic: acousticSchema.optional(),
   tracks: z
     .array(
       z.strictObject({
@@ -92,6 +112,8 @@ export type PhysicsJointInput = z.input<typeof jointSchema>
 export type Collider = z.output<typeof colliderSchema>
 export type ColliderInput = z.input<typeof colliderSchema>
 export type PhysicsBake = z.output<typeof bakeSchema>
+export type AcousticRecording = z.output<typeof acousticSchema>
+export type AcousticPair = AcousticRecording['pairs'][number]
 export type PhysicsBakeInput = z.input<typeof bakeSchema>
 export type PhysicsScene = z.output<typeof physicsSchema>
 export type PhysicsSceneInput = z.input<typeof physicsSchema>

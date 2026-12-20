@@ -25,6 +25,12 @@ The [integration test](../src/physics/engine.test.ts) checks these approximate r
 
 For a correction exercise, add a fixed 8 × 40 × 30 mm box named `barrier` at [64, 0, 50]. The marble should stall near X = 52. Inspect active contacts, remove the obstruction and rerun. `gateFixture(true)` includes this fault. The test checks that fixing it preserves the camera, selection and ramp geometry.
 
+## Hearing the take
+
+The **Sound** lane is built from recorded pressure, body motion and authored triggers. Give a body an [acoustic material](acoustics.md) and click **Enable sound**. Run the experiment, then click a strike to inspect both bodies, the step, closing speed, impulse and world point. The preview and accepted recording both support listening. Bake before exporting. A 2.0 recording contains poses only. Rerun and bake to capture contacts.
+
+The [acoustic recorder](physics-sound.md) is independent of the short diagnostic contact list. Editing a voice, note, recording, threshold, gain or loop range leaves the underlying take intact.
+
 ## Which system moves each part?
 
 | Body type   | Source of motion                                                      | Typical use                         |

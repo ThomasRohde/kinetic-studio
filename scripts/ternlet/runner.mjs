@@ -63,7 +63,9 @@ createInterface({ input: proc.stdout, crlfDelay: Infinity }).on('line', (line) =
   else call.resolve(msg.result)
 })
 const isSiteTool = (name) =>
-  /^(studio_|scene_|geometry_|motion_|timeline_|camera_|project_|asset_|material_|simulation_)/.test(name)
+  /^(studio_|scene_|geometry_|motion_|timeline_|camera_|project_|asset_|material_|simulation_|sound_)/.test(
+    name,
+  )
 async function tools() {
   const { tools } = await request('tools/list')
   return tools.filter((tool) => isSiteTool(tool.name))
@@ -76,11 +78,11 @@ async function raw(name, args = {}) {
 async function callTool(name, args = {}) {
   assert(isSiteTool(name), 'The acceptance journey can only invoke site tools.')
   const result = await raw(name, args)
-  if (name === 'scene_capture' && args.inline) {
+  if ((name === 'scene_capture' || name === 'sound_render') && args.inline) {
     // Leave the returned envelope intact. Record actual block types to
     // distinguish a delivered image from an image serialized as text.
     console.log(
-      'scene_capture blocks',
+      name + ' blocks',
       result.content.map((b) => b.type),
     )
     return result
@@ -101,7 +103,7 @@ try {
   const hello = await request('initialize', {
     protocolVersion: '2025-11-25',
     capabilities: {},
-    clientInfo: { name: 'kinetic-studio-journey', version: '2.0.0' },
+    clientInfo: { name: 'kinetic-studio-journey', version: '2.1.0' },
   })
   console.log('Ternlet MCP server', hello.serverInfo, hello.protocolVersion)
   assert(hello.capabilities?.tools)

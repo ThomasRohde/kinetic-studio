@@ -1,0 +1,39 @@
+# How Studio makes sound
+
+[Listen to a machine](https://thomasrohde.github.io/kinetic-studio/?example=aria) · [Design a voice](acoustics.md) · [Listen to the comparison](https://thomasrohde.github.io/kinetic-studio/listen/) · [Engine study](sound-research.md)
+
+A machine has one timeline. The renderer can move a gear to a time without advancing from zero. A ringing bar has a memory of earlier impacts. Studio resolves that difference by preparing a bounded stereo take away from the render thread. A seek moves the playback cursor within that take. A new export constructs its own take from the project's accepted data. Neither depends on frame delivery or the operating system's speaker mix.
+
+## From edit to output
+
+1. **Document**. [Sound commands](../src/sound/schema.ts) participate in validation, undo, redo, multi-selection and autosave. The only persisted audio inputs are settings, optional original media and [physical observations](physics-sound.md). A source targets a node ID. A local override wins over its shared voice. Source IDs remain independent of visual instancing.
+2. **Evidence**. The Rapier worker records contact samples from the solver. The [event planner](../src/sound/events.ts) runs separately on a sound worker. It coalesces multiple contacts at a seam for the same pair and tick. A single event can excite both objects. Pair debounce is 38 ms. Each object has a closing-speed threshold, 74 mm/s by default. Relative impact energy uses impulse times approach speed, with a square root and a velocity-sensitivity exponent. Rolling and sliding continue only on supported motion above 9 and 14 mm/s respectively. The planner records speed, slip, location and load over contiguous support intervals.
+3. **Motion**. The planner gathers the required animation parents and driver dependencies, samples motion at 120 Hz and includes authored key times to catch short reversals. It interpolates phase crossings within each interval. Authored angles retain turn count. Baked rotations integrate the shortest quaternion increments projected on the chosen parent axis at solver ticks. Crossings at the out point are excluded. Camera position and target have their own 40 Hz samples. Very fast oscillations, discontinuities or turns beyond half a revolution per solver sample cannot be reconstructed exactly.
+4. **Voices**. A version 1 score has timestamped hits with one or more strikes, an optional contact reference, and continuous streams of control points. The [SDT adapter](sdt.md) models excitation, free decay, rolling and scraping at 48 kHz. A seeded TypeScript voice integrates rotor phase with casing, brush and fan components. Imported [recordings](assets.md#working-with-recordings) use trim, interpolation, pitch and fades. A sample can replace the strike or layer over it. Motor and travel samples follow the speed envelope. A continuous bed stays independent of speed.
+5. **Mix**. A time-derived seed and a stable event order keep variation reproducible. The mixer interpolates source positions along streams and holds each impact at its world point. The camera's horizontal right vector defines left and right in Z-up millimetres. Equal-power panning softens toward the extremes and distance scaling stays between 0.42 and 1.3. A finite series of staggered reflections creates the room. A linked stereo soft knee above 0.56 keeps the sample peak below 0.863 at 48 kHz. Overs and the pre-limiter peak remain visible. A requested range includes the effect of earlier strikes. Its level and voice diagnostics refer to that range.
+6. **Delivery**. The [worker](../src/sound/worker.ts) transfers two float channels. A live worker keeps one dry set of stems for camera remixes. Dragging coalesces listener updates while synthesis finishes. File jobs own separate workers and are released on completion, failure or cancellation. [A movie](audio-export.md) muxes the offline mix and deterministic frames. No loopback recording, microphone or system volume changes are involved.
+
+## Transport and ownership
+
+[SoundDesk](../src/sound/desk.ts) manages one session. The **Enable sound** control creates or resumes the context under user activation. A single connected AudioBufferSource plays the current take. The context clock drives the viewport when listening. The first Play or Run waits at its requested start if the authorized take is still being prepared. Pause, failure or disabling sound releases the hold. A seek starts at the matching offset with existing tails, instead of firing earlier events. Scrubbing while paused stays quiet. Speed changes pitch and duration together. A loop uses audio-buffer loop points and a short raised-cosine taper around a cut. Exports always cover the full timeline.
+
+A short fade retires the prior source when the mix changes. An audition has a separate interruptible source. Disabling listening closes the context, meter and preview worker. Event inspection remains available without the device. Changing projects resets the listening and sample-sharing permissions. Simultaneous reads of a cold score share an inspection worker. Cancelling one reader leaves other readers intact. On source edits, stale event data is invalidated before recomputation. Muting, changing simulation or disabling the device silences the old take. A scene without voices starts no audio graph.
+
+The [stereo meter](../src/sound/meter.js) runs in an AudioWorklet. If the worklet cannot load, two AnalyserNodes sample actual channel levels. Channel bars in the mixer use precomputed 40 ms peaks at the playhead before room and master processing. The master meter measures the live output, including audition and a conservative monitoring gain of 0.78. That gain does not attenuate export files. No cross-origin isolation or shared memory is required.
+
+## Bounds and trade-offs
+
+| Resource | Bound |
+| --- | --- |
+| Source nodes / profiles / bindings per source | 256 / 64 / 8 |
+| Sound range | First 120 s. Longer silent timelines remain valid. |
+| Discrete hits / sustained intervals | 8,192 of each |
+| Motion and support curves | 160,000 points per planner path, 4.5 million motion work units |
+| Simultaneous dry voices | 40, excluding completely stationary drives |
+| Total dry material | 480 mono voice-seconds, about 88 MiB before overhead |
+| Stereo take | 384,000 bytes/s at 48 kHz, about 44 MiB for 120 s per copy |
+| Decoded originals | At most 8,640,000 mono samples by hash, with separate [asset budgets](assets.md#limits) |
+
+A worker has a 60-second timeout. Inspection displays dropped events, truncated observations and voice limitations. The export path rejects incomplete requested audio when those budgets overflow. Shorten the take or reduce active sources. Decoding, rendering a movie, playback copies and worker data can coexist, so these numbers are individual limits. [Measurements](sound-performance.md) include loading and repeated disposal.
+
+This approach trades some startup latency for stable timing, reproducible seeks and consistent exports. It supports a computed preview and accepted replay. It does not stream an unbounded physics solve, preserve pitch under varispeed, model occlusion or solve room acoustics. Doppler was left out to preserve intentional tuning when the camera moves close to a musical instrument.

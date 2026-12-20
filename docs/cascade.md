@@ -23,9 +23,15 @@ The [recipe](../src/examples/cascade.ts) creates 253 nodes, 217 solids and 123,5
 - The [tests](../src/examples/cascade.test.ts) compare the package with the recipe, verify the embedded original, check that no marble has authored position keys, check yoke alignment and gear phase, and test the marble centers against the turned posts on every recorded tick. In a fresh simulation, every marble must reach each track section and the wheel, then pass the gate twice. The [browser journey](../tests/browser/cascade.spec.mjs) checks the fresh run, repeated resets, filtered contact selection, recording, scrubbing and textured animated GLB.
 - The saved take lasts 15 seconds at 240 Hz. It contains 3,600 steps and 18,005 poses including the initial samples. A local run recorded 1,935 contact episodes, ten of them at the shutter. The five final centers are within 2.62 mm of their starting centers. Looping restarts the take with a small physical discontinuity. No endpoint correction was applied. A different solver build can produce different contacts.
 
+## Follow a sound
+
+Click **Enable sound**, then play. The marbles use five acoustic presets. Listen for Vermilion (glass, E5), Kingfisher (ceramic, A5), Citron (brass, B5), Porcelain (hardwood, G5) and Lapis (steel, D5) as they arrive at the shutter. Check **Sound → Sound events** and select a strike to see the two parts, relative speed, impulse and note. Change the gated note in **Motion & triggers** and replay the same take. The physical track stays put.
+
+Rolling follows measured support, speed and slip. The lift and drive add gear crossings and motor tone. The listener follows the shot. Compare the [2.0 post-production mix](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.0.0/cascade.mp4) with the [native 2.1 film](https://thomasrohde.github.io/kinetic-studio/examples/cascade.mp4). The earlier mix has a more constant hiss on the track. In this take the grain changes as the balls run off a support. The gate rings above shorter, quieter seam clicks. The [old mix script](../scripts/cascade-sound.mjs) remains available for study.
+
 ## Reproduce the film
 
-The editable gallery version keeps the camera free at 30 fps. The [60 fps camera project](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.0.0/cascade-film.kinetic) adds six camera tracks to the same bake. The [film script](../scripts/cascade.mjs) drives a disposable Chrome instance using WebMCP and the normal export sheet. A 16:9 viewport feeds the studio's H.264 exporter. The 900 frames run at actual speed. Use a Chrome installation with the requisite WebMCP and WebCodecs support.
+The editable gallery version keeps the camera free at 30 fps. The [60 fps camera project](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/cascade-film.kinetic) adds the camera moves to the same bake. The [film script](../scripts/cascade.mjs) drives a disposable Chrome instance with native WebMCP and opens the production export sheet at 16∶9. Choose a Chrome installation with H.264 and AAC support.
 
 With a production preview running on port 4173, use a second PowerShell session in the repository.
 
@@ -33,16 +39,7 @@ With a production preview running on port 4173, use a second PowerShell session 
 $env:STUDIO_URL = 'http://127.0.0.1:4173/kinetic-studio/'
 $env:STUDIO_OUT = '.preview/cascade'
 node scripts/cascade.mjs --shots --film
-node scripts/cascade-sound.mjs
+node scripts/verify-films.mjs --project .preview/cascade/cascade-film.kinetic --wav .preview/cascade/cascade-film.wav --movie .preview/cascade/cascade.mp4 --size 1920x1080 --fps 60
 ```
 
-[The soundtrack](../scripts/cascade-sound.mjs) synthesizes damped oscillator strikes and rolling noise from the recorded positions, crossings and speeds. The gate notes mark arrival, and wheel clicks mark the return path. Panning follows the horizontal position. This is sound design based on the simulation. The studio's own video export is silent.
-
-Use FFmpeg to combine the silent movie and 48 kHz stereo float audio into a web-playable file. The color conversion below matches the full-range capture used for this release. Check the range if your encoder differs.
-
-```powershell
-ffmpeg -i .preview/cascade/cascade-silent.mp4 -f f32le -ar 48000 -ac 2 -i .preview/cascade/mechanism.f32le -vf 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p' -c:v libx264 -preset slow -threads 6 -crf 17.5 -color_range tv -colorspace bt709 -color_trc bt709 -color_primaries bt709 -c:a aac -b:a 192k -metadata title='Cascade · A mechanical marble lift' -metadata artist='Kinetic Studio' -movflags +faststart .preview/cascade/cascade.mp4
-ffmpeg -i .preview/cascade/machine-hd.png -vf 'crop=1458:1080:286:0,scale=810:600:flags=lanczos' -quality 94 .preview/cascade/cascade.webp
-```
-
-The same directory contains `cascade.kinetic` and `cascade-film.kinetic`. Project IDs and file hashes can differ between runs. See [provenance](provenance.md) for the original texture and distribution details.
+The editor writes both project files, a WAV and the complete 900-frame stereo movie. The second command uses FFmpeg and ffprobe for independent verification only. It checks all ten gate arrivals against the decoded audio. See [measurements](validation.md) and [provenance](provenance.md).

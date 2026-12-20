@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BookOpen, ImagePlus, Link2, Unlink, Copy, Images } from 'lucide-react'
-import type { Material, SceneNode, ImageAsset } from '../core'
+import { isImage, type Material, type SceneNode, type ImageAsset } from '../core'
 import { standardSurface } from '../core/selection'
 import { channels, type Channel } from '../surface/recipes'
 import type { SurfaceEdit } from '../surface/author'
@@ -68,7 +68,25 @@ export function listenForImages(s: Studio) {
       void s.run(() => s.importFile(files[0]))
       return
     }
-    void s.run(() => receive(s, Array.from(files)))
+    const list = Array.from(files)
+    if (!s.sheet && list.some((f) => f.type.startsWith('audio/') || /\.(wav|mp3)$/i.test(f.name))) {
+      void s.run(async () => {
+        if (list.some((f) => f.type.startsWith('image/')))
+          throw Error('Drop recordings and images separately.')
+        const { assets, reused } = await s.workshop.importAudio(
+          list.map((blob) => ({ blob, name: blob.name })),
+          s.stamp,
+        )
+        s.workshop.chooseAudio?.(assets[0].id)
+        s.message(
+          reused === assets.length
+            ? 'Reused existing recording'
+            : 'Imported ' + (assets.length === 1 ? assets[0].name : assets.length + ' recordings'),
+        )
+      })
+      return
+    }
+    void s.run(() => receive(s, list))
   }
   const drag = (event: DragEvent) => {
     if (!event.dataTransfer?.types.includes('Files')) return
@@ -104,7 +122,7 @@ function MapRow({
   patch: (p: SurfaceEdit) => unknown
 }) {
   const s = useStudio(),
-    list = s.doc.assets ?? []
+    list = s.doc.assets?.filter(isImage) ?? []
   const { value, mixed } = by(nodes, (m) => m.maps?.[slot])
   const [over, set] = useState(false)
   const selected = mixed ? undefined : list.find((a) => a.id === value)

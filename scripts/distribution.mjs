@@ -6,7 +6,9 @@
  */
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
+import { fetchChecked } from './sdt/sources.mjs'
+import { distributeSdt } from './sdt/distribute.mjs'
 import { join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 
@@ -16,7 +18,8 @@ const sourceRev = '72f85d57e766fcaab7cf7d23e638c77cd653566a'
 const rapierRev = 'b716d375efc0201003f0cd9ef7168eee0b62c177'
 const cache = resolve('.test/distribution')
 const crates = join(cache, 'crates')
-const out = resolve('dist/source')
+const site = resolve(process.env.KINETIC_DIST || 'dist')
+const out = join(site, 'source')
 const noticesOnly = process.argv.includes('--notices')
 const read = (file) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n')
 const run = (file, args) =>
@@ -47,30 +50,6 @@ for (const [folder, pkg] of packages) {
     ' ===\n\n' +
     read(join(folder, 'LICENSE')).trimEnd() +
     '\n'
-}
-
-function fetchChecked(url, file, sha) {
-  if (!existsSync(file))
-    run(process.platform === 'win32' ? 'curl.exe' : 'curl', [
-      '--fail',
-      '--silent',
-      '--show-error',
-      '--location',
-      '--retry',
-      '3',
-      '--proto',
-      '=https',
-      '--output',
-      file,
-      url,
-    ])
-  const actual = createHash('sha256').update(readFileSync(file)).digest('hex')
-  assert.equal(
-    actual,
-    sha,
-    'Unexpected archive for ' + url + '. Review upstream before updating the checksum.',
-  )
-  return file
 }
 
 const sculta = fetchChecked(
@@ -156,6 +135,8 @@ for (const { name, version, sha256 } of rapierCrates) {
 }
 const noticeFile = 'public/third-party.txt'
 const gpl = 'public/LICENSE.txt'
+const sdt = distributeSdt(noticesOnly ? undefined : out)
+notices += sdt.notices
 notices = notices.replace(/[ \t]+$/gm, '')
 if (noticesOnly) {
   copyFileSync('LICENSE', gpl)
@@ -165,7 +146,7 @@ if (noticesOnly) {
     packages.length,
     'runtime packages and',
     files.length,
-    'Rust packages.',
+    'Rust packages, SDT and the WASI runtime.',
   )
 } else {
   assert(
@@ -179,7 +160,25 @@ if (noticesOnly) {
   run('tar', ['-czf', join(out, 'rust-crates.tar.gz'), '-C', crates, ...files])
   copyFileSync(sculta, join(out, 'sculta-0.4.7.tar.gz'))
   copyFileSync(rapier, join(out, 'rapier-0.21.0.tar.gz'))
-  const page = 'dist/licenses.html'
+  const downloads = [
+    'kinetic-studio.tar.gz',
+    'sculta-0.4.7.tar.gz',
+    'rust-crates.tar.gz',
+    'rapier-0.21.0.tar.gz',
+    'runtime-packages.tar.gz',
+    ...sdt.files,
+  ]
+  const sums = downloads.map(
+    (name) =>
+      createHash('sha256')
+        .update(readFileSync(join(out, name)))
+        .digest('hex') +
+      '  ' +
+      name +
+      '\n',
+  )
+  writeFileSync(join(out, 'SHA256SUMS'), sums.join(''))
+  const page = join(site, 'licenses.html')
   assert(read(page).includes('<!-- source-archives -->'))
   writeFileSync(
     page,
@@ -188,8 +187,8 @@ if (noticesOnly) {
       '<h2>Source downloads for this deployment</h2><p>Studio commit <code>' +
         commit +
         '</code></p><ul>' +
-        ['kinetic-studio', 'sculta-0.4.7', 'rust-crates', 'rapier-0.21.0', 'runtime-packages']
-          .map((id) => '<li><a href="./source/' + id + '.tar.gz">' + id + '.tar.gz</a></li>')
+        [...downloads, 'SHA256SUMS']
+          .map((file) => '<li><a href="./source/' + file + '">' + file + '</a></li>')
           .join('') +
         '</ul>',
     ),

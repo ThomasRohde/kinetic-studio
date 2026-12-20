@@ -6,3 +6,4 @@
 *.wasm binary
 *.kinetic binary
 *.mp4 binary
+*.wav binary

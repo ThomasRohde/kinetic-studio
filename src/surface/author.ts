@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import {
   idSchema,
+  isAudio,
+  isImage,
   materialSchema,
   mapChannels,
   mappingSchema,
@@ -8,7 +10,7 @@ import {
   type Material,
   type Command,
   type SceneDocument,
-  type ImageAsset,
+  type ProjectAsset,
   type SceneStore,
   type EditOptions,
 } from '../core'
@@ -19,6 +21,10 @@ import { recipes, resolveRecipe, walnut, walnutHash, type Channel } from './reci
 
 export const importFields = {
   action: z.enum(['choose', 'walnut', 'inline', 'begin', 'append', 'finish', 'cancel', 'rename']),
+  media: z
+    .enum(['image', 'audio'])
+    .optional()
+    .describe('Set audio on choose, inline or begin for WAV or MP3. Defaults to image.'),
   name: z.string().trim().min(1).max(128).optional(),
   replaceId: idSchema.optional(),
   data: z
@@ -48,9 +54,11 @@ export const materialFields = {
 const input = z.strictObject(importFields)
 const finishInput = z.strictObject(materialFields)
 type ImportRequest = z.output<typeof input>
+type LocalFile = { blob: Blob; name: string }
 export type FinishInput = z.output<typeof finishInput>
 type Transfer = {
   transferId: string
+  media: 'image' | 'audio'
   projectId: string
   revision: number
   offset: number
@@ -99,11 +107,12 @@ export class Workshop {
     private store: SceneStore,
     private notify: () => void,
     private choose: () => void,
+    readonly chooseAudio?: (assetId?: string) => void,
   ) {}
   get upload() {
     if (!this.transfer) return
-    const { name, offset, size } = this.transfer
-    return { name, offset, size }
+    const { media, name, offset, size } = this.transfer
+    return { media, name, offset, size }
   }
   private expire() {
     clearTimeout(this.expiry)
@@ -131,7 +140,7 @@ export class Workshop {
     if (this.work)
       throw new SceneError(
         'conflict',
-        'A surface edit is already running. Wait for it to finish or cancel it.',
+        'An import or material edit is running. Wait for it to finish or cancel it.',
       )
     const { id, revision } = this.store.getSnapshot()
     const control = (this.work = new AbortController())
@@ -142,7 +151,7 @@ export class Workshop {
       signal.throwIfAborted()
       return await fn({ expectedProjectId: id, expectedRevision: revision, ...original, signal })
     } catch (error) {
-      if (signal.aborted) throw new SceneError('cancelled', 'Surface edit cancelled.')
+      if (signal.aborted) throw new SceneError('cancelled', 'Edit cancelled.')
       throw error
     } finally {
       this.busy = ''
@@ -153,30 +162,62 @@ export class Workshop {
 
   // The actual bytes never enter the scene store, browser tool responses or history.
   importImages(
-    files: { blob: Blob; name: string }[],
+    files: LocalFile[],
     options: EditOptions = {},
     replaceId?: string,
     channel?: { ids: string[]; slot: Channel },
     trustedWalnut = false,
   ) {
-    return this.task('Importing images', options, async (opts) => {
-      if (!files.length || files.length > MAX_ASSETS) invalid('Choose 1–64 images.')
+    return this.importMedia(
+      files,
+      options,
+      'image',
+      isImage,
+      this.pool.register.bind(this.pool),
+      replaceId,
+      channel,
+      trustedWalnut,
+    )
+  }
+  importAudio(files: LocalFile[], options: EditOptions = {}, replaceId?: string) {
+    return this.importMedia(
+      files,
+      options,
+      'recording',
+      isAudio,
+      this.pool.registerAudio.bind(this.pool),
+      replaceId,
+    )
+  }
+  private importMedia<A extends ProjectAsset>(
+    files: LocalFile[],
+    options: EditOptions,
+    kind: 'image' | 'recording',
+    matches: (asset: ProjectAsset) => asset is A,
+    register: (input: Blob, name: string, opts: { id?: string; signal: AbortSignal }) => Promise<A>,
+    replaceId?: string,
+    channel?: { ids: string[]; slot: Channel },
+    trustedWalnut = false,
+  ) {
+    return this.task('Importing ' + kind + 's', options, async (opts) => {
+      if (!files.length || files.length > MAX_ASSETS) invalid('Choose 1–64 ' + kind + 's.')
       const doc = this.store.getSnapshot()
-      const current = doc.assets ?? []
+      const all = doc.assets ?? []
+      const current = all.filter(matches)
       if (replaceId && (files.length !== 1 || !current.some((a) => a.id === replaceId)))
-        invalid('Choose one file and an existing image to replace.')
-      const added: ImageAsset[] = [],
-        assets: ImageAsset[] = []
+        invalid('Choose one file and an existing ' + kind + ' to replace.')
+      const added: A[] = [],
+        assets: A[] = []
       for (const file of files) {
-        const asset = await this.pool.register(file.blob, file.name, { id: replaceId, signal: opts.signal })
+        const asset = await register(file.blob, file.name, { id: replaceId, signal: opts.signal })
         if (trustedWalnut && asset.hash !== walnutHash)
           invalid('Unexpected walnut sample. Reopen the current release.')
         const known = [...current, ...added].find((a) => a.hash === asset.hash)
         if (known && replaceId && known.id !== replaceId)
-          invalid('This image is already in your project. Reuse “' + known.name + '” instead.')
+          invalid('This ' + kind + ' is already in your project. Reuse “' + known.name + '” instead.')
         if (!known) {
           added.push(asset)
-          assertAssetBudget([...current.filter((a) => a.id !== replaceId), ...added])
+          assertAssetBudget([...all.filter((a) => a.id !== replaceId), ...added])
         }
         assets.push(known ?? asset)
       }
@@ -187,7 +228,7 @@ export class Workshop {
       }
       if (commands.length)
         await this.store.apply(commands, {
-          label: replaceId ? 'Replace image' : 'Import ' + files[0].name,
+          label: replaceId ? 'Replace ' + kind : 'Import ' + files[0].name,
           ...opts,
         })
       else if (this.store.getSnapshot().id !== doc.id || this.store.getSnapshot().revision !== doc.revision)
@@ -197,10 +238,19 @@ export class Workshop {
   }
   ingest = async (args: ImportRequest, options: EditOptions) => {
     const doc = this.store.getSnapshot()
-    const { action, name, replaceId } = args
+    const { action, name, replaceId, media = 'image' } = args
     const signal = options.signal ?? new AbortController().signal
     signal.throwIfAborted()
     if (action === 'choose') {
+      if (media === 'audio') {
+        if (replaceId) invalid('Use Replace in Sound to select a replacement.')
+        if (!this.chooseAudio) invalid('The audio picker is unavailable.')
+        this.chooseAudio()
+        return {
+          pending: true,
+          message: 'Import a recording in Sound, then inspect assets for its ID and current revision.',
+        }
+      }
       if (replaceId) invalid('Use Replace in the image browser to select a replacement.')
       this.choose()
       return {
@@ -210,13 +260,14 @@ export class Workshop {
     }
     if (action === 'rename') {
       const asset = doc.assets?.find((a) => a.id === replaceId)
-      if (!asset || !name) invalid('Provide the existing image as replaceId and a new name.')
+      if (!asset || !name) invalid('Provide the existing asset as replaceId and a new name.')
       await this.store.apply([{ op: 'asset', asset: { ...asset, name } }], {
-        label: 'Rename image',
+        label: isImage(asset) ? 'Rename image' : 'Rename recording',
         ...options,
       })
       return { id: asset.id, name }
     }
+    if (action === 'walnut' && media !== 'image') invalid('The walnut sample is an image.')
     if (action === 'walnut')
       return this.importImages(
         [{ blob: await walnut(signal), name: name ?? 'Black walnut' }],
@@ -224,6 +275,12 @@ export class Workshop {
         replaceId,
         undefined,
         true,
+      )
+    if (action === 'inline' && media === 'audio')
+      return this.importAudio(
+        [{ blob: unpack(args.data, 192 * 1024), name: name ?? 'Imported recording' }],
+        options,
+        replaceId,
       )
     if (action === 'inline')
       return this.importImages(
@@ -234,9 +291,10 @@ export class Workshop {
     if (action === 'begin') {
       if (!args.size || !name) invalid('Begin with name and size in bytes.')
       if (this.transfer)
-        throw new SceneError('conflict', 'An image transfer is active. Finish or cancel it first.')
+        throw new SceneError('conflict', 'An asset transfer is active. Finish or cancel it first.')
       this.transfer = {
         transferId: crypto.randomUUID(),
+        media,
         projectId: doc.id,
         revision: doc.revision,
         name,
@@ -258,6 +316,7 @@ export class Workshop {
     }
     if (doc.revision !== t.revision)
       throw new SceneError('stale', 'Project changed. Cancel and restart this transfer.')
+    if (args.media && args.media !== t.media) invalid('Use the media type from the start of this transfer.')
     if (action === 'append') {
       if (args.offset !== t.offset) invalid('Send the next chunk at byte ' + t.offset + '.')
       const part = unpack(args.data, 49152)
@@ -268,10 +327,13 @@ export class Workshop {
       this.expire()
       return { offset: t.offset, size: t.size }
     }
-    if (t.offset !== t.size) invalid('Incomplete image. Send the remaining bytes before finish.')
+    if (t.offset !== t.size) invalid('Incomplete file. Send the remaining bytes before finish.')
     this.transfer = undefined
     this.expire()
-    return this.importImages([{ blob: new Blob(t.parts), name: t.name }], options, t.replaceId)
+    const files = [{ blob: new Blob(t.parts), name: t.name }]
+    return t.media === 'audio'
+      ? this.importAudio(files, options, t.replaceId)
+      : this.importImages(files, options, t.replaceId)
   }
 
   apply = async (request: FinishInput, options: EditOptions = {}) => {
@@ -302,7 +364,7 @@ export class Workshop {
           const { material: finish, added } = await resolveRecipe(
             recipe,
             this.pool,
-            doc.assets ?? [],
+            doc.assets?.filter(isImage) ?? [],
             opts.signal,
           )
           for (const asset of added) commands.push({ op: 'asset', asset })

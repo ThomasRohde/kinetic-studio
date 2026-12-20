@@ -2,7 +2,7 @@
 
 ## Run the application
 
-Use Node.js 24 and npm. The toolchain is pinned in [package-lock.json](../package-lock.json). Install with `npm ci --ignore-scripts`. The shipped WASM is part of the Sculta package. Running the editor requires a modern WebGL 2 browser. No Rust build, account or browser extension is needed for manual modeling.
+Use Node.js 24 and npm. The toolchain is pinned in [package-lock.json](../package-lock.json). Install with `npm ci --ignore-scripts`. Sculta and Rapier include their WASM. The [SDT module](sdt.md) is checked into this repository. A normal application build needs no C compiler. Running the editor requires a modern WebGL 2 browser. No Rust build, account or browser extension is needed for manual modeling.
 
 | Command                           | Purpose                                                                                                                     |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -29,6 +29,8 @@ $env:CHECK_FFMPEG = '1'
 npm run test:browser
 ```
 
+- [Sound journeys](sound-journeys.md) cover actual native tools, recordings, contacts, stale selections, gear crossings and project round trips. [Sound export](../tests/browser/sound-export.spec.mjs) checks real WebCodecs tracks and a forced codec failure. [Listening](../tests/browser/listening.spec.mjs) disables WebMCP, including a simulated absence of AudioWorklet. [Gallery](../tests/browser/gallery-sound.spec.mjs) tests Aria and the phone-sized comparison page.
+- Run `node scripts/sdt/test.mjs` to test the included WASM. See the [rebuild procedure](sdt.md) to compare a clean compilation, [timing measurements](sound-performance.md) for a reproducible benchmark and [film verification](aria.md#reproduce-the-film) for the independent decoder checks.
 - [Phase two](../tests/browser/phase2.spec.mjs) exercises selection conflicts, actual image transport, clean-profile import, a moving gate, obstruction repair, recording and GLB export. [Manual authoring](../tests/browser/authoring.spec.mjs) disables site tools for pins, marquee, multi-editing, images, bodies and joints. The file-event fixtures are synthetic. [Cascade](../tests/browser/cascade.spec.mjs) opens the package, checks the worker boundary, reruns the physical circuit, scrubs the result and exports animation.
 - [Manual tests](../tests/browser/manual.spec.mjs) disable WebMCP and use visible UI controls, including a two-tab conflict and recovery.
 - [Native WebMCP](../tests/browser/native.spec.mjs) uses Playwright's browser-provided WebMCP client. The [shared journey](../tests/host/journey.mjs) reads only command data from Atlas, starts empty and calls the public tools for modeling and inspection. UI automation handles user selection, camera navigation, save, reopen and download confirmation.
@@ -40,6 +42,8 @@ npm run test:browser
 Browser traces, project downloads and disposable profiles are ignored by Git. Keep them private. Source formatting uses the checked-in Prettier configuration. Do not format third-party license texts.
 
 ## Extension points
+
+- To add a voice, start with [acoustic materials](../src/sound/materials.ts), [the bounded schema](../src/sound/schema.ts) and [sound architecture](sound.md). Keep event analysis separate from synthesis. Add fixtures to [the sound suite](../tests/sound) and expose the same operation through the inspector and public commands.
 
 - To add a parametric primitive, update [geometry/schema.ts](../src/geometry/schema.ts), the source generator, the Object form and the geometry examples exposed by `studio_describe`. Advanced operations can already use the source kind.
 - New finishes belong in [recipes](../src/surface/recipes.ts). Provide provenance and keep each projection consistent between live rendering and GLB. New image transports go through Workshop validation. Never put bytes into the scene document.
@@ -68,6 +72,10 @@ The browser downloads executable JavaScript and a GPL-licensed WASM engine. This
 | `rapier-0.21.0.tar.gz`    | [Rapier upstream source](https://github.com/dimforge/rapier/tree/b716d375efc0201003f0cd9ef7168eee0b62c177), including the Rust workspace and TypeScript binding generator for the pinned 0.21.0 npm package. |
 | `rust-crates.tar.gz`      | The registry crate archives pinned by Sculta's Cargo.lock and the additional crates identifiable in the shipped Rapier WASM.                                                                                 |
 | `runtime-packages.tar.gz` | Exact installed runtime packages, including the unmodified WASM, Three.js source, Mediabunny TypeScript, bundled fonts, icons and package licenses.                                                          |
+| `sdt-83.0.0.tar.gz` | Unmodified Sound Design Toolkit code and license. |
+| `json-builder.tar.gz` and `json-parser.tar.gz` | Source of the two headers used during compilation. |
+| `sdt-adapter.tar.gz` | C wrapper, adapter build and verification scripts, license, notices and matching binary. |
+| `wasm32-wasi-runtime.tar.gz` | Target runtime sources and headers from the pinned Zig release. |
 
 [distribution.mjs](../scripts/distribution.mjs) verifies the upstream archive and registry crate digests, checks the notices and builds these archives without running downloaded source. If an archive changes, verify the upstream contents and regenerate notices before accepting a new digest. Keep the corresponding source accessible for as long as you distribute the binaries. A plain development build does not produce the release archives.
 

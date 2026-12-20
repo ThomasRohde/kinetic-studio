@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { soundSchema, soundCommands } from '../sound/schema'
 import { geometrySchema } from '../geometry/schema'
 import { bakeSchema, bodySchema, jointSchema, physicsSchema, worldPatchSchema } from '../physics/schema'
 export type {
@@ -51,6 +52,19 @@ export const imageAssetSchema = z.strictObject({
   size: z.int().positive(),
   hash: z.string().regex(/^[0-9a-f]{64}$/),
 })
+export const audioAssetSchema = z.strictObject({
+  id: idSchema,
+  name,
+  mime: z.enum(['audio/wav', 'audio/mpeg']),
+  duration: z.number().positive().max(120),
+  channels: z.int().min(1).max(2),
+  sampleRate: z.int().min(8000).max(192000),
+  size: z.int().positive(),
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+})
+const projectAssetSchema = z.union([imageAssetSchema, audioAssetSchema])
+export const isAudio = (a: ProjectAsset): a is AudioAsset => 'duration' in a
+export const isImage = (a: ProjectAsset): a is ImageAsset => !isAudio(a)
 export const mapChannels = [
   'baseColor',
   'normal',
@@ -122,6 +136,7 @@ export const timelineSchema = z.strictObject({
   duration: z.number().min(0.01).max(MAX_TIME),
   fps: z.number().int().min(1).max(240),
   loop: z.boolean(),
+  loopRange: z.tuple([time, time]).nullable().optional(),
 })
 export const nodeSchema = z.strictObject({
   id: idSchema,
@@ -216,10 +231,12 @@ export const documentSchema = z.strictObject({
   selection: z.array(idSchema).max(MAX_NODES),
   selectionSets: z.array(selectionSetSchema).max(MAX_SELECTION_SETS).optional(),
   pins: z.array(pinSchema).max(MAX_PINS).optional(),
-  assets: z.array(imageAssetSchema).max(64).optional(),
+  assets: z.array(projectAssetSchema).max(64).optional(),
   physics: physicsSchema.optional(),
+  sound: soundSchema.optional(),
 })
 export const commandSchema = z.discriminatedUnion('op', [
+  ...soundCommands,
   z.strictObject({ op: z.literal('create'), node: createNodeSchema }),
   z.strictObject({ op: z.literal('update'), id: idSchema, patch: patchNodeSchema }),
   z.strictObject({ op: z.literal('remove'), id: idSchema }),
@@ -239,7 +256,7 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('removeSet'), id: idSchema }),
   z.strictObject({ op: z.literal('pin'), pin: pinSchema }),
   z.strictObject({ op: z.literal('removePin'), id: idSchema }),
-  z.strictObject({ op: z.literal('asset'), asset: imageAssetSchema }),
+  z.strictObject({ op: z.literal('asset'), asset: projectAssetSchema }),
   z.strictObject({ op: z.literal('removeAsset'), id: idSchema }),
   z.strictObject({
     op: z.literal('finish'),
@@ -262,6 +279,8 @@ export type Camera = z.infer<typeof cameraSchema>
 export type Lighting = z.infer<typeof lightingSchema>
 export type Material = z.infer<typeof materialSchema>
 export type ImageAsset = z.infer<typeof imageAssetSchema>
+export type AudioAsset = z.infer<typeof audioAssetSchema>
+export type ProjectAsset = z.infer<typeof projectAssetSchema>
 export type Mapping = z.infer<typeof mappingSchema>
 export type MapChannel = (typeof mapChannels)[number]
 export type SelectionSet = z.infer<typeof selectionSetSchema>

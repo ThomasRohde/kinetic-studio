@@ -11,6 +11,7 @@ import {
   LoaderCircle,
 } from 'lucide-react'
 import { solidSelection } from '../core/selection'
+import { isImage } from '../core/schema'
 import { uses } from '../surface/author'
 import { recipes, channels, type Channel } from '../surface/recipes'
 import { uid, errorMessage } from '../studio'
@@ -23,7 +24,8 @@ function bytes(n: number) {
 }
 export function SurfaceBrowser() {
   const s = useStudio(),
-    list = s.doc.assets ?? [],
+    assets = s.doc.assets ?? [],
+    list = assets.filter(isImage),
     tab = s.surfaceTab,
     work = s.workshop
   const [images, render] = useState<Map<string, string>>(new Map())
@@ -107,7 +109,7 @@ export function SurfaceBrowser() {
       if (s.sheet === 'surfaces') s.show()
     })
   }
-  const total = list.reduce((sum, a) => sum + a.size, 0)
+  const total = assets.reduce((sum, a) => sum + a.size, 0)
   return (
     <Modal title="Materials & images" wide onClose={close}>
       <input
@@ -163,7 +165,7 @@ export function SurfaceBrowser() {
       ) : (
         <div className="row">
           <small>
-            {bytes(total)} of 48 MiB · {list.length} of 64 images
+            {bytes(total)} of 48 MiB · {assets.length} of 64 assets
           </small>
           <button
             className="smallButton"

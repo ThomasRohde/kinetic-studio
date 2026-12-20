@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { importFields, materialFields } from '../surface/author'
 import { simulationFields } from '../simulation'
+import { applySound, inspectSound, renderSound, soundFields, soundQuery, renderFields } from './sound'
 import { evaluate } from '../core'
 import { cameraSchema, commandsSchema, idSchema, motionSchema, type SceneDocument } from '../core/schema'
 import { geometrySchema } from '../geometry/schema'
@@ -72,6 +73,9 @@ const command = z.strictObject({
     'joint',
     'removeJoint',
     'removeAsset',
+    'sound',
+    'mix',
+    'acousticProfile',
   ]),
   id: idSchema.optional(),
   node: z
@@ -80,10 +84,8 @@ const command = z.strictObject({
     .describe(
       'Create with id, name, optional parentId, geometry, material, position, rotation, scale, pivot, sourceId.',
     ),
-  patch: z
-    .looseObject({})
-    .optional()
-    .describe('Changed fields only. Geometry replaces its whole definition.'),
+  replace: z.boolean().optional(),
+  patch: z.looseObject({}).nullish().describe('Changed fields only. Geometry replaces its whole definition.'),
   name: z.string().optional(),
   ids: z.array(idSchema).optional(),
   motion: motion.optional(),
@@ -113,7 +115,7 @@ function affected(tool: string, data: unknown, doc: SceneDocument) {
   if (!data || typeof data !== 'object') return
   const names = new Map(doc.nodes.map((n) => [n.id, n.name]))
   const ids = new Set<string>()
-  if (tool === 'material_apply') {
+  if (tool === 'material_apply' || tool === 'sound_apply') {
     const request = data as { setId?: string; ids?: string[]; editShared?: boolean }
     const targets = request.setId
       ? (doc.selectionSets?.find((s) => s.id === request.setId)?.ids ?? [])
@@ -274,7 +276,7 @@ export function tools(ports: AgentPorts): Tool[] {
           ? [c.motion.targetId]
           : c.op === 'body'
             ? [c.body.targetId]
-            : c.op === 'finish' || c.op === 'visibility'
+            : c.op === 'finish' || c.op === 'visibility' || c.op === 'sound'
               ? c.ids
               : 'id' in c
                 ? [c.id]
@@ -313,7 +315,7 @@ export function tools(ports: AgentPorts): Tool[] {
               selection: 'Inspect selection',
               sets: 'Read named selections',
               pins: 'Locate surface pins',
-              assets: 'Inspect image assets',
+              assets: 'Inspect project assets',
               materials: 'Inspect finishes',
               physics: 'Inspect physics',
               colliders: 'Inspect collision shapes',
@@ -347,7 +349,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'asset_import',
-    'Add local PNG, JPEG or WebP images. See studio_describe topic assets for transport and replacement. Never send a path or URL.',
+    'Add local PNG, JPEG or WebP images or WAV and MP3 clips with media audio. See studio_describe topic assets. Never send a path or URL.',
     false,
     z.strictObject({ ...target, ...importFields }),
     (args, signal) =>
@@ -356,8 +358,34 @@ export function tools(ports: AgentPorts): Tool[] {
         signal,
         expectedProjectId: args.projectId,
         expectedRevision: args.revision,
-      }) ?? unavailable('Images'),
-    ({ action }) => 'Image · ' + action,
+      }) ?? unavailable('Assets'),
+    ({ action }) => 'Asset · ' + action,
+  )
+  add(
+    'sound_apply',
+    'Edit sound, assign a motion binding or tune a scale in one undo. Use ids, setId or the current selection with selectionRevision. See studio_describe sound.',
+    false,
+    z.strictObject({ ...commit, ...soundFields }),
+    (args, signal) => applySound(ports, args, signal),
+    ({ label, scale, reset }) =>
+      label ?? (reset ? 'Remove sound' : scale ? 'Tune ' + scale + ' scale' : 'Edit sound'),
+  )
+  add(
+    'sound_inspect',
+    'Inspect acoustic presets, sources, profiles, events, streams, playback and levels. Contact times in seconds. Use ids or selected to filter detail pages.',
+    true,
+    soundQuery,
+    (args, signal) => inspectSound(ports, args, signal),
+    ({ detail }) => 'Inspect sound · ' + detail,
+  )
+  add(
+    'sound_render',
+    'Render an offline stereo section and report levels. Set inline only for clients that handle audio blocks. Use project_export wav for a user-reviewed download.',
+    false,
+    z.strictObject({ ...target, ...renderFields }),
+    (args, signal) => renderSound(ports, args, signal),
+    ({ play, inline }) =>
+      play ? 'Play sound preview' : inline ? 'Render audio block' : 'Measure soundtrack',
   )
   add(
     'material_apply',
@@ -592,6 +620,7 @@ export function tools(ports: AgentPorts): Tool[] {
       'Prepare ' +
       {
         animated: 'animated GLB',
+        wav: 'stereo WAV',
         project: 'project file',
         glb: 'GLB',
         sculta: 'Sculta source',

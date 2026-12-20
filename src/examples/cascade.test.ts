@@ -34,6 +34,8 @@ describe('Cascade gallery edition', () => {
     ).toBe(true)
     expect(doc.assets![0].hash).toBe(createHash('sha256').update(file.subarray(end)).digest('hex'))
     expect(doc.selectionSets).toEqual(built.selectionSets)
+    expect(doc.sound).toEqual(built.sound)
+    expect(doc.physics?.bake?.acoustic?.overflow).toBe(0)
     expect(doc.motions).toEqual(built.motions)
     expect(doc.motions.some((m) => ids.includes(m.targetId))).toBe(false)
     expect({ ...doc.physics, bake: undefined }).toEqual({ ...built.physics, bake: undefined })

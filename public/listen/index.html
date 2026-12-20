@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Listening room · Kinetic Studio</title>
+  <link rel="icon" href="../kinetic.svg">
+  <link rel="stylesheet" href="./room.css">
+  <script src="./room.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../"><img src="../kinetic.svg" width="26" height="26" alt="">Kinetic Studio</a>
+    <a href="../?example=aria">Open Aria <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="intro">
+      <small>STUDIO 2.1 &nbsp; / &nbsp; SOUND</small>
+      <h1>Listening room</h1>
+      <p>One marble, one stop, five finishes. The strike lands at the same speed and place each time. Listen for the split ring of brass and the short knock of hardwood.</p>
+    </section>
+    <section class="samples" aria-label="Acoustic materials">
+      <div class="materials">
+        <button data-start="0"><i class="brass"></i>Brass</button>
+        <button data-start="2"><i class="steel"></i>Steel</button>
+        <button data-start="4"><i class="wood"></i>Hardwood</button>
+        <button data-start="6"><i class="glass"></i>Glass</button>
+        <button data-start="8"><i class="rubber"></i>Rubber</button>
+      </div>
+      <audio id="materials" aria-label="Five finishes, two seconds each" src="materials.wav" preload="metadata" controls></audio>
+      <div class="caption"><span>Choose a finish to hear it alone. <button class="all">Play all five</button></span><a href="materials.wav" download>WAV ↓</a></div>
+    </section>
+    <section class="comparison">
+      <small>01 &nbsp; / &nbsp; PROTOTYPES</small>
+      <h2>Five ways to play the same machine</h2>
+      <p>Pick a cue and switch engines to repeat it. Each 16-second study uses the same event timings. The last four seconds come from the original Cascade recording.</p>
+      <div class="engines" role="group" aria-label="Choose a synthesis engine">
+        <button data-track="sdt" aria-pressed="true">SDT</button>
+        <button data-track="faust" aria-pressed="false">Faust</button>
+        <button data-track="native" aria-pressed="false">Web Audio</button>
+        <button data-track="tone" aria-pressed="false">Tone.js</button>
+        <button data-track="custom" aria-pressed="false">Custom</button>
+      </div>
+      <audio id="engines" aria-label="Engine comparison" src="sdt.wav" preload="metadata" controls></audio>
+      <div class="cues" role="group" aria-label="Choose a cue">
+        <button data-start="0">Plate</button>
+        <button data-start="1.55">Wood</button>
+        <button data-start="2.65">Glass</button>
+        <button data-start="4">Roll</button>
+        <button data-start="6.25">Gears</button>
+        <button data-start="8.05">Motor</button>
+        <button data-start="10.65">D5</button>
+        <button data-start="12">Cascade</button>
+      </div>
+      <div class="caption"><span>Gain matched near −22 LUFS · No automatic playback</span><a id="take" href="sdt.wav" download>SDT WAV ↓</a></div>
+    </section>
+    <section>
+      <small>02 &nbsp; / &nbsp; STUDIO ENGINE</small>
+      <h2>From the bench</h2>
+      <p>Studio uses SDT for contacts and resonators, with a custom velocity-driven motor. These two examples use the production renderer.</p>
+      <div class="demo"><div><strong>Through the gate</strong><p>A roll, a drop and a ringing D5.</p></div><audio aria-label="Rolling and tuned gate" controls preload="metadata" src="gate.wav"></audio></div>
+      <div class="demo"><div><strong>Run-up and coast</strong><p>A 12-tooth rotor and half-turn tick.</p></div><audio aria-label="Motor and gears" controls preload="metadata" src="motor.wav"></audio></div>
+    </section>
+    <section>
+      <small>03 &nbsp; / &nbsp; FILMS</small>
+      <h2>Hear the whole mechanism</h2>
+      <div class="films">
+        <a href="../examples/aria.mp4"><img src="../examples/aria.webp" alt=""><b>▶ &nbsp; Aria · Blue hour</b><span>0:24</span></a>
+        <a href="../examples/cascade.mp4"><img src="../examples/cascade.webp" alt=""><b>▶ &nbsp; Cascade · Marble lift</b><span>0:15</span></a>
+      </div>
+    </section>
+    <output role="status"></output>
+  </main>
+  <footer><a href="https://github.com/ThomasRohde/kinetic-studio/blob/main/docs/sound-research.md">How we compared the engines</a><a href="../licenses.html">Licences &amp; source</a></footer>
+</body>
+</html>

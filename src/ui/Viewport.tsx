@@ -164,7 +164,7 @@ function Feedback({ openActivity, logVisible }: { openActivity: () => void; logV
         <button className="toast" onClick={s.workshop.cancel}>
           <LoaderCircle className="spin" />
           {s.workshop.busy ||
-            'Receiving image · ' +
+            (s.workshop.upload!.media === 'audio' ? 'Receiving recording · ' : 'Receiving image · ') +
               Math.round((100 * s.workshop.upload!.offset) / s.workshop.upload!.size) +
               '%'}{' '}
           · Cancel

@@ -32,17 +32,17 @@ function result<T>(r: IDBRequest<T>) {
   })
 }
 
-function readImages(store: IDBObjectStore, doc: SceneDocument) {
+function readAssets(store: IDBObjectStore, doc: SceneDocument) {
   return Promise.all((doc.assets ?? []).map((asset) => result<Blob | undefined>(store.get(asset.hash))))
 }
 
 /** Run after queuing the project put/delete. IndexedDB processes requests in
  * order. Reference counts reflect all changes in this same atomic transaction. */
-async function releaseUnused(projects: IDBObjectStore, images: IDBObjectStore, removed: string[]) {
+async function releaseUnused(projects: IDBObjectStore, payloads: IDBObjectStore, removed: string[]) {
   const index = projects.index('byImage')
   await Promise.all(
     removed.map(async (hash) => {
-      if (!(await result(index.count(hash)))) images.delete(hash)
+      if (!(await result(index.count(hash)))) payloads.delete(hash)
     }),
   )
 }
@@ -72,6 +72,7 @@ export class Library {
             ? req.transaction!.objectStore('projects')
             : db.createObjectStore('projects', { keyPath: 'id' })
           if (!store.indexNames.contains('byTime')) store.createIndex('byTime', 'updated')
+          // Retain the v2 names for the hash index and blob store shared by images and audio.
           store.createIndex('byImage', 'hashes', { multiEntry: true })
           db.createObjectStore('images')
         }
@@ -104,7 +105,7 @@ export class Library {
 
   private async transaction<T>(
     mode: IDBTransactionMode,
-    run: (projects: IDBObjectStore, images: IDBObjectStore) => Promise<T>,
+    run: (projects: IDBObjectStore, payloads: IDBObjectStore) => Promise<T>,
   ) {
     const tx = (await this.open()).transaction(['projects', 'images'], mode)
     const done = complete(tx)
@@ -146,13 +147,13 @@ export class Library {
   async stage(id: string, kind: 'text' | 'checkpoint' | 'backup' = 'text', signal?: AbortSignal) {
     signal?.throwIfAborted()
     const previousToken = this.sessions.get(id)?.token
-    const { doc, token, blobs } = await this.transaction('readonly', async (projects, images) => {
+    const { doc, token, blobs } = await this.transaction('readonly', async (projects, payloads) => {
       const rec = await result<RecordEntry | undefined>(projects.get(id))
       if (!rec?.[kind]) throw Error('This local copy is no longer available.')
       const doc = parseDocument(rec[kind])
       if (doc.id !== id)
         throw Error('The saved project identity is inconsistent. Open another recovery copy.')
-      return { doc, token: rec.token, blobs: await readImages(images, doc) }
+      return { doc, token: rec.token, blobs: await readAssets(payloads, doc) }
     })
     // Hash and decode outside the IDB transaction, with a coherent snapshot
     // of both the document and its binary dependencies.
@@ -188,7 +189,7 @@ export class Library {
   async hydrate(doc: SceneDocument, signal?: AbortSignal) {
     signal?.throwIfAborted()
     if (!doc.assets?.length) return
-    const blobs = await this.transaction('readonly', (_, images) => readImages(images, doc))
+    const blobs = await this.transaction('readonly', (_, payloads) => readAssets(payloads, doc))
     await this.pool.hydrate(doc, blobs, signal)
   }
 
@@ -199,7 +200,7 @@ export class Library {
       const { id, name } = doc
       const text = serializeDocument(doc)
       const assets = doc.assets ?? []
-      const token = await this.transaction('readwrite', async (projects, images) => {
+      const token = await this.transaction('readwrite', async (projects, payloads) => {
         const old = await result<RecordEntry | undefined>(projects.get(id))
         if (session.token !== old?.token)
           throw Error('A different tab saved this project. Save as a new project to keep your edits.')
@@ -222,16 +223,16 @@ export class Library {
           hashes,
         }
         // Only new references can require new payloads. Updating a material,
-        // moving the camera or saving a checkpoint never rewrites the images.
+        // moving the camera or saving a checkpoint never rewrites the payloads.
         // A newly imported verified package can repair a previously damaged
         // entry under the same hash. Each digest still occupies a single row.
         for (const asset of assets) {
-          if (!old?.hashes?.includes(asset.hash)) images.put(this.pool.blob(asset), asset.hash)
+          if (!old?.hashes?.includes(asset.hash)) payloads.put(this.pool.blob(asset), asset.hash)
         }
         projects.put(rec)
         await releaseUnused(
           projects,
-          images,
+          payloads,
           (old?.hashes ?? []).filter((hash) => !hashes.includes(hash)),
         )
         return rec.token
@@ -242,12 +243,12 @@ export class Library {
 
   remove({ id, token }: Summary) {
     return this.enqueue(async () => {
-      await this.transaction('readwrite', async (projects, images) => {
+      await this.transaction('readwrite', async (projects, payloads) => {
         const current = await result<RecordEntry | undefined>(projects.get(id))
         if (!current || current.token !== token)
           throw Error('This project changed in another tab. Reopen the library and review it first.')
         projects.delete(id)
-        await releaseUnused(projects, images, current.hashes ?? [])
+        await releaseUnused(projects, payloads, current.hashes ?? [])
       })
       this.sessions.delete(id)
     })

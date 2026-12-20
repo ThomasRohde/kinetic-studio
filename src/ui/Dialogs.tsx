@@ -216,10 +216,14 @@ function Examples() {
         ))}
       </div>
       {(s.loading || request) && (
-        <p role="status">{s.loading ? 'Building geometry…' : 'Loading project and images…'}</p>
+        <p role="status">{s.loading ? 'Building geometry…' : 'Loading project and assets…'}</p>
       )}
       {error && <pre role="alert">{error}</pre>}
       <div className="actions">
+        <a target="_blank" rel="noreferrer" href={import.meta.env.BASE_URL + 'examples/aria.mp4'}>
+          <Film />
+          Watch Aria · 24 s
+        </a>
         <a target="_blank" rel="noreferrer" href={import.meta.env.BASE_URL + 'examples/cascade.mp4'}>
           <Film />
           Watch Cascade · 15 s
@@ -360,7 +364,7 @@ function Tools() {
       </strong>
       <p>
         {message ||
-          'An authorized agent can inspect the scene and selection, capture renders, edit geometry and motion, import images, apply materials and simulate physics. Confirm each requested export before download.'}
+          'An authorized agent can inspect and edit your scene, capture renders, import assets, simulate physics and render sound. The Sound panel controls whether previews can include your recordings. Review downloads here in the editor.'}
       </p>
       <p>
         Allow tools only for an agent you trust. Edits appear in Activity and share your undo history. This
@@ -422,11 +426,11 @@ function About({ studio: s }: { studio: Studio }) {
     <>
       <div className="about">
         <img src={import.meta.env.BASE_URL + 'kinetic.svg'} alt="" />
-        Kinetic Studio <small>2.0.0</small>
+        Kinetic Studio <small>2.1.0</small>
       </div>
       <p>
-        Local 3D modeling with Sculta 0.4.7, Three.js r187 and Rapier 0.21.0. Projects stay in this browser
-        unless you export them or authorize a browser agent.
+        Local 3D modeling with Sculta 0.4.7, Three.js r187, Rapier 0.21.0 and SDT. Projects stay in this
+        browser unless you export them or authorize a browser agent.
       </p>
       <div className="stats">
         {Object.entries({
@@ -440,9 +444,14 @@ function About({ studio: s }: { studio: Studio }) {
           'Queued jobs': stats.queued,
           Compiled: stats.completed,
           'Undo entries': s.store.history.length,
+          'Sound sources': s.doc.sound?.sources.length ?? 0,
+          'Sound workers': s.sound.resources.workers,
+          Meter: s.sound.meterMode,
+          'Decoded recording bytes': s.assets.decodedAudioBytes,
           'History bytes': s.store.historyBytes,
-          'History image bytes': s.store.historyImageBytes,
-          'Image bytes': s.doc.assets?.reduce((n, a) => n + a.size, 0) ?? 0,
+          'History asset bytes': s.store.historyImageBytes,
+          'Image bytes': s.doc.assets?.reduce((n, a) => n + ('width' in a ? a.size : 0), 0) ?? 0,
+          'Sample bytes': s.doc.assets?.reduce((n, a) => n + ('duration' in a ? a.size : 0), 0) ?? 0,
           'Image uploads': s.model.surfaceStats().uploads,
           'Mapped shapes': s.model.surfaceStats().charts,
           'Mapping bytes': s.model.surfaceStats().chartBytes,

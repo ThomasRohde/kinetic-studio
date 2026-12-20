@@ -2,7 +2,7 @@ import type { SceneStore } from '../core'
 import type { Geometry } from '../geometry/schema'
 import type { GeometryDiagnostics } from '../geometry/protocol'
 
-export const exportFormats = ['project', 'glb', 'animated', 'png', 'video', 'sculta'] as const
+export const exportFormats = ['project', 'glb', 'animated', 'png', 'video', 'wav', 'sculta'] as const
 export type ExportFormat = (typeof exportFormats)[number]
 export interface TimelineState {
   time: number
@@ -30,6 +30,7 @@ export interface AgentPorts {
   store: SceneStore
   workshop?: import('../surface/author').Workshop
   simulation?: import('../simulation').Simulation
+  sound?: import('../sound/desk').SoundDesk
   preview?(): import('../core').SceneDocument
   timeline?(): TimelineState
   control?(change: Partial<TimelineState>): void

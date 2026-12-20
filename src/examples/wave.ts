@@ -464,5 +464,22 @@ export function wave() {
     spread(id, x * 0.38, 10)
   }
   commands.push({ op: 'timeline', patch: { duration: 8, loop: true, fps: 30 } })
+  // Each reed rings once as the moving wave passes through its centre.
+  const phrase = ['D5', 'A5', 'F#5', 'B4', 'A4', 'E5', 'F#5', 'D5']
+  for (const [i, n] of [13, 17, 20, 24, 27, 31, 34, 38].entries())
+    commands.push({
+      op: 'sound',
+      ids: ['vane-' + n],
+      patch: {
+        preset: 'glass',
+        gain: -10,
+        note: phrase[i],
+        decay: 1.88,
+        hardness: 0.42,
+        brightness: 0.46,
+        bindings: [{ kind: 'cross', property: 'rotation', axis: 'x', direction: 'up' }],
+      },
+    })
+  commands.push({ op: 'mix', patch: { room: 0.48, spatial: 1 } })
   return batches
 }

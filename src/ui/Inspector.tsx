@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from 'react'
 import { type Lighting, type SceneNode } from '../core'
 import { humanize, useStudio, usePlayback } from './state'
+import { SoundPanel } from './Sound'
 import { authored, changePose, type Channel } from '../core/author'
 import { Group, IconButton, Menu, NumberField, Slider, TextField, Vector } from './controls'
 import { GeometryPanel } from './Geometry'
@@ -329,15 +330,22 @@ export function Inspector({ collapse }: { collapse: () => void }) {
   return (
     <aside className="inspector pane">
       <div className="tabs">
-        {(['object', 'motion', 'physics', 'scene'] as const).map((t) => (
-          <button key={t} aria-pressed={s.tab === t} onClick={() => s.inspect(t)}>
+        {(['object', 'motion', 'physics', 'sound', 'scene'] as const).map((t) => (
+          <button
+            key={t}
+            data-sound-tab={t === 'sound' ? '' : undefined}
+            aria-pressed={s.tab === t}
+            onClick={() => s.inspect(t)}
+          >
             {humanize(t)}
           </button>
         ))}
         <IconButton label="Collapse inspector" icon={PanelRightClose} onClick={collapse} />
       </div>
       <div className="scroll" key={s.tab + (s.selected?.id ?? '') + s.doc.id}>
-        {s.tab === 'scene' ? (
+        {s.tab === 'sound' ? (
+          <SoundPanel />
+        ) : s.tab === 'scene' ? (
           <ScenePanel />
         ) : s.tab === 'physics' ? (
           <PhysicsPanel />

@@ -3,7 +3,7 @@ import * as T from 'three'
 import { SurfacePool, loadPreviewFinish } from '.'
 import { installImageFixture, paintFixture } from './fixtures'
 import { createFinish } from './material'
-import { applyCommands, createDocument, type Material } from '../../core'
+import { applyCommands, createDocument, isImage, type Material } from '../../core'
 
 beforeAll(() => installImageFixture())
 afterAll(() => vi.unstubAllGlobals())
@@ -30,7 +30,7 @@ describe('Surface ownership', () => {
         },
       },
     ])
-    const pool = new SurfacePool(doc.assets, read)
+    const pool = new SurfacePool(doc.assets?.filter(isImage), read)
     expect(() => pool.preflight(doc.nodes)).toThrow('50,331,648 pixels')
     expect(read).not.toHaveBeenCalled()
     pool.dispose()

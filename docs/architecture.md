@@ -84,6 +84,12 @@ The [assembly](../src/render/assembly.ts) maps canonical source to live assets a
 - [The viewport](../src/render/viewport.ts) draws on demand when idle. Separate subscriptions drive the playhead. A depth-tested selection mask keeps the outline at a consistent display width. The lighting rig prefilters procedurally generated softboxes for PBR reflections and uses a variance shadow map. GLB carries [PBR channels and projected coordinates](mapping.md#export-and-limits). The stage and view-dependent polish are local shading.
 - [GLB export](../src/render/glb.ts) snapshots geometry and materials, samples motion at project fps, normalizes quaternion continuity and drops constant channels. [Video export](../src/render/video.ts) draws a separate scene at fixed timestamps. [Mediabunny](https://mediabunny.dev/guide/writing-media-files) muxes the [WebCodecs](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API) output in memory. Encoders vary by platform. Animated GLB is available independently.
 
+## Audio
+
+The [sound architecture](sound.md) follows the same transaction boundary. A physics run writes compact contact evidence beside dynamic poses. The optional sound worker plans discrete attacks and continuous motion, renders original voices or imported clips, and mixes against the camera. One stereo source follows the audio clock. Independent offline jobs deliver stereo PCM to WAV and [movie export](audio-export.md). The [acoustic material guide](acoustics.md) describes the user controls.
+
+The asset manifest also owns recordings. Only original verified bytes persist. The pool bounds resampled mono data independently of textures and history. Acoustic properties, shared profiles and the mix live in the scene. The device context, permissions, meters, events, stems and export jobs stay outside it.
+
 ## Browser storage and trust
 
 The project library holds a working copy, an explicit checkpoint and the previous autosave per project. Writes are serialized, and an IndexedDB transaction compares an opaque token before updating or deleting. A second tab with an outdated token must save its work under a new ID. A tab-local pointer remembers the last open project. On navigation the editor tries to retain a pending document in session storage. Image recovery requires an earlier durable write of the bytes. Recovery creates a new copy. Storage quotas, private browsing and an abrupt process exit can prevent this safeguard. Download a project file for durable backups.

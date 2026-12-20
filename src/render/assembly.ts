@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { machined } from './finish'
-import { effectiveGeometry, type SceneDocument, type Transform, type Vec3 } from '../core'
+import { effectiveGeometry, isImage, type SceneDocument, type Transform, type Vec3 } from '../core'
 import { geometryKey, type GeometryClient, type GeometryDiagnostics } from '../geometry'
 import { SurfacePool, type SurfaceBinding, type MappingInfo, type ReadImage } from './surfaces'
 
@@ -104,7 +104,7 @@ export class Assembly {
   prepare = async (doc: SceneDocument, signal: AbortSignal) => {
     signal.throwIfAborted()
     const staged = new Map<string, Asset>()
-    const surfaces = new SurfacePool(doc.assets, this.readImage)
+    const surfaces = new SurfacePool(doc.assets?.filter(isImage), this.readImage)
     const bindings = new Map<string, SurfaceBinding>()
     const byId = new Map<string, Asset>()
     const cleanup = () => {

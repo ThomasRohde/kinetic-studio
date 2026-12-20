@@ -7,7 +7,7 @@ test('native WebMCP from a blank scene to an animated GLB', async ({ page }, inf
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto('./?new=1')
-  await expect.poll(async () => (await page.webmcp.tools()).length, { timeout: 30000 }).toBe(15)
+  await expect.poll(async () => (await page.webmcp.tools()).length, { timeout: 30000 }).toBe(18)
   const tools = () => page.webmcp.tools()
   const callTool = (name, args = {}) => page.webmcp.callTool(name, args)
   await run({ tools, callTool, page, out: info.outputPath('studio') })

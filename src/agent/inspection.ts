@@ -151,6 +151,8 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       const channels = Object.entries(n.material?.maps ?? {})
         .filter(([, id]) => id === asset.id)
         .map(([channel]) => channel)
+      if (d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === asset.id))
+        channels.push('audio')
       return channels.length ? [{ id: n.id, name: n.name, channels }] : []
     })
     return { asset, uses: page(uses, offset, limit) }
@@ -159,7 +161,11 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     return {
       assets: page(
         (d.assets ?? []).map((a) => {
-          const uses = d.nodes.filter((n) => Object.values(n.material?.maps ?? {}).includes(a.id))
+          const uses = d.nodes.filter(
+            (n) =>
+              Object.values(n.material?.maps ?? {}).includes(a.id) ||
+              d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === a.id),
+          )
           return { ...a, uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
         }),
         offset,
@@ -361,7 +367,9 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     camera: frame?.camera ?? d.camera,
     lighting: d.lighting,
     motionCount: d.motions.length,
-    imageCount: d.assets?.length ?? 0,
+    imageCount: d.assets?.filter((a) => 'width' in a).length ?? 0,
+    audioCount: d.assets?.filter((a) => 'duration' in a).length ?? 0,
+    soundSources: d.sound?.sources.length ?? 0,
     selectionSetCount: d.selectionSets?.length ?? 0,
     pinCount: d.pins?.length ?? 0,
     physicsEnabled: !!d.physics?.enabled,

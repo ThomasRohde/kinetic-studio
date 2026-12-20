@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { evaluate, worldMatrices } from '../core/motion'
 import { ContactLog } from './contacts'
+import { AcousticRecorder } from './acoustic-recorder'
 import { bodyState, rad, recorder, rotation } from './record'
 import type { CollisionMesh, SimulationRequest, SimulationResult } from './protocol'
 import { MAX_CONTACTS, MAX_RUN_MS, type Collider, type PhysicsBody } from './schema'
@@ -89,7 +90,10 @@ function addBody(
   const total = spec.colliders.reduce((sum, c) => sum + volume(c), 0)
   for (const [i, c] of spec.colliders.entries()) {
     const d = collider(R, c, scale, mesh).setFriction(spec.friction).setRestitution(spec.restitution)
-    if (dynamic) d.setMass((spec.mass * volume(c)) / total).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+    if (dynamic)
+      d.setMass((spec.mass * volume(c)) / total)
+        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS | R.ActiveEvents.CONTACT_FORCE_EVENTS)
+        .setContactForceEventThreshold(0)
     log.add(world.createCollider(d, body), spec.targetId, i)
   }
   if (dynamic && spec.impulse.some((v) => v !== 0)) {
@@ -107,10 +111,12 @@ function setup(R: Rapier, world: RAPIER.World, request: SimulationRequest, log: 
   const objects = new Map<string, ReturnType<typeof addBody>>()
   const kinematic = new Map<string, RAPIER.RigidBody>()
   const recordings: ReturnType<typeof recorder>[] = []
+  const audio = new AcousticRecorder(hz)
   for (const spec of bodies) {
     const id = spec.targetId
     const entry = addBody(R, world, log, spec, initial.get(id)!, meshes.get(id))
     objects.set(id, entry)
+    audio.add(spec, entry.body, entry.scale)
     if (spec.type === 'kinematic') kinematic.set(id, entry.body)
     if (spec.type === 'dynamic') {
       const node = nodes.get(id)!
@@ -135,7 +141,7 @@ function setup(R: Rapier, world: RAPIER.World, request: SimulationRequest, log: 
       joint.setLimits(j.limits[0] * factor, j.limits[1] * factor)
     }
   }
-  return { objects, recordings, kinematic }
+  return { objects, recordings, kinematic, audio }
 }
 
 /** Rebuild from authored time zero on every run. Display refresh and the
@@ -169,7 +175,7 @@ export async function simulate(
     world.integrationParameters.normalizedAllowedLinearError = 0.0025
     world.integrationParameters.normalizedPredictionDistance = 0.05
     const log = new ContactLog(steps / hz)
-    const { objects, recordings, kinematic } = setup(R, world, request, log)
+    const { objects, recordings, kinematic, audio } = setup(R, world, request, log)
     const p = new Vector3(),
       q = new Quaternion(),
       size = new Vector3()
@@ -186,8 +192,10 @@ export async function simulate(
           body.setNextKinematicRotation(q)
         }
       }
+      audio.beforeStep()
       world.step(queue)
       log.drain(queue, world, time)
+      audio.afterStep(queue, world, i)
       for (const entry of recordings) entry.record(i)
       const now = performance.now()
       if (now - lastProgress >= 50 || i === steps) {
@@ -206,6 +214,10 @@ export async function simulate(
     const warnings: string[] = []
     const truncated = log.count > MAX_CONTACTS
     if (truncated) warnings.push(`Showing the first ${MAX_CONTACTS} contacts out of ${log.count}.`)
+    if (audio.recording.overflow)
+      warnings.push(
+        `Acoustic recording omitted ${audio.recording.overflow} contact frames. Shorten the run or simplify collision shapes.`,
+      )
     const fast = recordings.filter((r) => r.fastRotation)
     if (fast.length) {
       const ids = fast
@@ -219,7 +231,7 @@ export async function simulate(
     }
     const states = Array.from(objects, ([id, entry]) => bodyState(id, entry.body))
     return {
-      bake: { hz, steps, tracks: recordings.map((r) => r.track) },
+      bake: { hz, steps, tracks: recordings.map((r) => r.track), acoustic: audio.recording },
       ms: performance.now() - started,
       contacts: log.contacts,
       contactCount: log.count,

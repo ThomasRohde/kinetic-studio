@@ -1,0 +1,328 @@
+.inspector .tabs:has([data-sound-tab]) {
+  padding: 0 6px;
+  justify-content: space-between;
+}
+.inspector .tabs:has([data-sound-tab]) > button:not(.icon) {
+  font-size: 11.5px;
+  padding: 0 4px;
+  flex: 1;
+}
+.inspector .tabs:has([data-sound-tab]) > .icon {
+  flex: none;
+  width: 24px;
+}
+.listen,
+.soundTitle,
+.soundBar,
+.soundControls,
+.voiceHeading,
+.miniRow,
+.meterRow,
+.mixChannel,
+.soundTools,
+.hitInfo,
+.mixChannel button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.listen {
+  gap: 0;
+}
+.transport button.showSound {
+  width: 52px;
+  padding: 0 4px;
+  height: 26px;
+}
+.stereo {
+  display: grid;
+  grid-template-rows: 4px 4px;
+  gap: 3px;
+  flex: 1;
+  min-width: 24px;
+}
+.stereo span,
+.channelMeter {
+  border-radius: 1.5px;
+  background: #0f1215;
+  display: block;
+  overflow: hidden;
+}
+.stereo i,
+.channelMeter i {
+  display: block;
+  transform-origin: left;
+  height: 100%;
+  width: 100%;
+  background: var(--mint);
+  transition: transform 55ms;
+}
+.stereo span {
+  background: linear-gradient(to right, #101416 85%, #382d1a 85%);
+}
+.stereo i {
+  background: linear-gradient(to right, #48a69b 0%, #6ae4c4 78%, #f7c879);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stereo i,
+  .channelMeter i {
+    transition: none;
+  }
+}
+@container (max-width:890px) {
+  .transport button.showSound {
+    display: none;
+  }
+}
+.soundTrack .trackName > button svg {
+  color: #f7c879;
+}
+.soundTrack .lane button.soundLane {
+  height: 100%;
+  width: 100%;
+  padding: 0;
+  display: block;
+  border-radius: 0;
+  background: #72d7b407;
+  overflow: hidden;
+}
+.soundTrack .soundLane:hover {
+  outline: 1px solid #6ae4c433;
+}
+.soundLane svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.soundLane path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.loopSpan {
+  position: absolute;
+  inset-block: 0;
+  box-shadow:
+    inset 1px 0 #f7c879aa,
+    inset -1px 0 #f7c879aa;
+  background: #f7c8790a;
+}
+.soundPanel {
+  font-variant-numeric: tabular-nums;
+}
+.soundPanel strong {
+  color: var(--text);
+  font-size: 12px;
+}
+.soundPanel .soundTitle {
+  gap: 8px;
+  line-height: 1.35;
+}
+.soundTitle strong,
+.soundBar span,
+.mixChannel button span,
+.soundEllipsis,
+.hitInfo button,
+.miniRow span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.soundBar strong,
+.soundBar span,
+.soundTitle strong,
+.soundControls > select,
+.soundControls > input,
+.soundControls > .number,
+.soundControls > button:not(.icon),
+.miniRow > span,
+.miniRow > .number {
+  flex: 1;
+  min-width: 0;
+}
+.soundBar {
+  justify-content: space-between;
+}
+.soundBar > svg,
+.soundTitle > svg,
+.soundBar .icon[aria-pressed='true'] {
+  color: var(--mint);
+}
+.soundPanel .icon {
+  height: 24px;
+  width: 24px;
+  flex: none;
+}
+.soundPanel .pair {
+  align-items: center;
+}
+.soundPanel .pair .soundControls {
+  gap: 4px;
+}
+.soundPanel .slider {
+  grid-template-columns: 31% minmax(0, 1fr) 44px;
+  gap: 6px;
+}
+.soundPanel .slider span {
+  white-space: normal;
+}
+.soundPanel .secondary,
+.soundPanel .primary {
+  padding: 0 9px;
+  height: 28px;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.soundTools {
+  gap: 3px;
+}
+.soundPanel small,
+.soundPanel p {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.soundPanel .info {
+  color: var(--mint);
+}
+.soundPanel .warn,
+.soundPanel .resonance {
+  color: #f7c879;
+}
+.soundPanel .meterRow {
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  line-height: 14px;
+}
+.soundPanel .meterRow small {
+  min-width: 54px;
+  text-align: right;
+}
+.soundPanel .fields {
+  gap: 9px;
+}
+.soundPanel .groupTitle .icon {
+  color: var(--mid);
+}
+.soundPanel input[type='checkbox'] {
+  margin: 0;
+}
+.soundCheck {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.45;
+}
+.soundPanel .switch {
+  border: 1px solid var(--line);
+  font-size: 11px;
+  height: 24px;
+  padding: 0 6px;
+  min-width: 23px;
+}
+.soundPanel .switch[aria-pressed='true'] {
+  color: #f7c879;
+  border-color: #f7c87975;
+  background: #f7c8790e;
+}
+.soundPanel .fine {
+  font-size: 11px;
+}
+.soundPanel .acousticHead {
+  padding: 13px 15px 11px;
+  background: linear-gradient(145deg, #293137, #20242a);
+}
+.soundPanel .contactReadout {
+  background: #292c2c;
+  border-left: 2px solid #f7c879;
+  gap: 6px;
+}
+.hitInfo {
+  justify-content: space-between;
+}
+.hitInfo button {
+  font-size: 11px;
+  display: block;
+  padding: 0;
+  height: 22px;
+  text-align: left;
+  color: var(--mint);
+}
+.hitInfo b {
+  color: #f7c879;
+  font-size: 11px;
+  font-weight: 500;
+  flex: none;
+}
+.soundPanel .mixChannels {
+  display: flex;
+  gap: 4px;
+  flex-direction: column;
+}
+.soundPanel .mixChannel {
+  gap: 4px;
+}
+.mixChannel button:first-child {
+  flex: 1;
+  justify-content: space-between;
+  height: 30px;
+  font-size: 11.5px;
+  padding: 2px 6px;
+}
+.mixChannel button:first-child[aria-pressed='true'] {
+  color: var(--mint);
+  background: var(--selected);
+}
+.channelMeter {
+  height: 4px;
+  width: 42px;
+  flex: none;
+}
+.binding {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 0 0;
+  border-top: 1px solid var(--line);
+}
+.binding:first-of-type {
+  border: 0;
+  padding: 0;
+}
+.soundPanel .waveform {
+  width: 100%;
+  height: 54px;
+  display: block;
+  background: var(--base);
+  border-radius: 4px;
+}
+.soundPanel .waveform .trim {
+  fill: #6ae4c41b;
+  stroke: #6ae4c47d;
+}
+.soundPanel .waveform path {
+  stroke: #82cdbc;
+  stroke-width: 1;
+  opacity: 0.92;
+}
+.soundPanel .soundControls > .axisSelect {
+  flex: none;
+  width: 49px;
+}
+.soundPanel .number small,
+.soundPanel .number .scrub {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.soundPanel .number input[type='text'] {
+  min-width: 0;
+}
+.soundPanel .number {
+  padding: 0 6px;
+}

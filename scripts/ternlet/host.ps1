@@ -50,7 +50,7 @@ try {
     $env:APPDATA = $out
     $env:RUST_LOG = 'info'
     $env:WEBVIEW2_USER_DATA_FOLDER = $null
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1'
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=0 --remote-debugging-address=127.0.0.1 --mute-audio'
     $app = Start-Process -FilePath $Exe -WorkingDirectory $out -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru
 } finally {
     foreach ($key in $prior.Keys) { [Environment]::SetEnvironmentVariable($key,$prior[$key]) }

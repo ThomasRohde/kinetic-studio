@@ -2,15 +2,20 @@ import { assertAssetBudget } from '../assets/limits'
 import { validatePhysics, physicsChanged } from '../physics/authority'
 import { physicsSchema } from '../physics/schema'
 import type { Material, ParsedCommand, SceneDocument, SceneNode } from './schema'
-import { MAX_PINS, MAX_SELECTION_SETS } from './schema'
+import { isImage, MAX_PINS, MAX_SELECTION_SETS } from './schema'
 import { invalid } from './errors'
+import { editSound, checkSound, removeSounds } from '../sound/author'
 
 export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode>) {
+  const { loopRange, duration } = doc.timeline
+  if (loopRange && (loopRange[1] - loopRange[0] < 0.02 || loopRange[1] > duration))
+    invalid('Choose a loop of at least 20 ms within the timeline.')
+  checkSound(doc, nodes)
   if ((doc.pins?.length ?? 0) > MAX_PINS) invalid('Keep at most ' + MAX_PINS + ' pins in a project.')
   if ((doc.selectionSets?.length ?? 0) > MAX_SELECTION_SETS)
     invalid('Keep at most ' + MAX_SELECTION_SETS + ' named selections in a project.')
   assertAssetBudget(doc.assets)
-  const ids = new Set(doc.assets?.map((a) => a.id))
+  const ids = new Set(doc.assets?.filter(isImage).map((a) => a.id))
   const shared = new Map<string, string>()
   for (const node of doc.nodes) {
     const m = node.material
@@ -72,6 +77,11 @@ function world(doc: SceneDocument) {
 }
 export function editExtension(doc: SceneDocument, cmd: ParsedCommand) {
   switch (cmd.op) {
+    case 'acousticProfile':
+    case 'sound':
+    case 'mix':
+      editSound(doc, cmd)
+      break
     case 'asset':
       doc.assets = upsert(doc.assets, cmd.asset)
       break
@@ -137,6 +147,7 @@ function removeBodies(doc: SceneDocument, removed: Set<string>) {
     }
 }
 export function removeReferences(doc: SceneDocument, removed: Set<string>) {
+  removeSounds(doc, removed)
   removeBodies(doc, removed)
   if (doc.pins) doc.pins = doc.pins.filter((p) => !removed.has(p.targetId))
   if (doc.selectionSets)

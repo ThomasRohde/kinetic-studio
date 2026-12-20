@@ -22,6 +22,7 @@ import { motions, motionNames } from './icons'
 import { editKey, insertKeys, roundTime } from './tracks'
 import type { Motion } from '../core'
 import type { Studio } from '../studio'
+import { Listen, SoundLane } from './Listening'
 
 export function play(s: Studio) {
   const { playing } = s.view.timeline()
@@ -59,6 +60,7 @@ function Transport() {
         onClick={() => s.view.control({ time: duration, playing: false })}
       />
       <IconButton icon={Repeat2} label="Loop playback" active={loop} onClick={() => patch({ loop: !loop })} />
+      <Listen />
       <div className="timecode">
         <NumberField
           value={short(v.time, 2)}
@@ -288,6 +290,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
   const recording = s.simulation.scene().physics?.bake
   const recorded = recording?.tracks.filter((t) => !only || s.doc.selection.includes(t.targetId)) ?? []
   const selected = s.selected
+  const { loopRange, loop, duration } = s.doc.timeline
   return (
     <section className="timeline pane">
       <div className="timelineBar">
@@ -337,6 +340,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
             </button>
             <Ruler />
           </div>
+          <SoundLane only={only} />
           {recording &&
             recorded.map((t) => (
               <div
@@ -388,15 +392,28 @@ export function Timeline({ collapse }: { collapse: () => void }) {
               </div>
             )
           })}
-          {!rows.length && !recorded.length && (
+          {!rows.length && !recorded.length && !s.doc.sound?.sources.length && (
             <div className="empty tracksEmpty">
               {only ? 'No tracks on selection.' : 'Select a solid and add motion, or record camera keys.'}
             </div>
           )}
           <div
             className="playArea"
-            style={rows.length || recorded.length ? undefined : { bottom: 'auto', height: 27 }}
+            style={
+              rows.length || recorded.length || s.doc.sound?.sources.length
+                ? undefined
+                : { bottom: 'auto', height: 27 }
+            }
           >
+            {loop && loopRange && (
+              <span
+                className="loopSpan"
+                style={{
+                  left: (100 * loopRange[0]) / duration + '%',
+                  right: 100 * (1 - loopRange[1] / duration) + '%',
+                }}
+              />
+            )}
             <Playhead />
           </div>
         </div>

@@ -1,7 +1,18 @@
 import { Euler, Quaternion } from 'three'
 import { invalid } from '../core/errors'
 import type { Motion, SceneDocument } from '../core/schema'
-import { MAX_BODIES, MAX_COLLIDERS, MAX_JOINTS, MAX_POSES, MAX_STEPS, type PhysicsBody } from './schema'
+import {
+  MAX_BODIES,
+  MAX_COLLIDERS,
+  MAX_JOINTS,
+  MAX_POSES,
+  MAX_STEPS,
+  MAX_ACOUSTIC_FRAMES,
+  MAX_ACOUSTIC_PAIRS,
+  ACOUSTIC_STRIDE,
+  type PhysicsBody,
+  type AcousticRecording,
+} from './schema'
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
@@ -180,6 +191,7 @@ function validateRecording(doc: SceneDocument, dynamic: PhysicsBody[]) {
     invalid('Recording rate or duration does not match the physics world.')
   if (bake.tracks.length !== dynamic.length || (bake.steps + 1) * dynamic.length > MAX_POSES)
     invalid('A physics recording must cover each dynamic body within the recording budget.')
+  if (bake.acoustic) validateAcoustic(bake.acoustic, bake.steps, world.bodies)
   for (const { targetId, values } of bake.tracks) {
     if (!targets.delete(targetId) || values.length !== 7 * (bake.steps + 1))
       invalid(`Unexpected or incomplete physics track "${targetId}".`)
@@ -199,6 +211,65 @@ function validateRecording(doc: SceneDocument, dynamic: PhysicsBody[]) {
     )
       invalid(`Recording for "${targetId}" must start at the authored pose.`)
   }
+}
+
+// Project snapshots are deeply immutable. Reusing an accepted recording in
+// a finish or sound edit should not rescan hundreds of thousands of values.
+const verified = new WeakMap<AcousticRecording, { steps: number; bodies: PhysicsBody[] }>()
+function validateAcoustic(recording: AcousticRecording, steps: number, bodies: PhysicsBody[]) {
+  const cached = verified.get(recording)
+  if (cached?.steps === steps && cached.bodies === bodies) return
+  const { pairs, values: v, overflow } = recording
+  const count = v.length / ACOUSTIC_STRIDE
+  if (!Number.isInteger(count)) invalid('Incomplete acoustic contact frame.')
+  if (overflow && count < MAX_ACOUSTIC_FRAMES && pairs.length < MAX_ACOUSTIC_PAIRS)
+    invalid('Acoustic overflow requires an exhausted frame or pair budget.')
+  const byId = new Map(bodies.map((body, order) => [body.targetId, { ...body, order }]))
+  const seen = new Set<string>()
+  for (const pair of pairs) {
+    const a = byId.get(pair.a),
+      b = byId.get(pair.b)
+    if (
+      !a ||
+      !b ||
+      a === b ||
+      a.type !== 'dynamic' ||
+      (b.type === 'dynamic' && a.order > b.order) ||
+      pair.colliderA >= a.colliders.length ||
+      pair.colliderB >= b.colliders.length
+    )
+      invalid('Acoustic pair needs two distinct bodies, dynamic first, and valid collider indices.')
+    const key = [a.order, pair.colliderA, b.order, pair.colliderB].join('/')
+    if (seen.has(key)) invalid('Duplicate acoustic collider pair.')
+    seen.add(key)
+  }
+  const last = new Uint32Array(pairs.length)
+  let tick = 0
+  for (let i = 0; i < v.length; i += ACOUSTIC_STRIDE) {
+    const current = v[i],
+      index = v[i + 1]
+    if (
+      current < 1 ||
+      current < tick ||
+      current > steps ||
+      index < 0 ||
+      index >= pairs.length ||
+      last[index] === current
+    )
+      invalid('Acoustic frames must be ordered by tick, with one entry per loaded pair per tick.')
+    tick = current
+    last[index] = current
+    if (
+      Math.abs(Math.hypot(v[i + 5], v[i + 6], v[i + 7]) - 1e4) > 1 ||
+      v[i + 8] < 0 ||
+      v[i + 9] <= 0 ||
+      v[i + 10] < 0 ||
+      v[i + 11] < 0
+    )
+      invalid('Acoustic frames require a unit normal, positive load and nonnegative speeds.')
+  }
+  if (last.includes(0)) invalid('Acoustic pair is missing contact data.')
+  if (Object.isFrozen(recording) && Object.isFrozen(bodies)) verified.set(recording, { steps, bodies })
 }
 
 export function simulationSteps(doc: SceneDocument, requested?: number) {

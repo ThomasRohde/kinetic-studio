@@ -193,7 +193,13 @@ dialog::backdrop {
   border-color: #6ae4c47f;
 }
 .examples {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+dialog.wide:has(.examples) {
+  width: min(980px, 94vw);
+}
+dialog:has(.examples) .actions {
+  flex-wrap: wrap;
 }
 @media (min-width: 620px) and (max-width: 780px) {
   .examples {

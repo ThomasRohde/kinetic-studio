@@ -23,6 +23,7 @@ import { Viewport } from './render/viewport'
 import { AssetPool, importProject } from './assets'
 import { Workshop } from './surface/author'
 import { Simulation } from './simulation'
+import { SoundDesk } from './sound/desk'
 import { Library } from './projects/library'
 import { example, packaged } from './examples'
 
@@ -42,7 +43,7 @@ export type Sheet =
   | 'add'
   | 'sets'
   | 'surfaces'
-export type InspectorTab = 'object' | 'motion' | 'physics' | 'scene'
+export type InspectorTab = 'object' | 'motion' | 'physics' | 'sound' | 'scene'
 export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export const uid = (prefix = 'part') => prefix + '-' + crypto.randomUUID().slice(0, 8)
 const activeKey = 'kinetic.active'
@@ -74,6 +75,12 @@ export class Studio {
       if (this.sheet) throw Error('An editor dialog is already open. Close it before choosing an image.')
       this.surfaces('images')
     },
+    (assetId) => {
+      if (this.sheet) throw Error('Close the open dialog before choosing a recording.')
+      this.sound.clipId = assetId
+      this.sound.picking = true
+      this.inspect('sound')
+    },
   )
   surfaceTab: 'materials' | 'images' = 'materials'
   selectedImage?: string
@@ -90,6 +97,7 @@ export class Studio {
   }
   readonly view: Viewport
   readonly simulation: Simulation
+  readonly sound: SoundDesk
   bridge?: AgentBridge
   status: AgentStatus = { status: 'registering', count: 0 }
   events: AgentActivity[] = []
@@ -131,13 +139,19 @@ export class Studio {
   }
   constructor(canvas: HTMLCanvasElement) {
     this.view = new Viewport(canvas, this.store, this.model)
+    this.sound = new SoundDesk(this)
     this.simulation = new Simulation(
       this.store,
       this.view,
       (id) => this.model.parts.get(id)?.solid,
-      this.notify,
+      () => {
+        this.sound.refresh()
+        this.notify()
+      },
     )
     this.view.sample = this.simulation.scene
+    this.view.onTransport = this.sound.transport
+    this.view.soundClock = this.sound.clock
     this.view.onError = (e) => this.message(errorMessage(e), true)
     let previous = this.doc
     this.store.subscribe(() => {
@@ -150,9 +164,11 @@ export class Studio {
           this.doc.selection.join() !== previous.selection.join()
         ) {
           this.motionId = undefined
-          if (this.tab !== 'physics') this.tab = this.doc.selection.length ? 'object' : 'scene'
+          if (this.tab !== 'physics' && this.tab !== 'sound')
+            this.tab = this.doc.selection.length ? 'object' : 'scene'
         }
         previous = this.doc
+        this.sound.refresh()
       }
       this.notify()
     })
@@ -213,6 +229,7 @@ export class Studio {
       store: this.store,
       workshop: this.workshop,
       simulation: this.simulation,
+      sound: this.sound,
       preview: this.simulation.scene,
       timeline: this.view.timeline,
       control: this.view.control,
@@ -236,6 +253,7 @@ export class Studio {
     })
   }
   private onHide = () => {
+    this.sound.disable(false)
     if (this.storage === 'saving' || this.storage === 'issue') {
       // pagehide may be the last synchronous opportunity before navigation.
       // The last committed IDB version remains intact if the browser exits.
@@ -462,6 +480,21 @@ export class Studio {
           motion.carrierId = ids.get(motion.carrierId) ?? motion.carrierId
         changes.push({ op: 'motion', motion })
       }
+    for (const { targetId, bindings, ...source } of this.doc.sound?.sources ?? []) {
+      if (!ids.has(targetId)) continue
+      changes.push({
+        op: 'sound',
+        ids: [ids.get(targetId)!],
+        patch: {
+          ...source,
+          bindings: bindings?.map((b) => ({
+            ...b,
+            driveId: b.driveId && (ids.get(b.driveId) ?? b.driveId),
+            otherId: b.otherId && (ids.get(b.otherId) ?? b.otherId),
+          })),
+        },
+      })
+    }
     changes.push({ op: 'select', ids: [ids.get(n.id)!] })
     return this.edit(changes, linked ? 'Create linked copy' : 'Duplicate object')
   }
@@ -472,6 +505,7 @@ export class Studio {
     this.bridge?.dispose()
     this.workshop.cancel()
     this.simulation.dispose()
+    this.sound.dispose()
     this.store.cancel()
     this.model.dispose()
     this.view.dispose()

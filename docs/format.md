@@ -1,6 +1,6 @@
 # Kinetic Studio project format v2
 
-The scene is UTF-8 JSON. **Export → Project** writes `.kinetic.json` for a scene without images. When an image is registered it writes a single `.kinetic` file with that JSON and all original bytes. See the [package layout and validation](assets.md#binary-package-v1). The binary container version (1) is independent of the scene version (2).
+The scene is UTF-8 JSON. **Export → Project** writes `.kinetic.json` for a scene without images or audio. When an image or recording is registered it writes a single `.kinetic` file with that JSON and all original bytes. See the [package layout and validation](assets.md#binary-package-v1). The binary container version (1) is independent of the scene version (2).
 
 The reader accepts an original v1 JSON project, upgrades its version in memory and preserves its nodes, transforms, motion, materials, IDs, camera, lighting and selection. No image, physics, pin or selection-set fields are required. The v1 reader path rejects those new sections. Import gives the copy a new project ID and resets its revision. Existing browser saves are read on demand. Keep a v1 backup for older versions of the application. New saves and exports use v2.
 
@@ -67,7 +67,7 @@ Save the example below as `pointer.kinetic.json` and import it to see a brass ar
 - Coordinates are right-handed and Z-up. Distances use millimetres, angles use degrees, time uses seconds. Each transform is local to the parent. The local matrix for column vectors is `T(position) T(pivot) R_XYZ(rotation) S(scale) T(-pivot)`. XYZ is the Three.js Euler order. A child's world matrix is its parent's world matrix times the child's local matrix.
 - The pivot is a point in the untransformed part. In the example, `position + pivot` is the world origin. At 1.5 seconds the box centre has moved from `[18, 0, 0]` to `[0, 18, 0]` while the pivot stays put. Scaling and rotation also affect children. Reparenting retains the local transform.
 - `camera` uses world-space position and target, a `perspective` or `orthographic` projection and a field angle of 5–150 degrees on the shorter viewport dimension. The camera must start away from its target. `lighting` controls stage intensity (0–20), azimuth, background and shadows. Colours use six-digit sRGB hex.
-- `timeline` holds duration (0.01–86,400 seconds), integer frame rate (1–240) and loop preference. Playhead, playback speed, playing state and the live explosion preview stay in the current session.
+- `timeline` holds duration (0.01–86,400 seconds), integer frame rate (1–240) and loop preference. An optional `loopRange: [start, end]` in seconds must span at least 20 ms within the timeline. Set it to `null` to restore the full range. The range restricts looping playback only. Playhead, playback speed, playing state and the live explosion preview stay in the current session.
 
 ## Solids, groups and instances
 
@@ -108,8 +108,29 @@ Keys are strictly increasing by time, with one track per target, property and ax
 
 - `selectionSets` holds up to 128 records with `id`, `name` and ordered, nonempty `ids`. The current `selection` remains distinct from saved sets. The editor keeps a separate selection revision in memory. A new session establishes a fresh precondition.
 - `pins` holds up to 256 records. Each has `id`, `name`, `targetId`, local `point` in mm, local `normal` and the placement `camera`. The viewer computes world point and inverse-transpose normal from the sampled pose. A regenerated shape may set `invalidated: true`. Replace that pin before using the location again.
-- `assets` is a manifest for up to 64 verified images. Durable references use IDs. Each entry has a SHA-256 digest. The binary data lives in IndexedDB or the [portable package](assets.md). JSON with a nonempty manifest alone cannot restore a project in a new profile.
+- `assets` is a manifest for verified images and recordings within the [shared budgets](assets.md#limits). Durable references use IDs. Each entry has a SHA-256 digest. The binary data lives in IndexedDB or the [portable package](assets.md). JSON with a nonempty manifest alone cannot restore a project in a new profile.
 - `physics` stores `enabled`, `gravity`, `hz`, `bodies`, `joints` and an optional `bake`. See [physics](physics.md) and the [schema](../src/physics/schema.ts). The bake has `hz`, `steps` and one `{targetId,values}` track per dynamic body. Each values array has `7 × (steps + 1)` finite numbers in local XYZ millimetres and quaternion XYZW order. It includes the authored starting pose. A validated recording is animation data, with no executable behavior. Recompute it to verify the contacts. Raw preview IDs, velocities reported by the solver and contact reports stay in the session.
+
+### Sound in 2.1
+
+The outer JSON remains version 2. Legacy version 1 loads as version 2 without new sections. A version 2 document from Studio 2.0 needs no conversion. A missing `sound` or empty source list is silent. New optional fields require a 2.1 reader. Keep a separate copy for older applications. Opening a file creates a fresh project identity.
+
+```json
+{
+  "sound": {
+    "version": 1,
+    "profiles": [{ "id": "bells", "preset": "brass", "brightness": 0.6 }],
+    "sources": [
+      { "targetId": "arm", "profile": "bells", "note": "D5", "gain": -6, "bindings": [{ "kind": "tick", "interval": 90, "axis": "z" }] }
+    ],
+    "mix": { "gain": -2, "room": 0.25, "spatial": 0.9, "seed": 1703 }
+  }
+}
+```
+
+Add the section to the example above using its actual part ID. The [sound schema](../src/sound/schema.ts) validates 256 source IDs, 64 shared profiles, eight bindings per source, optional recording trims and mix parameters. A profile holds only a voice. Local fields override it. Omit a local field to inherit it. Commands distinguish clearing an override with `null` from leaving it alone. Removing a part also removes references from sound bindings. In-use profiles and media must first be detached.
+
+`physics.bake.acoustic` has its own version 1 with a pair table, packed observations and explicit overflow. See [field units and storage limits](physics-sound.md). Old recordings lacking this section retain their poses. Run and accept a new take to capture pressure and velocity. Changing sound alone preserves both sections. Live preview IDs, speaker activation, tool sharing permission, decoded samples, worker outputs and undo history are transient.
 
 ## Commands, history and recovery
 
@@ -143,5 +164,6 @@ Undo and redo share a session budget of 80 entries and 64 MiB of estimated seria
 - The UTF-8 scene document and normalized compact snapshot must fit within 16 MiB. A document supports 4,000 nodes, 8,000 motions, 4,096 keys per track and up to 64 levels in each of the hierarchy and driver graphs. Both graphs must be acyclic, even for disabled tracks. A batch contains 1–1,000 commands.
 - A source definition accepts up to 131,072 UTF-16 code units. A primitive accepts up to 32 operations and 2,048 combined pattern copies. The modeling and rendering stages can reject excessively large or invalid results.
 - Bake or reset an active simulation preview before exporting anything except a PNG. A short bake holds its last pose. The editable document preserves the physical initial conditions. Still exports sample the playhead. Animated exports sample the accepted recording alongside authored tracks.
+- [WAV and video export](audio-export.md) render a complete pass with the authored camera path. GLB has no Studio audio track.
 - [GLB export](../src/render/glb.ts) converts the visible model to Y-up metres, with its materials and camera. A still captures the current pose. Animated GLB bakes transforms from zero through the duration at project fps, including a final partial frame. It interpolates between samples, so sharp steps and fast spins can lose detail. Raise the frame rate if a part turns 180° or more between samples. A supplied explosion preview stays fixed during sampling.
 - GLB uses a square camera aspect and fixes orthographic magnification at the first pose. Studio lighting, helpers, modeling recipes and mechanical constraints stay in the project. Animated export requires measurable motion and allows up to 36,001 time samples and two million node samples. Unique geometry buffers are limited to 160 MiB.

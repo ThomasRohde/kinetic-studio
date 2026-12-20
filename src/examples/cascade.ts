@@ -681,5 +681,73 @@ export function cascade() {
     ['posts', 'Turned pillars', Array.from({ length: pierCount }, (_, i) => 'pier' + i + '-shaft')],
   ] as [string, string, string[]][])
     commands.push({ op: 'selectionSet', set: { id, name, ids } })
+  batch('Voice the gate and clockwork')
+  // Pitch is a property of the marble/gate pair. The score contains
+  // neither contact times nor an assumption about the order of arrivals.
+  const voices = [
+    ['glass', 'E5', 0.28, 0.93, 0.35],
+    ['ceramic', 'A5', 0.4, 0.87, 0.53],
+    ['brass', 'B5', 0.24, 0.88, 0.42],
+    ['steel', 'D5', 0.37, 1.08, 0.38],
+    ['hardwood', 'G5', 0.42, 1.16, 0.65],
+  ] as const
+  for (const [i, [preset, note, strike, decay, roughness]] of voices.entries()) {
+    commands.push({
+      op: 'sound',
+      ids: [marbles[i][0]],
+      patch: {
+        preset,
+        threshold: 120,
+        impact: 0.075,
+        roll: 0.89,
+        slip: 0.87,
+        roughness,
+        decay: 0.1,
+        brightness: 0.41,
+        velocity: 0.72,
+        strike,
+        bindings: [{ kind: 'collision', otherId: 'gate', note, decay, gain: -3.8 }],
+      },
+    })
+  }
+  commands.push(
+    {
+      op: 'sound',
+      ids: ['wheel'],
+      patch: { preset: 'hardwood', threshold: 90, decay: 0.18, impact: 0.59, roll: 0.38, slip: 0.55 },
+    },
+    {
+      op: 'sound',
+      ids: ['bull'],
+      patch: {
+        preset: 'steel',
+        brightness: 0.69,
+        decay: 0.076,
+        bindings: [{ kind: 'gear', driveId: 'wheel', axis: 'y', teeth: 48, reference: 72, gain: -2.5 }],
+      },
+    },
+    {
+      op: 'sound',
+      ids: ['pinion'],
+      patch: {
+        preset: 'steel',
+        bindings: [{ kind: 'motor', axis: 'y', reference: 216, note: 97, gain: -9 }],
+      },
+    },
+    {
+      op: 'sound',
+      ids: ['gate'],
+      patch: {
+        preset: 'brass',
+        threshold: 150,
+        decay: 0.21,
+        impact: 0.16,
+        roll: 0.13,
+        slip: 0.24,
+        bindings: [{ kind: 'turn', axis: 'z', gain: -14 }],
+      },
+    },
+    { op: 'mix', patch: { gain: -0.8, room: 0.23, spatial: 0.89, seed: 2005 } },
+  )
   return batches
 }

@@ -3,7 +3,21 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   base: '/kinetic-studio/',
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'listen-directory-index',
+      // Serve the same directory URL as Pages during development.
+      configureServer(server) {
+        server.middlewares.use((request, _, next) => {
+          const path = server.config.base + 'listen/'
+          if (request.url?.split('?')[0] === path)
+            request.url = request.url.replace(path, path + 'index.html')
+          next()
+        })
+      },
+    },
+  ],
   worker: { format: 'es' },
   build: {
     target: 'es2022',

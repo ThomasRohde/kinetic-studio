@@ -68,10 +68,12 @@ export function snapshotBytes(doc: SceneDocument) {
       motions: [],
       selection: [],
       physics: doc.physics ? {} : undefined,
+      sound: doc.sound ? {} : undefined,
       selectionSets: doc.selectionSets ? [] : undefined,
     }) -
     6 +
     (doc.physics ? bytes(doc.physics) - 2 : 0) +
+    (doc.sound ? bytes(doc.sound) - 2 : 0) +
     (doc.selectionSets ? bytes(doc.selectionSets) - 2 : 0)
   return envelope + recordsBytes(doc.nodes) + recordsBytes(doc.motions) + bytes(doc.selection)
 }
@@ -104,7 +106,14 @@ export function parseDocument(input: unknown): SceneDocument {
     }
   }
   if (input && typeof input === 'object' && 'version' in input && input.version === 1) {
-    if ('assets' in input || 'physics' in input || 'pins' in input || 'selectionSets' in input)
+    if (
+      'assets' in input ||
+      'physics' in input ||
+      'pins' in input ||
+      'selectionSets' in input ||
+      'sound' in input ||
+      (input as SceneDocument).timeline?.loopRange
+    )
       invalid('New project fields require format version 2.')
     input = { ...input, version: 2 }
   }
@@ -230,6 +239,12 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
         break
       case 'timeline':
         timeline = { ...timeline, ...defined(cmd.patch) }
+        if (
+          cmd.patch.loopRange === undefined &&
+          timeline.loopRange &&
+          timeline.loopRange[1] > timeline.duration
+        )
+          timeline.loopRange = null
         break
       case 'select':
         selection = cmd.ids

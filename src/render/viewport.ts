@@ -135,6 +135,8 @@ export class Viewport {
     for (const cb of this.listeners) cb()
   }
   timeline = () => this.time
+  onTransport?: (change: Partial<TimelineState>) => void
+  soundClock?: () => number | undefined
   control = (patch: Partial<TimelineState>) => {
     const d = this.store.getSnapshot()
     if (patch.playing && this.time.time >= d.timeline.duration && patch.time === undefined)
@@ -142,9 +144,14 @@ export class Viewport {
     if (patch.playing || patch.time !== undefined) this.cameraPreview = true
     this.time = { ...this.time, ...patch }
     this.time.time = T.MathUtils.clamp(this.time.time, 0, d.timeline.duration)
+    if (this.time.playing && d.timeline.loop && d.timeline.loopRange) {
+      const [inPoint, outPoint] = d.timeline.loopRange
+      if (this.time.time < inPoint || this.time.time >= outPoint) this.time.time = inPoint
+    }
     this.last = performance.now()
     this.invalidate()
     this.emit()
+    this.onTransport?.(patch)
   }
   reset() {
     this.cameraPreview = true
@@ -165,10 +172,17 @@ export class Viewport {
     if (this.suspended) return
     if (this.time.playing) {
       const { duration, loop } = doc.timeline
-      const next = this.time.time + dt * this.time.speed
+      const next = this.soundClock?.() ?? this.time.time + dt * this.time.speed
+      const [start, end] = doc.timeline.loopRange ?? [0, duration]
       this.time = {
         ...this.time,
-        time: loop ? next % duration : Math.min(duration, next),
+        time: loop
+          ? next < start
+            ? start
+            : next < end
+              ? next
+              : start + ((next - start) % (end - start))
+          : Math.min(duration, next),
         playing: loop || next < duration,
       }
       this.emit()

@@ -37,8 +37,12 @@ function part(doc: SceneDocument, id: string) {
 describe('portable scene', () => {
   it('loads the guide as a real project and evaluates its counter-rotating linked copy', () => {
     const guide = readFileSync(new URL('../../docs/format.md', import.meta.url), 'utf8')
-    const [file, batch] = Array.from(guide.matchAll(/^```json\r?\n([\s\S]*?)^```/gm), (match) => match[1])
-    const doc = applyCommands(parseDocument(file), JSON.parse(batch))
+    const [file, sound, batch] = Array.from(guide.matchAll(/^```json\r?\n([\s\S]*?)^```/gm), (match) =>
+      JSON.parse(match[1]),
+    )
+    expect(parseDocument(file).sound).toBeUndefined()
+    const doc = applyCommands(parseDocument({ ...file, ...sound }), batch)
+    expect(doc.sound?.sources[0]).toMatchObject({ targetId: 'arm', profile: 'bells', note: 'D5' })
     const frame = worldMatrices(doc, evaluate(doc, 1.5))
     expect(frame.get('arm')!.elements[13]).toBeCloseTo(18)
     expect(frame.get('echo')!.elements[13]).toBeCloseTo(-18)

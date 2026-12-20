@@ -1,31 +1,44 @@
 # Kinetic Studio
 
-**Build, finish and simulate mechanisms in your browser, together with your agent.**
+**Build a machine, hear it run and change its sound together with your agent.**
 
 [Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Start blank](https://thomasrohde.github.io/kinetic-studio/?new=1) · [Agent guide](docs/agent-guide.md) · [Validation](docs/validation.md)
 
-[![Cascade at first contact. The gate is selected and the timeline plots five recorded marble trajectories.](docs/images/cascade.png)](https://thomasrohde.github.io/kinetic-studio/?example=cascade)
+[![Aria at 3.1167 seconds. A glass marble has struck the G4 brass bar, and the Sound inspector shows the contact force and pitch.](docs/images/aria.png)](https://thomasrohde.github.io/kinetic-studio/?example=aria)
 
-**[Open Cascade](https://thomasrohde.github.io/kinetic-studio/?example=cascade)** · [Watch the 15-second film with sound](https://thomasrohde.github.io/kinetic-studio/examples/cascade.mp4) · [Download the editable machine](https://thomasrohde.github.io/kinetic-studio/examples/cascade.kinetic) · [What changed in 2.0](docs/release-notes.md)
+**[Play Aria](https://thomasrohde.github.io/kinetic-studio/?example=aria)** · [Film with sound · 24 s](https://thomasrohde.github.io/kinetic-studio/examples/aria.mp4) · [Editable instrument](https://thomasrohde.github.io/kinetic-studio/examples/aria.kinetic) · [Compare sounds](https://thomasrohde.github.io/kinetic-studio/listen/) · [What's new in 2.1](docs/release-notes.md)
 
 Kinetic Studio turns a recipe for a solid into a part you can move, finish and animate. Select a gear while the mechanism is running. Change its bore, add a bevel or ask your browser agent to fit a bridge. You can keep orbiting the last valid scene while Sculta evaluates the next edit in a worker.
 
-Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, a TypeScript motion evaluator runs the timeline and a separate Rapier worker computes optional rigid-body motion. In a WebMCP host, your existing agent gets 15 site tools. Manual editing works independently. There is no application server, sign-in or API key.
+Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, a TypeScript motion evaluator runs the timeline and a separate Rapier worker computes optional rigid-body motion. In a WebMCP host, your existing agent gets 18 site tools. Manual editing works independently. There is no application server, sign-in or API key.
+
+## Listen to your first strike
+
+Open **Aria**, click the speaker beside the loop button to **Enable sound**, and press **Home** to catch the beginning. Press **Space** if paused. Select a gold mark in the **Sound** lane. The playhead stops at the impact. The inspector names the marble and bar, shows the speed and impulse, and lets you change the note. Try **C5** instead of **D5**, then press **Strike**. The take stays intact. The next time the marble lands, you hear the new note.
+
+[The listening room](https://thomasrohde.github.io/kinetic-studio/listen/) lets you play the same collision on brass, steel, wood, glass and rubber. [Design a voice](docs/acoustics.md), [understand the signal path](docs/sound.md), [import a recording](docs/assets.md#working-with-recordings) or [export a movie](docs/audio-export.md). The optional sound worker uses a small [Sound Design Toolkit module](docs/sdt.md) and seeded TypeScript synthesis. Opening a scene never unlocks the speakers.
+
+| Performance | Watch | Edit |
+| --- | --- | --- |
+| [Aria · Blue hour](docs/aria.md) | [24 s · 1080p60](https://thomasrohde.github.io/kinetic-studio/examples/aria.mp4) | [Free camera](https://thomasrohde.github.io/kinetic-studio/examples/aria.kinetic) · [Film camera](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/aria-film.kinetic) |
+| [Cascade · Marble lift](docs/cascade.md) | [15 s · 1080p60](https://thomasrohde.github.io/kinetic-studio/examples/cascade.mp4) | [Free camera](https://thomasrohde.github.io/kinetic-studio/examples/cascade.kinetic) · [Film camera](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/cascade-film.kinetic) |
+| [Pavane · Five-bar xylophone](docs/xylophone.md) | [6.6 s](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/xylophone.mp4) | [Agent-built project](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/xylophone.kinetic) |
 
 ## Take a mechanism apart
 
 | Try a fresh editable copy                                                                        | What to look for                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Aria · Blue hour](https://thomasrohde.github.io/kinetic-studio/?example=aria) | Fifteen glass marbles play a phrase in D. Click a brass strike in the sound lane, change the note and replay it. |
 | [Cascade · Marble lift](https://thomasrohde.github.io/kinetic-studio/?example=cascade)           | Five marbles, a four-vane lift, a geared crank and a release gate. Choose **Physics → Run**, select **Release gate**, enable **Only selected bodies** and click any contact to see it happen. |
-| [Atlas · Planetary drive](https://thomasrohde.github.io/kinetic-studio/?example=atlas)           | A brass sun, three silver planets, a fixed internal ring and an open carrier. Drag **Explode** while it runs, then select **Orbit carrier** to inspect the 4:1 reduction.                     |
-| [Meridian · Astronomical orrery](https://thomasrohde.github.io/kinetic-studio/?example=meridian) | Follow the moon around Earth as its parent circles the sun. The periods are composed for a 24-second loop.                                                                                    |
-| [Tidal · Wave machine](https://thomasrohde.github.io/kinetic-studio/?example=tidal)              | Scrub through the wave of 45 lacquered vanes. Change a vane's phase, or edit the drive spindle's rotation keys.                                                                               |
+| [Atlas · Planetary drive](https://thomasrohde.github.io/kinetic-studio/?example=atlas)           | Listen to the motor and teeth as you change the drive speed. Drag **Explode** while it runs, then select **Orbit carrier** to inspect the 4:1 reduction.                     |
+| [Meridian · Astronomical orrery](https://thomasrohde.github.io/kinetic-studio/?example=meridian) | Follow the moon around Earth as its parent circles the sun. This 24-second loop is deliberately silent.                                                                                    |
+| [Tidal · Wave machine](https://thomasrohde.github.io/kinetic-studio/?example=tidal)              | Enable sound to hear eight vanes picked out of a wave of 45. Change a vane's phase, or edit the drive spindle's rotation keys.                                                                               |
 
 [![Atlas](public/examples/atlas.webp)](https://thomasrohde.github.io/kinetic-studio/?example=atlas)
 [![Meridian](public/examples/meridian.webp)](https://thomasrohde.github.io/kinetic-studio/?example=meridian)
 [![Tidal](public/examples/tidal.webp)](https://thomasrohde.github.io/kinetic-studio/?example=tidal)
 
-Each [example](src/examples) is a series of public commands. The gallery starts with the same project document, modeling engine and animation system as a blank file. All four are editable down to the individual solids. Cascade opens a [portable project](docs/assets.md) built using those commands. Press **Space** to play its accepted take immediately. **Run** recalculates the entire physical journey from the starting conditions. The [making of Cascade](docs/cascade.md) includes the drive ratio, simulation checks, camera work and soundtrack.
+Each [example](src/examples) is a series of public commands. The gallery starts with the same project document, modeling engine and animation system as a blank file. All five are editable down to the individual solids. Aria and Cascade open [portable projects](docs/assets.md) built using those commands. Press **Space** to toggle playback of the accepted take. **Run** recalculates the entire physical journey from the starting conditions. The [making of Cascade](docs/cascade.md) includes the drive ratio, simulation checks, camera work and soundtrack.
 
 ## Select first, then ask
 
@@ -71,7 +84,7 @@ Open **Activity → Agent calls** to follow the work and **Edit history** to und
 
 The agent built **Cobalt** from a blank document through the live site tools. Both images show the same 29 solids at 2.55 seconds with different explode settings. [Download the editable project](https://raw.githubusercontent.com/ThomasRohde/kinetic-studio/main/docs/examples/Cobalt.kinetic.json) and choose **Kinetic Studio → Import project file**. Select the blue carrier and inspect its Sculta-Pipe source, then play the mechanism and drag **Explode**.
 
-See the [agent guide](docs/agent-guide.md), [tool reference](docs/webmcp.md) and [host checks](docs/validation.md) for worked calls, image transport and reproduction steps.
+See the [agent guide](docs/agent-guide.md), [tool reference](docs/webmcp.md) and [host checks](docs/validation.md) for worked calls, audio and image transport and reproduction steps.
 
 ## Save and share
 
@@ -79,13 +92,14 @@ Autosave uses IndexedDB in this browser profile. **Save** records a checkpoint. 
 
 | Export              | What travels                                                                                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Kinetic package** | A portable `.kinetic` file with the scene, original images, mapping, sets, pins, physics inputs and accepted recording. Includes unused images and original metadata.                              |
-| **Kinetic JSON**    | The same editable document for projects without images. Opens original v1 JSON projects and writes v2. Local undo history and recovery copies stay in the browser. Import opens a new copy.        |
+| **Kinetic package** | A portable `.kinetic` file with the scene, original images and recordings, sound controls, mappings, sets, pins, physical inputs and accepted bake. Includes unused assets and metadata.                              |
+| **Kinetic JSON**    | The same editable document for projects without images or recordings. Opens original v1 JSON projects and writes v2. Local undo history and recovery copies stay in the browser. Import opens a new copy.        |
 | **GLB**             | Visible geometry, hierarchy, material parameters, mapped images and camera at the playhead. The studio environment and custom surface shading stay in the editor.                                  |
 | **Animated GLB**    | The same modeled scene with sampled transform animation. Choose sufficient fps for rapid rotation. Exact constraints, discontinuous steps and procedural definitions require the editable project. |
 | **Sculta-Pipe**     | A static assembly recipe, with material overrides and composed transforms. Use `--scene` in Sculta. See [source limitations](docs/geometry.md#source-export) for multi-part scripts.               |
 | **PNG**             | Viewport image without selection, grid or handles. Up to 4,096 pixels on an axis.                                                                                                                  |
-| **Animation**       | Silent MP4 (H.264) or WebM, depending on browser encoding support. One timeline pass at project fps, up to 1,800 frames.                                                                           |
+| **WAV** | Stereo PCM at 44.1 or 48 kHz, 16 or 24 bit. |
+| **Animation** | MP4 with H.264 and AAC, or WebM with VP9/VP8 and Opus where supported. Clear **Include sound** for silent output. One pass at project fps, up to 1,800 frames. GLB and PNG carry no audio. |
 
 ## Development
 
@@ -117,4 +131,4 @@ Rigid-body playback is for visual design. Check tolerances, load capacity and fa
 
 ## License
 
-Kinetic Studio is free software under [GPL-3.0-or-later](LICENSE), distributed without warranty. It bundles [Sculta](https://github.com/wrong-nebula/sculta) by wrong-nebula, [Rapier](https://rapier.rs/), [Three.js](https://threejs.org/), React, Lucide, Inter, Zod and Mediabunny. See the [complete notices](public/third-party.txt), [source downloads](https://thomasrohde.github.io/kinetic-studio/licenses.html) and [distribution notes](docs/development.md#source-and-licenses).
+Kinetic Studio is free software under [GPL-3.0-or-later](LICENSE), distributed without warranty. It bundles [Sculta](https://github.com/wrong-nebula/sculta) by wrong-nebula, [Rapier](https://rapier.rs/), [SDT](https://skat-vg.github.io/SDT/), [Three.js](https://threejs.org/), React, Lucide, Inter, Zod and Mediabunny. See the [complete notices](public/third-party.txt), [source downloads](https://thomasrohde.github.io/kinetic-studio/licenses.html) and [distribution notes](docs/development.md#source-and-licenses).

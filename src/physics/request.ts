@@ -13,16 +13,23 @@ export function prepareSimulation(project: SceneDocument, options: SimulationOpt
   const physics = project.physics!
   const relevant = physicsDependencies(project)
   const doc: SceneDocument = {
-    ...project,
+    // Whitelist the required scene fields. Sound authoring and future
+    // optional asset collections have no bearing on the physical solve.
+    format: project.format,
+    version: project.version,
+    units: project.units,
+    id: project.id,
+    name: project.name,
+    revision: project.revision,
+    camera: project.camera,
+    lighting: project.lighting,
+    timeline: project.timeline,
     nodes: project.nodes
       .filter((n) => relevant.has(n.id))
       .map((n) => ({ ...n, geometry: null, sourceId: null, material: null })),
     motions: project.motions.filter((m) => m.enabled && relevant.has(m.targetId)),
     physics: { ...physics, bake: undefined },
     selection: [],
-    assets: undefined,
-    pins: undefined,
-    selectionSets: undefined,
   }
   return { doc, steps, meshes: collisionMeshes(project, options.solid) }
 }

@@ -21,8 +21,10 @@ try {
   const host = { page, callTool: (n, a) => page.webmcp.callTool(n, a), out }
   const { call, shot } = driver(host)
   const tools = await page.webmcp.tools()
-  assert.equal(tools.length, 15)
+  assert(tools.some((t) => t.name === 'sound_inspect'))
   const edit = await buildMachine(host)
+  const info = await call('sound_inspect')
+  console.log('Sound', info.events, info.streams, info.warnings)
   const exportAs = async (format, path, width) => {
     await edit('project_export', { format })
     const dialog = page.getByRole('dialog')
@@ -54,6 +56,7 @@ try {
   await shot('studio')
   await capture('machine', 0)
   await exportAs('project', 'cascade.kinetic')
+  await exportAs('wav', 'cascade.wav')
   const box = await page.locator('canvas').first().boundingBox()
   const size = page.viewportSize()
   // Keep the viewport, and therefore the production video export, exactly 16:9.
@@ -80,7 +83,10 @@ try {
     if (process.argv.includes('--shots')) {
       for (let i = 0; i < 30; i++) await capture('frame-' + i, i * 0.5 + 0.12)
     }
-    if (process.argv.includes('--film')) await exportAs('video', 'cascade-silent.mp4', 1920)
+    if (process.argv.includes('--film')) {
+      await exportAs('wav', 'cascade-film.wav')
+      await exportAs('video', 'cascade.mp4', 1920)
+    }
   }
 } finally {
   await b.close()

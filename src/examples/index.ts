@@ -9,6 +9,7 @@ export const examples = [
   { id: 'tidal', name: 'Tidal', description: 'Kinetic wave sculpture', build: wave },
 ]
 export const packaged = [
+  { id: 'aria', name: 'Aria', description: 'Music box · 15 tuned bars', file: 'aria.kinetic' },
   { id: 'cascade', name: 'Cascade', description: 'Marble lift · Rigid bodies', file: 'cascade.kinetic' },
 ]
 export const gallery = [...packaged, ...examples]

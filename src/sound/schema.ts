@@ -1,0 +1,129 @@
+import { z } from 'zod'
+
+// Independent of the renderer and of browser audio support. Scene documents
+// only carry declarative, validated controls, never executable DSP or samples.
+const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/)
+const unit = z.number().min(0).max(1)
+const amount = z.number().min(0).max(4)
+const gain = z.number().min(-80).max(12)
+export const presets = [
+  'steel',
+  'brass',
+  'aluminum',
+  'copper',
+  'castIron',
+  'glass',
+  'ceramic',
+  'hardwood',
+  'softwood',
+  'rubber',
+  'plastic',
+  'stone',
+  'felt',
+] as const
+const note = z.union([
+  z.number().min(24).max(9500),
+  z.string().regex(/^[A-Ga-g][#b]?[1-8]$/, 'Use Hz or a pitch such as C4, F#5 or Bb3'),
+])
+const acoustic = {
+  preset: z.enum(presets),
+  note,
+  pitch: z.number().min(-36).max(36),
+  decay: z.number().min(0.014).max(7),
+  damping: unit,
+  hardness: unit,
+  brightness: unit,
+  roughness: unit,
+  harmonicity: unit,
+  strike: unit,
+  velocity: unit,
+}
+export const voiceFields = z.strictObject(acoustic).partial()
+export const bindingKinds = [
+  'gear',
+  'motor',
+  'tick',
+  'turn',
+  'cross',
+  'distance',
+  'pulse',
+  'collision',
+  'travel',
+  'bed',
+] as const
+export const bindingSchema = z.strictObject({
+  kind: z.enum(bindingKinds),
+  gain: gain.optional(),
+  note: note.optional(),
+  decay: acoustic.decay.optional(),
+  axis: z.enum(['x', 'y', 'z']).optional(),
+  property: z.enum(['position', 'rotation']).optional(),
+  teeth: z.int().min(1).max(2000).optional(),
+  interval: z.number().min(0.001).max(100000).optional(),
+  phase: z.number().min(-1e7).max(1e7).optional(),
+  direction: z.enum(['both', 'up', 'down']).optional(),
+  otherId: id.optional(),
+  driveId: id.optional(),
+  reference: z.number().min(0.001).max(1e7).optional(),
+})
+const clip = z.strictObject({
+  assetId: id,
+  start: z.number().min(0).max(120).optional(),
+  end: z.number().positive().max(120).optional(),
+  rate: z.number().min(0.125).max(8).optional(),
+  loop: z.boolean().optional(),
+  layer: z.boolean().optional(),
+})
+const fields = {
+  ...acoustic,
+  profile: id,
+  gain,
+  mute: z.boolean(),
+  solo: z.boolean(),
+  impact: amount,
+  roll: amount,
+  slip: amount,
+  threshold: z.number().min(0).max(1e5),
+  clip,
+  bindings: z.array(bindingSchema).max(8),
+}
+type Patch<T extends Record<string, z.ZodType>> = { [P in keyof T]: z.ZodOptional<z.ZodNullable<T[P]>> }
+function sparse<T extends Record<string, z.ZodType>>(shape: T) {
+  return z.strictObject(
+    Object.fromEntries(Object.entries(shape).map(([k, f]) => [k, f.nullish()])) as Patch<T>,
+  )
+}
+export const sourcePatch = sparse(fields)
+const source = z.strictObject(fields).partial().extend({ targetId: id })
+const profile = voiceFields.extend({ id })
+export const mixSchema = z
+  .strictObject({ gain, room: unit, spatial: unit, seed: z.int().min(0).max(0x7fffffff), mute: z.boolean() })
+  .partial()
+export const MAX_SOURCES = 256,
+  MAX_PROFILES = 64
+export const soundSchema = z.strictObject({
+  version: z.literal(1),
+  sources: z.array(source).max(MAX_SOURCES),
+  profiles: z.array(profile).max(MAX_PROFILES).optional(),
+  mix: mixSchema.optional(),
+})
+export const soundCommands = [
+  z.strictObject({
+    op: z.literal('sound'),
+    ids: z.array(id).min(1).max(MAX_SOURCES),
+    patch: sourcePatch.nullable(),
+    replace: z.boolean().optional(),
+  }),
+  z.strictObject({ op: z.literal('mix'), patch: mixSchema }),
+  z.strictObject({ op: z.literal('acousticProfile'), id, patch: voiceFields.nullable() }),
+] as const
+export type AcousticSource = z.infer<typeof source>
+export type Voice = z.infer<typeof voiceFields>
+export type SoundPatch = z.infer<typeof sourcePatch>
+export type Binding = z.infer<typeof bindingSchema>
+export type Sound = z.infer<typeof soundSchema>
+export type Preset = (typeof presets)[number]
+export type Mix = z.infer<typeof mixSchema>
+export type SoundCommand = z.infer<(typeof soundCommands)[number]>
+export const soundDuration = 120
+export const baseRate = 48000

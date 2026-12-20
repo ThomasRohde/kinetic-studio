@@ -16,7 +16,27 @@ Open Kinetic Studio in a WebMCP-capable browser. Give your agent access to the s
 
 > Inspect the current assembly, then compose a three-quarter view with a graphite background, warm metal highlights and enough space around the moving parts. Show me the complete cycle, check for framing issues and prepare a PNG export for my review. Leave the download to me.
 
-## Two host prompts
+## Sound prompts
+
+### ChatGPT desktop · Tune the bars I selected
+
+[Open Aria in the in-app browser](https://thomasrohde.github.io/kinetic-studio/?example=aria). Expand **02 · Tuned tongues** and Shift-click bars in low-to-high order. Select five for a complete pentatonic row.
+
+> Use this Kinetic Studio tab's WebMCP tools. Inspect my selection and the actual strikes on these bars. Tune just my selected bars in order to C major pentatonic from C4, with a polished brass sound and slightly longer decay on the lower notes. Use the selection stamp and one undoable edit. Preserve the bake and visual finishes. Choose a contact within the opening phrase and let me hear it before and after through short WAV blocks. Keep binary data out of chat text. Report which bar changed, its pitch and the contact time. Leave the speakers as you found them.
+
+### Ternlet · Listen to the gear train
+
+[Open Atlas](https://thomasrohde.github.io/kinetic-studio/?example=atlas) and keep the tab active. The native bridge can return compact audio measurements directly.
+
+> Discover the active Kinetic Studio tools and read studio_describe for sound. Inspect Atlas's drive shaft, sun and actual sound bindings. Measure two seconds of motor and tooth engagement. Double the input speed in one undoable edit, preserving the gear ratios, then measure the same passage again. Tell me the tooth rate, motor pitch and loudest source before and after. Keep inline audio off. Open stereo WAV export for me to review and leave the download to me.
+
+### Either host · Build a new instrument
+
+> Start from my empty Kinetic Studio tab. Build a small mechanical xylophone with five tuned metal bars. Drop marbles onto the bars in a sequence that plays a melody. Use physical impacts to trigger the notes. Give it a walnut base, add a composed camera shot and export a short movie with sound. Use only the registered tools, inspect the actual hits, bake the take and leave the movie settings open for my approval.
+
+See [Pavane](xylophone.md) for the recorded example, [sound journeys](sound-journeys.md) for the checks and [receiving audio](webmcp.md#receiving-audio) for the two host transports.
+
+## Modeling prompts
 
 ### Copper planets in ChatGPT desktop
 
