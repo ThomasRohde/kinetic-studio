@@ -1,0 +1,452 @@
+import { useEffect, useState } from 'react'
+import {
+  FilePlus2,
+  FolderOpen,
+  History,
+  Trash2,
+  Check,
+  ArrowUpRight,
+  Save,
+  Activity,
+  ExternalLink,
+  Box,
+  Workflow,
+  SquareDashed,
+} from 'lucide-react'
+import { createDocument } from '../core'
+import { examples, example } from '../examples'
+import { type Summary } from '../projects/library'
+import { type Studio, errorMessage } from '../studio'
+import { IconButton, Modal } from './controls'
+import { shapes } from './icons'
+import { humanize, useStudio } from './state'
+import { SourceEditor } from './Geometry'
+import { ExportDialog } from './Export'
+
+const repo = 'https://github.com/ThomasRohde/kinetic-studio'
+const localTime = (time: number) =>
+  new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+function ProjectName({ copy }: { copy: boolean }) {
+  const s = useStudio()
+  const [name, set] = useState(copy ? s.doc.name.slice(0, 120) + ' copy' : 'Untitled')
+  const [error, fail] = useState('')
+  const submit = async () => {
+    if (!name.trim() || s.loading) return
+    try {
+      if (copy) {
+        const current = s.doc
+        await s.open({ ...current, name: name.trim(), id: crypto.randomUUID(), revision: 0 }, false, true)
+        await s.save()
+      } else {
+        await s.open(createDocument(name.trim()))
+        if (s.sheet) fail('Save the current project as a copy or export it before switching.')
+      }
+    } catch (e) {
+      fail(errorMessage(e))
+    }
+  }
+  return (
+    <Modal title={copy ? 'Save as' : 'New project'} onClose={() => s.show()}>
+      <label className="fields">
+        Project name
+        <input
+          autoFocus
+          maxLength={128}
+          type="text"
+          value={name}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') submit()
+          }}
+        />
+      </label>
+      <p>
+        {copy
+          ? 'Keep a separate editable copy in this browser.'
+          : 'Start with an empty workspace. The current project stays in this browser.'}
+      </p>
+      {error && <pre role="alert">{error}</pre>}
+      <div className="actions">
+        <button onClick={() => s.show()}>Cancel</button>
+        <button className="primary" disabled={!name.trim() || s.loading} onClick={submit}>
+          {copy ? <Save /> : <FilePlus2 />}
+          {copy ? 'Save copy' : 'Create project'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+function Library() {
+  const s = useStudio()
+  const [list, set] = useState<Summary[]>([])
+  const [error, fail] = useState('')
+  const [confirm, remove] = useState<Summary>()
+  const [loading, busy] = useState(false)
+  const refresh = async () => set(await s.library.list())
+  useEffect(() => {
+    refresh().catch((e) => fail(errorMessage(e)))
+  }, [])
+  async function open(id: string, kind: 'text' | 'backup' | 'checkpoint' = 'text') {
+    busy(true)
+    fail('')
+    try {
+      if (s.storage !== 'saved' && !(await s.save(false)))
+        throw Error('Save as a new project to keep your current work.')
+      const project = await s.library.load(id, kind)
+      await s.open(
+        kind === 'text'
+          ? project
+          : {
+              ...project,
+              id: crypto.randomUUID(),
+              name: project.name.slice(0, 112) + ' · Recovered',
+              revision: 0,
+            },
+      )
+    } catch (e) {
+      fail(errorMessage(e))
+    } finally {
+      busy(false)
+    }
+  }
+  async function discard(project: Summary) {
+    try {
+      await s.library.remove(project)
+      remove(undefined)
+      await refresh()
+    } catch (e) {
+      fail(errorMessage(e))
+    }
+  }
+  return (
+    <Modal title="Open project" onClose={() => s.show()}>
+      <p>
+        Stored in this browser. Restore a checkpoint or the previous autosave as a new copy. Export a project
+        file to keep a portable backup.
+      </p>
+      <div className="library scroll">
+        {!list.length && <div className="empty small">No projects saved here yet.</div>}
+        {list.map((project) => (
+          <div key={project.id} className="project">
+            <button className="row" disabled={loading} onClick={() => open(project.id)}>
+              <FolderOpen />
+              <strong>{project.name}</strong>
+              {project.id === s.doc.id && <Check />}
+              <ArrowUpRight />
+            </button>
+            <small>{localTime(project.updated)}</small>
+            {confirm === project ? (
+              <div className="row">
+                <small>Delete project and recovery copies?</small>
+                <button onClick={() => remove(undefined)}>Keep</button>
+                <button className="danger" onClick={() => discard(project)}>
+                  Delete
+                </button>
+              </div>
+            ) : (
+              <div className="recovery">
+                {project.saved && (
+                  <button disabled={loading} onClick={() => open(project.id, 'checkpoint')}>
+                    <Save />
+                    Checkpoint
+                  </button>
+                )}
+                {project.recovery && (
+                  <button disabled={loading} onClick={() => open(project.id, 'backup')}>
+                    <History />
+                    Previous
+                  </button>
+                )}
+                {project.id !== s.doc.id && (
+                  <IconButton
+                    className="delete"
+                    label={'Delete local ' + project.name}
+                    icon={Trash2}
+                    onClick={() => remove(project)}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {error && <pre role="alert">{error}</pre>}
+      <div className="actions">
+        <button onClick={() => s.show('examples')}>Examples</button>
+        <button className="secondary" onClick={() => s.show('new')}>
+          <FilePlus2 />
+          New project
+        </button>
+      </div>
+    </Modal>
+  )
+}
+function Examples() {
+  const s = useStudio()
+  const [error, fail] = useState('')
+  const start = async (id: string) => {
+    try {
+      await s.open(example(id), true)
+      if (s.sheet) fail('Could not autosave. Save as a new project first.')
+    } catch (e) {
+      fail(errorMessage(e))
+    }
+  }
+  return (
+    <Modal title="Examples" wide onClose={() => s.show()}>
+      <p>Open a fresh, editable project. Each model is built locally from Sculta solids.</p>
+      <div className="examples">
+        {examples.map((e) => (
+          <button key={e.id} disabled={s.loading} onClick={() => start(e.id)}>
+            <img alt="" src={import.meta.env.BASE_URL + 'examples/' + e.id + '.webp'} />
+            <strong>{e.name}</strong>
+            <span>{e.description}</span>
+          </button>
+        ))}
+      </div>
+      {s.loading && <p role="status">Building geometry…</p>}
+      {error && <pre role="alert">{error}</pre>}
+      <div className="actions">
+        <button className="secondary" onClick={() => s.show('new')}>
+          <SquareDashed />
+          Start blank
+        </button>
+      </div>
+    </Modal>
+  )
+}
+function Add() {
+  const s = useStudio()
+  const selected = s.sheetSelection.at(-1)
+  const canParent = selected && !selected.geometry && !selected.sourceId
+  const [nest, toggle] = useState(!!canParent)
+  return (
+    <Modal title="Add object" onClose={() => s.show()}>
+      <div className="primitives">
+        {(Object.keys(shapes) as (keyof typeof shapes)[]).map((k) => {
+          const Icon = shapes[k]
+          return (
+            <button
+              key={k}
+              className={k === 'source' ? 'script' : ''}
+              onClick={() => s.create(k, nest ? selected?.id : undefined)}
+            >
+              <Icon />
+              {k === 'source' ? 'Sculta-Pipe' : k === 'group' ? 'Assembly' : humanize(k)}
+            </button>
+          )
+        })}
+      </div>
+      {selected && (
+        <label className="row">
+          Parent to {selected.name}
+          <input type="checkbox" checked={nest} onChange={(e) => toggle(e.target.checked)} />
+        </label>
+      )}
+      <p>New objects start at the local origin. Edit dimensions and add operations in the Object panel.</p>
+    </Modal>
+  )
+}
+function ConfirmDelete() {
+  const s = useStudio()
+  const [stamp] = useState(s.stamp)
+  const [error, fail] = useState('')
+  const [roots] = useState(() => {
+    const ids = new Set(s.sheetSelection.map((o) => o.id))
+    const parents = new Map(s.doc.nodes.map((n) => [n.id, n.parentId]))
+    return s.sheetSelection.filter((n) => {
+      let id = n.parentId
+      while (id) {
+        if (ids.has(id)) return false
+        id = parents.get(id) ?? null
+      }
+      return true
+    })
+  })
+  const submit = async () => {
+    try {
+      await s.store.apply(
+        roots.map((n) => ({ op: 'remove', id: n.id })),
+        { label: 'Delete selection', ...stamp },
+      )
+      s.show()
+    } catch (e) {
+      fail(errorMessage(e))
+    }
+  }
+  return (
+    <Modal title="Delete selection?" onClose={() => s.show()}>
+      <p>
+        Remove {roots.map((n) => n.name).join(', ')}, including descendants and dependent motion tracks. You
+        can undo this edit.
+      </p>
+      {error && <pre role="alert">{error}</pre>}
+      <div className="actions">
+        <button onClick={() => s.show()}>Cancel</button>
+        <button className="danger secondary" onClick={submit}>
+          <Trash2 />
+          Delete
+        </button>
+      </div>
+    </Modal>
+  )
+}
+function Tools() {
+  const s = useStudio()
+  const { status, count, message } = s.status
+  return (
+    <Modal title="WebMCP site tools" onClose={() => s.show()}>
+      <strong className="integration">
+        <Workflow />
+        {status === 'ready'
+          ? count + ' tools registered'
+          : status === 'unsupported'
+            ? 'WebMCP is unavailable in this browser'
+            : status === 'off'
+              ? 'Site tools are off'
+              : status === 'registering'
+                ? 'Registering…'
+                : 'Registration failed'}
+      </strong>
+      <p>
+        {message ||
+          'A browser agent with permission can inspect the open scene, read its source and selection, capture renders, edit geometry and motion, and request exports. Downloads require your confirmation.'}
+      </p>
+      <p>
+        Allow tools only for an agent you trust. Edits appear in Activity and share your undo history. This
+        setting applies to this tab until reload.
+      </p>
+      <a href={repo + '/blob/main/docs/agent-guide.md'} target="_blank" rel="noreferrer">
+        Agent guide and prompts <ExternalLink />
+      </a>
+      <div className="actions">
+        <button
+          onClick={() => {
+            s.activity = true
+            s.show()
+          }}
+        >
+          <Activity />
+          Activity
+        </button>
+        <button
+          className="secondary"
+          disabled={status === 'unsupported'}
+          onClick={() => s.bridge?.setEnabled(status === 'off' || status === 'error')}
+        >
+          {status === 'off' ? 'Enable tools' : status === 'error' ? 'Retry registration' : 'Disable tools'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+const shortcuts = [
+  ['Select · Move · Rotate · Scale', 'V   G   R   S'],
+  ['Add object', 'A'],
+  ['Frame selection or scene', 'F'],
+  ['Play or pause', 'Space'],
+  ['Previous or next frame', '←   →'],
+  ['Go to start or end', 'Home   End'],
+  ['Present · Exit', 'P   Esc'],
+  ['Multi-select', 'Shift + click'],
+  ['Duplicate', 'Ctrl D'],
+  ['Delete selection', 'Del'],
+  ['Undo · Redo', 'Ctrl Z   Ctrl Shift Z'],
+  ['Save · Save as', 'Ctrl S   Ctrl Shift S'],
+  ['Open project', 'Ctrl O'],
+  ['New blank project', 'Ctrl Alt N'],
+  ['Orbit · Pan · Zoom', 'Drag   Right-drag   Scroll'],
+  ['Scrub a value', 'Drag X, Y, Z'],
+  ['Fine adjustment', 'Shift + drag'],
+  ['Keyboard shortcuts', '?'],
+]
+function About({ studio: s }: { studio: Studio }) {
+  const stats = s.client.stats(),
+    gpu = s.view.renderer.info.memory
+  return (
+    <>
+      <div className="about">
+        <img src={import.meta.env.BASE_URL + 'kinetic.svg'} alt="" />
+        Kinetic Studio <small>1.0</small>
+      </div>
+      <p>
+        Client-side solid modeling and motion with Sculta 0.4.7 and Three.js r187. Projects stay in this
+        browser unless you export them or authorize a browser agent.
+      </p>
+      <div className="stats">
+        {Object.entries({
+          'Scene nodes': s.doc.nodes.length,
+          'Distinct assets': s.model.assetCount,
+          Triangles: s.model.triangles,
+          'GPU geometries': gpu.geometries,
+          'GPU textures': gpu.textures,
+          'Geometry workers': stats.workers,
+          'Worker starts': stats.workersStarted,
+          'Queued jobs': stats.queued,
+          Compiled: stats.completed,
+          'Undo entries': s.store.history.length,
+          'History bytes': s.store.historyBytes,
+        }).map(([k, v]) => (
+          <div className="row" key={k}>
+            <span>{k}</span>
+            <output>{v}</output>
+          </div>
+        ))}
+      </div>
+      <p>Free software under GPL-3.0-or-later, distributed without warranty.</p>
+      <div className="row">
+        <a href={repo} target="_blank" rel="noreferrer">
+          GitHub <ExternalLink />
+        </a>
+        <a href={import.meta.env.BASE_URL + 'licenses.html'} target="_blank" rel="noreferrer">
+          Licenses and source code <ExternalLink />
+        </a>
+      </div>
+    </>
+  )
+}
+export function Dialogs() {
+  const s = useStudio()
+  switch (s.sheet) {
+    case 'source':
+      return <SourceEditor node={s.sheetSelection.at(-1)!} />
+    case 'new':
+    case 'saveAs':
+      return <ProjectName copy={s.sheet === 'saveAs'} />
+    case 'library':
+      return <Library />
+    case 'examples':
+      return <Examples />
+    case 'add':
+      return <Add />
+    case 'remove':
+      return <ConfirmDelete />
+    case 'tools':
+      return <Tools />
+    case 'export':
+      return <ExportDialog />
+    case 'shortcuts':
+      return (
+        <Modal title="Keyboard shortcuts" onClose={() => s.show()}>
+          <div className="shortcutList">
+            {shortcuts.map(([name, keys]) => (
+              <div key={name} className="row">
+                {name}
+                <kbd>{keys}</kbd>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )
+    case 'about':
+      return (
+        <Modal title="About & licenses" onClose={() => s.show()}>
+          <About studio={s} />
+        </Modal>
+      )
+    default:
+      return null
+  }
+}

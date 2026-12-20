@@ -1,0 +1,275 @@
+import {
+  assertCamera,
+  freeze,
+  parse,
+  parseDocument,
+  reduceCommands,
+  requirePortableSize,
+  snapshotBytes,
+} from './document'
+import { SceneError } from './errors'
+import { plan } from './graph'
+import { cameraSchema, commandsSchema, type Camera, type Command, type SceneDocument } from './schema'
+
+export type Actor = 'human' | 'agent' | 'system'
+export interface EditOptions {
+  expectedProjectId?: string
+  expectedRevision?: number
+  actor?: Actor
+  label?: string
+  signal?: AbortSignal
+}
+export interface HistoryEntry {
+  actor: Actor
+  label: string
+  revision: number
+  timestamp: number
+}
+interface Snapshot {
+  doc: SceneDocument
+  info: HistoryEntry
+  cameraChanged: boolean
+  bytes: number
+}
+export interface PreparedEdit {
+  /** Synchronously publish staged resources. No awaited work here. */
+  commit?: () => void
+  /** Release resources if the draft fails, is cancelled, or loses a race. */
+  cleanup?: () => void
+}
+export type Prepare = (
+  candidate: SceneDocument,
+  signal: AbortSignal,
+) => Promise<PreparedEdit | void> | PreparedEdit | void
+export const MAX_HISTORY = 80
+export const MAX_HISTORY_BYTES = 64 * 1024 * 1024
+
+function assertRevision(doc: SceneDocument, options: EditOptions) {
+  if (
+    (options.expectedProjectId !== undefined && options.expectedProjectId !== doc.id) ||
+    (options.expectedRevision !== undefined && options.expectedRevision !== doc.revision)
+  ) {
+    throw new SceneError(
+      'stale',
+      `Project changed. Inspect "${doc.id}" at revision ${doc.revision}, then retry with current IDs.`,
+    )
+  }
+}
+
+function cancelled(): never {
+  throw new SceneError('cancelled', 'Edit cancelled. The staged changes were discarded.')
+}
+
+function keepSelection(ids: readonly string[], doc: SceneDocument) {
+  const { nodes } = plan(doc)
+  return ids.filter((id) => nodes.has(id))
+}
+
+/** Optimistic atomic edits. The reducer never touches the renderer. The
+ * prepare hook may stage geometry in a worker while the old scene remains live. */
+export class SceneStore {
+  private doc: SceneDocument
+  private readonly prepare?: Prepare
+  private listeners = new Set<() => void>()
+  private undoStack: Snapshot[] = []
+  private redoStack: Snapshot[] = []
+  private pending = new Set<AbortController>()
+  private epoch = 0
+  private lastRevision = new Map<string, number>()
+
+  constructor(document: SceneDocument, prepare?: Prepare) {
+    this.doc = parseDocument(document)
+    this.prepare = prepare
+  }
+
+  getSnapshot = (): SceneDocument => this.doc
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+  private emit() {
+    for (const listener of this.listeners) listener()
+  }
+  get canUndo() {
+    return this.undoStack.length > 0
+  }
+  get canRedo() {
+    return this.redoStack.length > 0
+  }
+  get history(): readonly HistoryEntry[] {
+    return this.undoStack.map((s) => s.info)
+  }
+  get future(): readonly HistoryEntry[] {
+    return this.redoStack.map((s) => s.info)
+  }
+  get busy() {
+    return this.pending.size > 0
+  }
+  get historyBytes() {
+    return [...this.undoStack, ...this.redoStack].reduce((n, item) => n + item.bytes, 0)
+  }
+
+  private remember(stack: Snapshot[], entry: Snapshot) {
+    stack.push(entry)
+    let bytes = this.historyBytes
+    // Drop the farthest entry, preserving the nearest undo and redo first.
+    while (this.undoStack.length + this.redoStack.length > MAX_HISTORY || bytes > MAX_HISTORY_BYTES) {
+      const longest = this.undoStack.length > this.redoStack.length ? this.undoStack : this.redoStack
+      bytes -= longest.shift()!.bytes
+    }
+  }
+
+  cancel() {
+    for (const controller of this.pending) controller.abort()
+  }
+
+  /** Non-historical view state is safe to change during a slow edit. */
+  select(ids: readonly string[]) {
+    const selection = Array.from(new Set(ids))
+    for (const id of selection)
+      if (!plan(this.doc).nodes.has(id)) throw new SceneError('not_found', `Unknown node "${id}".`)
+    this.doc = requirePortableSize(freeze({ ...this.doc, selection }))
+    this.emit()
+  }
+
+  setCamera(camera: Camera) {
+    const next = parse(cameraSchema, camera)
+    assertCamera(next)
+    this.doc = requirePortableSize(freeze({ ...this.doc, camera: next }))
+    this.emit()
+  }
+
+  async apply(commands: readonly Command[], options: EditOptions = {}): Promise<SceneDocument> {
+    const previous = this.doc
+    assertRevision(previous, options)
+    if (options.signal?.aborted) cancelled()
+    const parsed = parse(commandsSchema, commands)
+    if (parsed.every((c) => c.op === 'select')) {
+      this.select(parsed[parsed.length - 1].ids)
+      return this.doc
+    }
+    const next = reduceCommands(previous, parsed)
+    const info = freeze({
+      actor: options.actor ?? 'human',
+      label: (options.label || (commands.length === 1 ? commands[0].op : `${commands.length} edits`)).slice(
+        0,
+        160,
+      ),
+      revision: next.revision,
+      timestamp: Date.now(),
+    })
+    return this.publish(next, options, () => {
+      this.redoStack = []
+      this.remember(this.undoStack, {
+        doc: previous,
+        info,
+        cameraChanged: next.camera !== previous.camera,
+        bytes: snapshotBytes(previous),
+      })
+    })
+  }
+
+  undo(options: EditOptions = {}) {
+    return this.restore(this.undoStack, this.redoStack, options)
+  }
+  redo(options: EditOptions = {}) {
+    return this.restore(this.redoStack, this.undoStack, options)
+  }
+
+  private async restore(from: Snapshot[], to: Snapshot[], options: EditOptions) {
+    const previous = this.doc
+    assertRevision(previous, options)
+    const entry = from.at(-1)
+    if (!entry) throw new SceneError('history', 'No edits are available in that direction.')
+    const next = freeze({
+      ...entry.doc,
+      revision: previous.revision + 1,
+      selection: keepSelection(previous.selection, entry.doc),
+      camera: entry.cameraChanged ? entry.doc.camera : previous.camera,
+    })
+    return this.publish(next, options, () => {
+      from.pop()
+      this.remember(to, { ...entry, doc: previous, bytes: snapshotBytes(previous) })
+    })
+  }
+
+  /** Open a validated new or previously saved document. Never reuse undo across projects. */
+  async replace(input: unknown, options: EditOptions = {}) {
+    assertRevision(this.doc, options)
+    const candidate = parseDocument(input)
+    const previous = this.doc
+    const known = candidate.id === previous.id ? previous.revision : this.lastRevision.get(candidate.id)
+    const next =
+      known !== undefined && candidate.revision <= known
+        ? freeze({ ...candidate, revision: known + 1 })
+        : candidate
+    return this.publish(
+      next,
+      options,
+      () => {
+        this.lastRevision.set(previous.id, previous.revision)
+        this.undoStack = []
+        this.redoStack = []
+      },
+      true,
+    )
+  }
+
+  private async publish(draft: SceneDocument, options: EditOptions, finalize: () => void, replace = false) {
+    const previous = this.doc,
+      epoch = this.epoch
+    if (!Number.isSafeInteger(draft.revision)) throw new SceneError('invalid', 'Invalid document revision.')
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    if (options.signal?.aborted) cancelled()
+    options.signal?.addEventListener('abort', abort, { once: true })
+    this.pending.add(controller)
+    let staging: PreparedEdit | void = undefined
+    try {
+      this.emit()
+      if (this.prepare) staging = await this.prepare(draft, controller.signal)
+      if (controller.signal.aborted) cancelled()
+      if (this.epoch !== epoch)
+        throw new SceneError(
+          'stale',
+          'Another edit committed while modeling. Inspect the new revision and retry.',
+        )
+      assertRevision(this.doc, options)
+      const current = this.doc
+      if (!replace && current.camera !== previous.camera && draft.camera !== previous.camera)
+        throw new SceneError(
+          'stale',
+          'The camera changed during this edit. Read the current view before changing it.',
+        )
+      const next =
+        replace || current === previous
+          ? draft
+          : freeze({
+              ...draft,
+              selection:
+                current.selection === previous.selection
+                  ? draft.selection
+                  : keepSelection(current.selection, draft),
+              camera: current.camera === previous.camera ? draft.camera : current.camera,
+            })
+      // A newer selection or camera can push a valid draft over the file limit.
+      requirePortableSize(next)
+      staging?.commit?.()
+      staging = undefined
+      finalize()
+      this.doc = next
+      this.epoch++
+      return next
+    } catch (error) {
+      staging?.cleanup?.()
+      if (controller.signal.aborted) cancelled()
+      throw error
+    } finally {
+      options.signal?.removeEventListener('abort', abort)
+      this.pending.delete(controller)
+      this.emit()
+    }
+  }
+}

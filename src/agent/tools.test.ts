@@ -1,0 +1,368 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
+import { loadSculta } from 'sculta-3d'
+import { createDocument, SceneStore } from '../core'
+import { geometrySchema, type GeometryDiagnostics } from '../geometry'
+import { compileGeometry } from '../geometry/compile'
+import type { AgentActivity, AgentPorts, TimelineState } from './ports'
+import { tools } from './tools'
+
+const info: GeometryDiagnostics = {
+  min: [-2, -1, -1],
+  max: [2, 1, 1],
+  size: [4, 2, 2],
+  parts: 1,
+  components: 1,
+  triangles: 12,
+  vertices: 8,
+  volume: 16,
+  watertight: true,
+  nonManifoldEdges: 0,
+  nonManifoldVertices: 0,
+  boundaryEdges: 0,
+  degenerateFaces: 0,
+  warnings: [],
+  elapsedMs: 1,
+}
+const geometry = { kind: 'box', width: 4, depth: 2, height: 2 }
+const create = { op: 'create', node: { id: 'wheel', name: 'Wheel', geometry } }
+function fixture(overrides: Partial<AgentPorts> = {}) {
+  const events: AgentActivity[] = []
+  const playback: TimelineState = { time: 1, playing: true, speed: 1 }
+  const ports: AgentPorts = {
+    store: new SceneStore(createDocument('Kinetic', 'project')),
+    control: (patch) => Object.assign(playback, patch),
+    timeline: () => playback,
+    activity: (event) => events.push(event),
+    diagnostic: () => info,
+    ...overrides,
+  }
+  const store = ports.store
+  const inventory = tools(ports)
+  const call = (name: string, args: unknown = {}) => inventory.find((t) => t.name === name)!.execute(args)
+  const write = (name: string, args: object) =>
+    call(name, { projectId: store.getSnapshot().id, revision: store.getSnapshot().revision, ...args })
+  const apply = (...commands: object[]) => write('scene_apply', { commands })
+  return { events, store, inventory, playback, call, write, apply }
+}
+
+describe('studio tool contracts', () => {
+  it('keeps discovery descriptions stable, compact, schema-driven and independent of user labels', () => {
+    const f = fixture({ store: new SceneStore(createDocument('UNTRUSTED_LABEL')) })
+    expect(new Set(f.inventory.map((t) => t.name)).size).toBe(12)
+    expect(
+      f.inventory
+        .filter((t) => t.annotations.readOnlyHint)
+        .map((t) => t.name)
+        .sort(),
+    ).toEqual([
+      'geometry_eval',
+      'geometry_inspect',
+      'scene_capture',
+      'scene_inspect',
+      'scene_validate',
+      'studio_describe',
+    ])
+    expect(JSON.stringify(f.inventory)).not.toContain('UNTRUSTED_LABEL')
+    expect(JSON.stringify(f.inventory).length).toBeLessThan(26000)
+    for (const t of f.inventory) {
+      expect(t.annotations.untrustedContentHint).toBe(true)
+      expect(t.description.length).toBeGreaterThan(35)
+      expect(t.inputSchema).toMatchObject({
+        type: 'object',
+        properties: expect.any(Object),
+        additionalProperties: false,
+      })
+    }
+  })
+  it('allows a new agent to apply the actual returned examples', async () => {
+    const f = fixture()
+    const { example } = await f.call('studio_describe')
+    expect(await f.call('scene_apply', example)).toMatchObject({
+      ok: true,
+      nodes: 1,
+      motions: 1,
+      changed: ['wheel'],
+    })
+    const { examples } = await f.call('studio_describe', { topic: 'editing' })
+    expect(await f.write('scene_apply', { commands: examples })).toMatchObject({
+      ok: true,
+      nodes: 4,
+      motions: 2,
+    })
+    const { primitives } = await f.call('studio_describe', { topic: 'geometry' })
+    expect(primitives).toHaveLength(10)
+    for (const primitive of primitives as unknown[])
+      expect(geometrySchema.safeParse(primitive).success).toBe(true)
+  })
+  it('executes the discoverable Sculta recipes and mixed operation example with WASM', async () => {
+    const engine = await loadSculta()
+    const f = fixture({ evaluateGeometry: async (geometry) => compileGeometry(engine, geometry).diagnostics })
+    const { source, recipes } = await f.call('studio_describe', { topic: 'sculta' })
+    const { example } = await f.call('studio_describe', { topic: 'geometry' })
+    const { wheel, ring } = await f.call('studio_describe', { topic: 'planetary' })
+    const candidates = [source, ...(recipes as string[])].map((source) => ({ kind: 'source', source }))
+    for (const geometry of [...candidates, example, wheel, ring]) {
+      const result = await f.call('geometry_eval', { geometry })
+      expect(result, JSON.stringify(geometry)).toMatchObject({ ok: true, diagnostics: { watertight: true } })
+    }
+    const external = await f.call('geometry_eval', {
+      geometry: { kind: 'source', source: 'load("anything.glb")' },
+    })
+    expect(external).toMatchObject({
+      ok: false,
+      revision: 0,
+      message: expect.stringMatching(/file loading/i),
+    })
+  })
+  it('runs the documented gear-pair tutorial against the tool layer and the Sculta compiler', async () => {
+    const guide = readFileSync(new URL('../../docs/agent-guide.md', import.meta.url), 'utf8').replaceAll(
+      '\r\n',
+      '\n',
+    )
+    const examples = [...guide.matchAll(/^### \d+\. `(\w+)`[\s\S]*?```json\n([\s\S]*?)\n```/gm)]
+    expect(examples).toHaveLength(6)
+    const engine = await loadSculta()
+    const diagnostics = new Map<string, GeometryDiagnostics>()
+    const store = new SceneStore(createDocument('Gears', 'project:guide'), (doc) => {
+      for (const n of doc.nodes)
+        if (n.geometry) diagnostics.set(n.id, compileGeometry(engine, n.geometry).diagnostics)
+    })
+    const f = fixture({
+      store,
+      diagnostic: (id) => diagnostics.get(id),
+      evaluateGeometry: async (geometry) => compileGeometry(engine, geometry).diagnostics,
+    })
+    for (const [, name, input] of examples) {
+      const response = await f.call(name, JSON.parse(input))
+      expect(response, name).toMatchObject({ ok: true })
+      if (name === 'scene_inspect')
+        expect(response.nodes).toMatchObject([
+          { local: { rotation: [0, 0, 120] } },
+          { local: { rotation: [0, 0, -75] }, worldOrigin: [30, 0, 0] },
+        ])
+    }
+    expect(await f.call('scene_validate')).toMatchObject({ ok: true, revision: 3, valid: true, solids: 2 })
+    expect(f.playback.playing).toBe(true)
+    expect(store.getSnapshot().motions).toHaveLength(2)
+  })
+  it('commits one history entry per mixed batch, reports activity and protects human changes', async () => {
+    const f = fixture()
+    expect(
+      await f.apply(create, {
+        op: 'motion',
+        motion: { id: 'drive', targetId: 'wheel', kind: 'spin', speed: 90 },
+      }),
+    ).toMatchObject({ ok: true, revision: 1 })
+    expect(f.store.history).toHaveLength(1)
+    expect(f.events).toMatchObject([
+      { status: 'running', label: 'Create Wheel + 1 more' },
+      { status: 'success' },
+    ])
+    expect(f.events[0].id).toBe(f.events[1].id)
+    const undo = await f.write('scene_history', { action: 'undo' })
+    expect(undo).toMatchObject({ ok: true, revision: 2, redo: [{ actor: 'agent' }] })
+    expect(f.store.getSnapshot().nodes).toHaveLength(0)
+    expect(await f.write('scene_history', { action: 'redo' })).toMatchObject({ ok: true, revision: 3 })
+    await f.store.apply([{ op: 'rename', name: 'Human edit' }])
+    expect(await f.write('scene_history', { action: 'undo' })).toMatchObject({ ok: false, code: 'history' })
+    expect(f.store.getSnapshot().name).toBe('Human edit')
+  })
+  it('exposes human selection and material edits, honors optimistic concurrency across project switches', async () => {
+    const f = fixture()
+    await f.apply(create)
+    f.store.select(['wheel'])
+    await f.store.apply([{ op: 'update', id: 'wheel', patch: { material: { color: '#001122' } } }])
+    const check = await f.call('scene_inspect', { detail: 'nodes', ids: ['wheel'] })
+    expect(check).toMatchObject({ selection: ['wheel'], nodes: [{ material: { color: '#001122' } }] })
+    expect(
+      await f.write('scene_apply', { revision: 1, commands: [{ op: 'remove', id: 'wheel' }] }),
+    ).toMatchObject({ ok: false, code: 'stale', revision: 2 })
+    await f.store.replace(createDocument('New', 'other'))
+    expect(await f.write('scene_apply', { projectId: 'project', commands: [create] })).toMatchObject({
+      ok: false,
+      code: 'stale',
+      projectId: 'other',
+    })
+    expect(f.store.getSnapshot().nodes).toHaveLength(0)
+  })
+  it('samples deterministic world placement, instance bounds and linked motion without moving playback', async () => {
+    const f = fixture()
+    await f.apply(create, {
+      op: 'create',
+      node: { id: 'child', name: 'Instance', parentId: 'wheel', sourceId: 'wheel', position: [5, 0, 0] },
+    })
+    expect(
+      await f.write('motion_define', {
+        motions: [{ id: 'drive', kind: 'spin', targetId: 'wheel', speed: 45 }],
+      }),
+    ).toMatchObject({ ok: true })
+    const frame = await f.call('scene_inspect', { time: 2, detail: 'world', ids: ['child'] })
+    expect(frame).toMatchObject({
+      nodes: [{ worldOrigin: [0, 5, 0], estimatedBounds: { min: [-1, 3, -1], max: [1, 7, 1] } }],
+    })
+    expect(f.playback).toMatchObject({ time: 1, playing: true })
+    const motion = await f.call('scene_inspect', { detail: 'motion' })
+    expect(motion).toMatchObject({ motions: { items: [{ id: 'drive', speed: 45 }] } })
+    expect(await f.call('scene_validate')).toMatchObject({ ok: true, valid: true, triangles: 24 })
+    expect(await f.call('geometry_inspect', { id: 'child' })).toMatchObject({
+      sourceId: 'wheel',
+      diagnostics: { size: [4, 2, 2] },
+    })
+  })
+  it('supports source and definition pages, excluding large internal modeling metadata', async () => {
+    const diagnostics = { ...info, sourceNames: Array(1024).fill('part'), warnings: Array(17).fill('sample') }
+    const f = fixture({ evaluateGeometry: async () => diagnostics, diagnostic: () => diagnostics })
+    const source = '#' + 'x'.repeat(5986) + '🔩' + 'y'.repeat(1000) + '\npart = box(1,2,3)'
+    const geometry = { kind: 'source', source }
+    const result = await f.call('geometry_eval', { geometry })
+    expect(JSON.stringify(result)).not.toContain('sourceNames')
+    expect(result).toMatchObject({ ok: true, diagnostics: { warningCount: 17 } })
+    expect(f.store.getSnapshot().revision).toBe(0)
+    await f.apply({ op: 'create', node: { id: 'solid', name: 'Solid', geometry } })
+    const args = { id: 'solid', detail: 'definition' }
+    const first = await f.call('geometry_inspect', args)
+    const next = await f.call('geometry_inspect', { ...args, offset: first.nextOffset })
+    expect(JSON.parse(String(first.text) + next.text)).toEqual(geometry)
+    const chunk = await f.call('geometry_inspect', { id: 'solid', detail: 'source' })
+    expect(String(chunk.text)).not.toMatch(/[\uD800-\uDBFF]$/)
+    expect(await f.call('scene_inspect', { detail: 'nodes' })).toMatchObject({
+      nodes: [{ geometry: { omitted: true } }],
+    })
+  })
+  it('bounds result pages for large projects and long keyframe tracks', async () => {
+    const f = fixture()
+    const nodes = Array.from({ length: 300 }, (_, i) => ({
+      op: 'create',
+      node: { id: 'node' + i, name: 'Group ' + i },
+    }))
+    const keys = Array.from({ length: 101 }, (_, i) => ({ time: i * 0.1, value: i }))
+    const track = {
+      kind: 'keys',
+      id: 'cam',
+      targetId: '$camera',
+      property: 'cameraPosition',
+      axis: 'x',
+      keys,
+    }
+    await f.apply(...nodes, { op: 'motion', motion: track })
+    f.store.select(nodes.map((n) => n.node.id))
+    expect(await f.call('scene_inspect')).toMatchObject({ nextOffset: 30, total: 300 })
+    expect(await f.call('scene_inspect', { detail: 'selection', offset: 299 })).toMatchObject({
+      activeId: 'node299',
+      selected: { items: ['node299'], nextOffset: null, total: 300 },
+    })
+    expect(await f.call('scene_inspect', { offset: 299 })).toMatchObject({
+      nodes: [{ id: 'node299' }],
+      nextOffset: null,
+    })
+    expect(await f.call('scene_inspect', { detail: 'motion' })).toMatchObject({
+      motions: { items: [{ id: 'cam', keyCount: 101 }] },
+    })
+    expect(await f.call('scene_inspect', { detail: 'keys', motionId: 'cam', offset: 100 })).toMatchObject({
+      keys: { items: [{ time: 10, value: 100 }] },
+    })
+    expect(await f.call('scene_inspect', { time: 5, limit: 1 })).toMatchObject({
+      sampleTime: 5,
+      camera: { position: [50, -155, 110] },
+    })
+    expect(await f.call('scene_capture')).toMatchObject({ sampledCamera: { position: [10, -155, 110] } })
+  })
+  it('rejects unknown fields and invalid batches without committing any prefix', async () => {
+    const f = fixture()
+    for (const bad of [
+      { op: 'update', id: 'wheel', patch: { javascript: 'anything' } },
+      {
+        op: 'create',
+        node: {
+          id: 'bad',
+          name: 'Bad',
+          geometry: { kind: 'pipe', outerRadius: 1, innerRadius: 3, height: 2 },
+        },
+      },
+      { op: 'motion', motion: { kind: 'spin', targetId: 'wheel', id: 'd', speed: Infinity } },
+      { op: 'create', node: { id: 'bad', name: 'Bad', geometry: { kind: 'source', source: '' } } },
+    ])
+      expect(await f.apply(create, bad)).toMatchObject({ ok: false, code: 'invalid', revision: 0 })
+    expect(f.store.getSnapshot().nodes).toHaveLength(0)
+    expect(await f.call('scene_inspect', { script: 'return true' })).toMatchObject({
+      ok: false,
+      code: 'invalid',
+    })
+    expect(await f.call('geometry_inspect', { id: 'ghost' })).toMatchObject({ ok: false, code: 'not_found' })
+  })
+  it('reports failed staging, preserves the old scene and admits the next retry', async () => {
+    const f = fixture({
+      store: new SceneStore(createDocument(), (candidate) => {
+        if (candidate.nodes[0]?.geometry?.kind === 'source') throw Error('Sculta rejected the profile.')
+      }),
+    })
+    await f.apply(create)
+    const previous = f.store.getSnapshot()
+    expect(
+      await f.apply({ op: 'update', id: 'wheel', patch: { geometry: { kind: 'source', source: 'broken' } } }),
+    ).toMatchObject({ ok: false, message: 'Sculta rejected the profile.' })
+    expect(f.store.getSnapshot()).toBe(previous)
+    expect(f.events.at(-1)?.status).toBe('error')
+    expect(await f.apply({ op: 'update', id: 'wheel', patch: { name: 'Recovered' } })).toMatchObject({
+      ok: true,
+      revision: 2,
+    })
+  })
+  it('routes explicit framing, animation preview, visual feedback and review-only exports', async () => {
+    const frame = vi.fn(),
+      capture = vi.fn(async () => 'data:image/png;base64,iVBORw0KGgo='),
+      prepareExport = vi.fn()
+    const f = fixture({ frame, capture, prepareExport })
+    await f.apply(create)
+    expect(frame).not.toHaveBeenCalled()
+    await f.write('camera_control', { action: 'frame', ids: ['wheel'] })
+    expect(frame).toHaveBeenCalledWith(['wheel'])
+    await f.write('camera_control', { action: 'set', patch: { fov: 36, position: [2, 5, 7] } })
+    expect(f.store.getSnapshot().camera.position).toEqual([2, 5, 7])
+    expect(await f.write('timeline_control', { time: 3, explode: 0.5, playing: false })).toMatchObject({
+      timeline: { time: 3, explode: 0.5, playing: false },
+    })
+    await f.write('timeline_control', { explode: null })
+    expect(f.playback.explode).toBeUndefined()
+    expect(await f.call('scene_capture')).toMatchObject({ ok: true, preview: false })
+    expect(capture).not.toHaveBeenCalled()
+    expect(await f.call('scene_capture', { inline: true })).toMatchObject({
+      content: [{ type: 'text' }, { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
+    })
+    expect(await f.write('project_export', { format: 'glb', revision: 0 })).toMatchObject({
+      ok: false,
+      code: 'stale',
+    })
+    expect(prepareExport).not.toHaveBeenCalled()
+    expect(await f.write('project_export', { format: 'glb' })).toMatchObject({ ok: true, prepared: 'glb' })
+    expect(prepareExport).toHaveBeenCalledTimes(1)
+    for (const format of ['video', 'animated'])
+      expect(await f.write('project_export', { format })).toMatchObject({ ok: true, prepared: format })
+  })
+  it('retains the original revision after a concurrent dry run, and honors cancellation after pending reads', async () => {
+    let finish!: (value: GeometryDiagnostics) => void
+    const f = fixture({
+      evaluateGeometry: () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    })
+    const pending = f.call('geometry_eval', { geometry })
+    await f.apply(create)
+    finish(info)
+    expect(await pending).toMatchObject({ ok: true, revision: 0 })
+    const signal = new AbortController()
+    const task = f.inventory
+      .find((t) => t.name === 'geometry_eval')!
+      .execute({ geometry }, { signal: signal.signal })
+    signal.abort()
+    finish(info)
+    expect(await task).toMatchObject({ ok: false, code: 'cancelled', revision: 1 })
+    expect(f.events.at(-1)?.status).toBe('error')
+    expect(await f.call('scene_history', { action: 'undo', projectId: 'project' })).toMatchObject({
+      ok: false,
+      code: 'invalid',
+    })
+  })
+})

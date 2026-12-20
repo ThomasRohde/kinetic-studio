@@ -1,0 +1,381 @@
+import {
+  createDocument,
+  effectiveGeometry,
+  parseDocument,
+  serializeDocument,
+  SceneStore,
+  type Command,
+  type MotionInput,
+  type NodePatch,
+  type SceneDocument,
+  type SceneNode,
+} from './core'
+import {
+  connectAgent,
+  type AgentActivity,
+  type AgentStatus,
+  type AgentBridge,
+  type ExportFormat,
+} from './agent'
+import { GeometryClient, defaultGeometry, type Geometry } from './geometry'
+import { Assembly } from './render/assembly'
+import { Viewport } from './render/viewport'
+import { Library } from './projects/library'
+import { example } from './examples'
+
+export type ExportChoice = ExportFormat | 'video' | 'animated'
+export type Sheet =
+  | 'new'
+  | 'library'
+  | 'saveAs'
+  | 'export'
+  | 'shortcuts'
+  | 'tools'
+  | 'source'
+  | 'remove'
+  | 'about'
+  | 'examples'
+  | 'add'
+export type InspectorTab = 'object' | 'motion' | 'scene'
+export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e))
+export const uid = (prefix = 'part') => prefix + '-' + crypto.randomUUID().slice(0, 8)
+const activeKey = 'kinetic.active'
+const pendingKey = 'kinetic.recovery'
+function session(key: string, value?: string | null) {
+  try {
+    if (value === null) sessionStorage.removeItem(key)
+    else if (value !== undefined) sessionStorage.setItem(key, value)
+    else return sessionStorage.getItem(key)
+  } catch {
+    /* An embedded browser can deny storage even when the editor works. */
+  }
+}
+
+export class Studio {
+  readonly client = new GeometryClient()
+  readonly model = new Assembly(this.client)
+  readonly store = new SceneStore(createDocument(), this.model.prepare)
+  readonly library = new Library()
+  readonly view: Viewport
+  bridge?: AgentBridge
+  status: AgentStatus = { status: 'registering', count: 0 }
+  events: AgentActivity[] = []
+  version = 0
+  exportRequest: ExportChoice = 'project'
+  sheet?: Sheet
+  sheetSelection: SceneNode[] = []
+  tab: InspectorTab = 'scene'
+  motionId?: string
+  activity = false
+  presenting = false
+  loading = true
+  storage: 'saving' | 'saved' | 'issue' | 'unsaved' = 'unsaved'
+  notice?: { text: string; error: boolean }
+  private saveTimer?: ReturnType<typeof setTimeout>
+  private noticeTimer?: ReturnType<typeof setTimeout>
+  private listeners = new Set<() => void>()
+  subscribe = (cb: () => void) => {
+    this.listeners.add(cb)
+    return () => {
+      this.listeners.delete(cb)
+    }
+  }
+  snapshot = () => this.version
+  notify = () => {
+    this.version++
+    for (const cb of this.listeners) cb()
+  }
+  get doc() {
+    return this.store.getSnapshot()
+  }
+  get selected() {
+    return this.doc.nodes.find((n) => n.id === this.doc.selection.at(-1))
+  }
+  get stamp() {
+    return { expectedProjectId: this.doc.id, expectedRevision: this.doc.revision }
+  }
+  constructor(canvas: HTMLCanvasElement) {
+    this.view = new Viewport(canvas, this.store, this.model)
+    this.view.onError = (e) => this.message(errorMessage(e), true)
+    let previous = this.doc
+    this.store.subscribe(() => {
+      if (previous !== this.doc) {
+        if (!this.loading) this.schedule()
+        if (
+          previous.selection !== this.doc.selection &&
+          this.doc.selection.join() !== previous.selection.join()
+        ) {
+          this.motionId = undefined
+          this.tab = this.doc.selection.length ? 'object' : 'scene'
+        }
+        previous = this.doc
+      }
+      this.notify()
+    })
+    window.addEventListener('pagehide', this.onHide)
+  }
+  async start() {
+    try {
+      const url = new URL(location.href)
+      const demo = url.searchParams.get('example')
+      const blank = url.searchParams.has('new')
+      let doc: SceneDocument | undefined
+      if (!blank && !demo) {
+        try {
+          const list = await this.library.list()
+          const last = session(activeKey)
+          const recent = list.find((p) => p.id === last) ?? list[0]
+          if (recent) doc = await this.library.load(recent.id)
+        } catch {
+          this.message('Local storage unavailable. Download a project file to keep your work.', true)
+        }
+        const interrupted = session(pendingKey)
+        if (interrupted) {
+          try {
+            if (!doc || interrupted !== serializeDocument(doc)) {
+              const draft = parseDocument(interrupted)
+              doc = {
+                ...draft,
+                id: crypto.randomUUID(),
+                name: draft.name.slice(0, 112) + ' · Recovered',
+                revision: 0,
+              }
+              this.message('Recovered an interrupted autosave in a separate project.')
+            }
+          } catch {
+            this.message('Could not read the interrupted save. Check the local recovery copies.', true)
+          }
+        }
+      }
+      if (blank || demo) {
+        url.searchParams.delete('new')
+        url.searchParams.delete('example')
+        history.replaceState(null, '', url)
+      }
+      await this.open(doc ?? (blank ? createDocument() : example(demo ?? 'atlas')), !doc && !blank)
+      session(pendingKey, null)
+    } catch (e) {
+      this.message('Could not restore project. ' + errorMessage(e), true)
+    } finally {
+      this.loading = false
+      this.notify()
+    }
+    this.bridge = connectAgent({
+      store: this.store,
+      timeline: this.view.timeline,
+      control: this.view.control,
+      frame: this.view.frame,
+      diagnostic: this.model.diagnostics,
+      capture: this.view.capture,
+      evaluateGeometry: async (g, signal) => (await this.client.compile(g, signal)).diagnostics,
+      activity: (event) => {
+        this.events = [event, ...this.events.filter((e) => e.id !== event.id)].slice(0, 80)
+        this.notify()
+      },
+      status: (state) => {
+        this.status = state
+        this.notify()
+      },
+      prepareExport: (format) => {
+        if (this.sheet) throw Error('An editor dialog is already open. Wait until it is dismissed.')
+        this.exportRequest = format
+        this.show('export')
+      },
+    })
+  }
+  private onHide = () => {
+    if (this.storage === 'saving' || this.storage === 'issue') {
+      // pagehide may be the last synchronous opportunity before navigation.
+      // The last committed IDB version remains intact if the browser exits.
+      session(pendingKey, serializeDocument(this.doc))
+      if (this.storage === 'saving') void this.save(false)
+    }
+  }
+  private schedule() {
+    clearTimeout(this.saveTimer)
+    this.storage = 'saving'
+    this.saveTimer = setTimeout(() => void this.save(false), 450)
+  }
+  async save(explicit = true) {
+    const doc = this.doc
+    clearTimeout(this.saveTimer)
+    this.storage = 'saving'
+    this.notify()
+    try {
+      await this.library.save(doc, explicit)
+      if (doc === this.doc) {
+        this.storage = 'saved'
+        if (session(pendingKey)) session(pendingKey, null)
+      }
+      if (explicit) this.message('Saved a local checkpoint')
+      return true
+    } catch (e) {
+      if (doc === this.doc) this.storage = 'issue'
+      this.message('Save failed. ' + errorMessage(e) + ' Download a project file for safekeeping.', true)
+      return false
+    } finally {
+      this.notify()
+    }
+  }
+  async open(doc: SceneDocument, autoplay = false, copy = false) {
+    if (!this.loading && !copy && this.storage !== 'saved' && !(await this.save(false))) return
+    clearTimeout(this.saveTimer)
+    this.loading = true
+    this.notify()
+    try {
+      await this.store.replace(doc)
+      this.view.reset()
+      session(activeKey, this.doc.id)
+      this.motionId = undefined
+      this.events = []
+      this.activity = false
+      this.sheet = undefined
+      this.sheetSelection = []
+      this.tab = this.selected ? 'object' : 'scene'
+      if (autoplay && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        this.view.control({ playing: true })
+      this.schedule()
+    } finally {
+      this.loading = false
+      this.notify()
+    }
+  }
+  async importFile(file: File) {
+    if (file.size > 16 * 1024 * 1024) throw Error('Choose a project smaller than 16 MiB.')
+    const doc = parseDocument(await file.text())
+    await this.open({ ...doc, id: crypto.randomUUID(), revision: 0 })
+  }
+  show(sheet?: Sheet) {
+    this.sheetSelection = sheet
+      ? this.doc.selection.map((id) => this.doc.nodes.find((n) => n.id === id)!).filter(Boolean)
+      : []
+    this.sheet = sheet
+    this.notify()
+  }
+  inspect(tab: InspectorTab) {
+    this.tab = tab
+    this.notify()
+  }
+  selectMotion(id: string) {
+    const motion = this.doc.motions.find((m) => m.id === id)
+    if (!motion) return
+    this.store.select(motion.targetId === '$camera' ? [] : [motion.targetId])
+    this.motionId = id
+    this.inspect('motion')
+  }
+  select(id?: string, extend = false) {
+    const ids = new Set(extend ? this.doc.selection : [])
+    if (id) {
+      if (ids.has(id)) ids.delete(id)
+      else ids.add(id)
+    }
+    this.store.select([...ids])
+  }
+  message(text: string, error = false) {
+    clearTimeout(this.noticeTimer)
+    this.notice = { text, error }
+    this.notify()
+    this.noticeTimer = setTimeout(
+      () => {
+        this.notice = undefined
+        this.notify()
+      },
+      error ? 10000 : 2900,
+    )
+  }
+  async run(fn: () => Promise<unknown>) {
+    try {
+      await fn()
+      return true
+    } catch (e) {
+      this.message(errorMessage(e), true)
+      return false
+    }
+  }
+  edit(commands: Command[], label: string, stamp = this.stamp) {
+    return this.run(() => this.store.apply(commands, { label, ...stamp }))
+  }
+  patch(id: string, patch: NodePatch, label = 'Edit object') {
+    return this.edit([{ op: 'update', id, patch }], label)
+  }
+  async motion(motion: MotionInput) {
+    if (await this.edit([{ op: 'motion', motion }], 'Edit ' + motion.kind)) {
+      this.motionId = motion.id
+      this.inspect('motion')
+    }
+  }
+  async create(kind: Geometry['kind'] | 'group', parentId?: string) {
+    const id = uid(kind)
+    const title = kind === 'source' ? 'Sculta solid' : kind[0].toUpperCase() + kind.slice(1)
+    const n = this.doc.nodes.filter((n) => n.name.startsWith(title)).length
+    const name = title + (n ? ' ' + (n + 1) : '')
+    const node = {
+      id,
+      name,
+      parentId,
+      geometry: kind === 'group' ? null : defaultGeometry(kind),
+      material:
+        kind === 'group' || kind === 'source' ? null : { color: '#a9bacb', metalness: 0.63, roughness: 0.31 },
+    }
+    this.show()
+    if (
+      await this.edit(
+        [
+          { op: 'create', node },
+          { op: 'select', ids: [id] },
+        ],
+        'Add ' + name,
+      )
+    ) {
+      if (kind === 'source') this.show('source')
+      if (this.doc.nodes.length === 1 && kind !== 'group') this.view.frame([id])
+    }
+  }
+  async duplicate(n: SceneNode, linked = false) {
+    const ids = new Map<string, string>([[n.id, uid()]])
+    for (const [id] of ids)
+      for (const child of this.doc.nodes) if (child.parentId === id) ids.set(child.id, uid())
+    const changes: Command[] = []
+    for (const old of this.doc.nodes) {
+      const id = ids.get(old.id)
+      if (!id) continue
+      const root = n === old
+      const geometry = effectiveGeometry(this.doc, old)
+      changes.push({
+        op: 'create',
+        node: {
+          ...old,
+          id,
+          name: root ? old.name.slice(0, 120) + ' copy' : old.name,
+          parentId: old.parentId ? (ids.get(old.parentId) ?? old.parentId) : null,
+          position: root ? [old.position[0] + 12, old.position[1], old.position[2]] : old.position,
+          ...(geometry && linked
+            ? { geometry: null, sourceId: old.sourceId ?? old.id }
+            : old.sourceId
+              ? { sourceId: ids.get(old.sourceId) ?? old.sourceId }
+              : {}),
+        },
+      })
+    }
+    for (const track of this.doc.motions)
+      if (ids.has(track.targetId)) {
+        const motion = { ...track, id: uid('track'), targetId: ids.get(track.targetId)! }
+        if ('sourceId' in motion) motion.sourceId = ids.get(motion.sourceId) ?? motion.sourceId
+        if (motion.kind === 'gear' && motion.carrierId)
+          motion.carrierId = ids.get(motion.carrierId) ?? motion.carrierId
+        changes.push({ op: 'motion', motion })
+      }
+    changes.push({ op: 'select', ids: [ids.get(n.id)!] })
+    return this.edit(changes, linked ? 'Create linked copy' : 'Duplicate object')
+  }
+  dispose() {
+    window.removeEventListener('pagehide', this.onHide)
+    clearTimeout(this.saveTimer)
+    clearTimeout(this.noticeTimer)
+    this.bridge?.dispose()
+    this.store.cancel()
+    this.model.dispose()
+    this.view.dispose()
+    this.client.dispose()
+  }
+}

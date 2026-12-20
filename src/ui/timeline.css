@@ -1,0 +1,352 @@
+.timeline {
+  grid-area: 3/1/4/3;
+  background: #1a1d22;
+  border-top: 1px solid var(--edge);
+  container-type: inline-size;
+}
+.timelineBar,
+.timelineBar strong,
+.timelineEnd,
+.transport,
+.timecode,
+.trackName {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.timelineBar {
+  justify-content: space-between;
+  flex: none;
+  height: 42px;
+  padding: 0 12px 0 16px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+}
+.timelineBar strong {
+  gap: 8px;
+  min-width: 115px;
+}
+.timelineBar strong svg {
+  color: var(--muted);
+  width: 15px;
+}
+.timelineBar button {
+  font-size: 11.5px;
+  gap: 4px;
+}
+.timelineBar .icon {
+  width: 26px;
+  height: 26px;
+}
+.timelineBar .icon svg {
+  width: 15px;
+  height: 15px;
+}
+.transport {
+  gap: 3px;
+}
+.transport .play {
+  color: var(--mint);
+  width: 30px;
+}
+.transport .play svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+.transport button:not(.icon) {
+  font-size: 11px;
+  color: var(--mid);
+  padding: 0 5px;
+}
+.timecode {
+  margin: 0 8px;
+  background: #15181d;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  height: 26px;
+  padding: 0 8px;
+  gap: 5px;
+  color: #58606b;
+  font-size: 11px;
+}
+.timecode .number {
+  padding: 0;
+  gap: 1px;
+  background: none;
+  border: 0;
+  width: 58px;
+  height: 22px;
+}
+.timecode .number:last-child {
+  width: 37px;
+}
+.timecode input[type='text'] {
+  font-size: 11.5px;
+  text-align: center;
+  color: var(--mint);
+}
+.timecode .number:last-child input {
+  color: var(--mid);
+}
+.timecode .number:focus-within {
+  box-shadow: inset 0 -1px var(--mint);
+}
+.timelineEnd {
+  gap: 8px;
+}
+.timelineEnd .addKey {
+  gap: 7px;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  height: 26px;
+  background: #292d34;
+}
+.timelineEnd .addKey svg {
+  width: 14px;
+  color: var(--mint);
+}
+.tracks {
+  position: relative;
+}
+.trackRows {
+  position: relative;
+  min-width: 450px;
+}
+.trackHeader,
+.trackRow {
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr);
+  border-bottom: 1px solid #ffffff0a;
+}
+.trackHeader {
+  height: 27px;
+  background: #21242a;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-color: #353b45;
+}
+.trackHeader > button {
+  height: 100%;
+  justify-content: flex-start;
+  border-radius: 0;
+  padding: 0 16px;
+  color: var(--muted);
+  font-size: 11px;
+  border-right: 1px solid var(--line);
+}
+.trackHeader > button svg {
+  width: 11px;
+}
+.trackRow {
+  height: 28px;
+  position: relative;
+}
+.trackName {
+  padding: 0 6px 0 13px;
+  background: #1f2228;
+  border-right: 1px solid var(--line);
+}
+.trackName button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  height: 26px;
+  padding: 0 2px;
+  font-size: 11.5px;
+}
+.trackName button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trackName svg {
+  width: 14px;
+  color: var(--muted);
+}
+.trackName button > small {
+  margin-left: auto;
+  font-size: 10px;
+}
+.trackName button.icon {
+  width: 18px;
+  height: 19px;
+}
+.trackName .icon svg {
+  width: 12px;
+}
+.trackRow.muted {
+  opacity: 0.42;
+}
+.trackRow.current,
+.trackRow.current .trackName {
+  background: #23413f;
+}
+.trackRow.current button > span,
+.trackRow.current svg {
+  color: var(--mint);
+}
+.ruler,
+.lane,
+.playArea {
+  margin: 0 22px 0 14px;
+  position: relative;
+}
+.ruler {
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ruler span {
+  position: absolute;
+  height: 100%;
+  top: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 20px;
+}
+.ruler span::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 6px;
+  border-left: 1px solid #67707d;
+}
+.ruler::after {
+  position: absolute;
+  bottom: 0;
+  content: '';
+  height: 3px;
+  width: 100%;
+  background: repeating-linear-gradient(90deg, #ffffff1a 0 1px, transparent 1px 12px);
+}
+.lane {
+  cursor: pointer;
+  --color: #9e8dff;
+}
+.lane.spin,
+.lane.orbit {
+  --color: #60d8c0;
+}
+.lane.link,
+.lane.crank {
+  --color: #9a8dec;
+}
+.lane.gear,
+.lane.oscillate {
+  --color: #77b7fc;
+}
+.lane.explodeTrack {
+  --color: #e8ac63;
+}
+.strip {
+  position: absolute;
+  top: 4px;
+  height: 19px;
+  background: color-mix(in srgb, var(--color) 21%, transparent);
+  border-radius: 4px;
+  border-left: 2px solid var(--color);
+  border-right: 2px solid var(--color);
+  color: color-mix(in srgb, var(--color) 80%, white);
+  font-size: 10px;
+  padding-left: 9px;
+  line-height: 19px;
+  overflow: hidden;
+}
+.lane:hover .strip {
+  filter: brightness(1.24);
+}
+.lane.keys::after {
+  content: '';
+  width: 100%;
+  position: absolute;
+  top: 50%;
+  border-top: 1px solid #9a8dec55;
+  pointer-events: none;
+}
+.lane button.key {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%) rotate(45deg);
+  cursor: ew-resize;
+  top: 50%;
+  height: 10px;
+  width: 10px;
+  border-radius: 1.5px;
+  background: #d1b3ff;
+  padding: 0;
+  touch-action: none;
+}
+.lane button.key:focus,
+.lane button.key:hover {
+  background: #fff;
+}
+.playArea {
+  position: absolute;
+  inset: 0 0 0 var(--names);
+  z-index: 3;
+  pointer-events: none;
+}
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px solid var(--mint);
+  filter: drop-shadow(0 1px 3px #10141950);
+}
+.playhead i {
+  display: block;
+  width: 11px;
+  height: 15px;
+  position: absolute;
+  top: 1px;
+  left: -6px;
+  background: var(--mint);
+  border-radius: 2px;
+  clip-path: polygon(0 0, 100% 0, 100% 68%, 50% 100%, 0 68%);
+}
+.tracksEmpty {
+  padding: 16px;
+  font-size: 11.5px;
+}
+@container (max-width:820px) {
+  .timelineBar strong {
+    min-width: 0;
+  }
+  .timelineEnd .addKey span {
+    display: none;
+  }
+  .trackName small {
+    max-width: 60px;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}
+@container (max-width:680px) {
+  .timelineBar strong {
+    display: none;
+  }
+  .timelineBar {
+    padding: 0 5px;
+  }
+  .transport button[aria-label='Frames per second'] {
+    display: none;
+  }
+  .trackRows {
+    --names: 170px;
+  }
+  .timecode {
+    margin: 0 2px;
+  }
+  .trackName button > small {
+    display: none;
+  }
+}
+@container (max-width:490px) {
+  .transport button[aria-label^='Start'],
+  .transport button[aria-label='End'],
+  .transport button[aria-label^='Loop'],
+  .addKey {
+    display: none;
+  }
+}

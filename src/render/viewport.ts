@@ -1,0 +1,166 @@
+import * as T from 'three'
+import { evaluate, type SceneStore, type SceneDocument } from '../core'
+import type { TimelineState } from '../agent'
+import { Rig, type presets } from './rig'
+import type { Assembly } from './assembly'
+import { LightStage } from './lights'
+import { Editing } from './editing'
+
+export class Viewport {
+  readonly edit: Editing
+  onError: (e: unknown) => void = console.error
+  readonly scene = new T.Scene()
+  readonly renderer: T.WebGLRenderer
+  readonly rig: Rig
+  readonly lights: LightStage
+  private resize: ResizeObserver
+  private dirty = true
+  private lastDoc?: SceneDocument
+  private lastExplode?: number
+  private last = performance.now()
+  private time: TimelineState = { playing: false, time: 0, speed: 1 }
+  private listeners = new Set<() => void>()
+  private unsubscribe: () => void
+  private cameraPreview = true
+  private width = 1
+  private height = 1
+  suspended = false
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    readonly store: SceneStore,
+    readonly model: Assembly,
+  ) {
+    const r = (this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+      alpha: false,
+    }))
+    r.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    r.toneMapping = T.ACESFilmicToneMapping
+    r.toneMappingExposure = 1.02
+    this.scene.add(model.root)
+    this.lights = new LightStage(this.scene, r)
+    this.rig = new Rig(canvas, this.invalidate, (c) => {
+      this.cameraPreview = false
+      store.setCamera(c)
+    })
+    this.edit = new Editing(this)
+    this.unsubscribe = store.subscribe(this.invalidate)
+    this.resize = new ResizeObserver(this.resizeToCanvas)
+    this.resize.observe(canvas)
+    this.resizeToCanvas()
+    r.setAnimationLoop(this.tick)
+  }
+  invalidate = () => {
+    this.dirty = true
+  }
+  private resizeToCanvas = () => {
+    this.width = Math.max(1, this.canvas.clientWidth)
+    this.height = Math.max(1, this.canvas.clientHeight)
+    this.renderer.setSize(this.width, this.height, false)
+    this.invalidate()
+  }
+  subscribe = (cb: () => void) => {
+    this.listeners.add(cb)
+    return () => {
+      this.listeners.delete(cb)
+    }
+  }
+  private emit() {
+    for (const cb of this.listeners) cb()
+  }
+  timeline = () => this.time
+  control = (patch: Partial<TimelineState>) => {
+    const d = this.store.getSnapshot()
+    if (patch.playing && this.time.time >= d.timeline.duration && patch.time === undefined)
+      patch = { ...patch, time: 0 }
+    if (patch.playing || patch.time !== undefined) this.cameraPreview = true
+    this.time = { ...this.time, ...patch }
+    this.time.time = T.MathUtils.clamp(this.time.time, 0, d.timeline.duration)
+    this.last = performance.now()
+    this.invalidate()
+    this.emit()
+  }
+  reset() {
+    this.cameraPreview = true
+    this.control({ time: 0, speed: 1, playing: false, explode: undefined })
+    this.rig.write(this.store.getSnapshot().camera, this.width / this.height, true)
+  }
+  frame = (ids: string[] = [], preset?: keyof typeof presets) => {
+    this.draw()
+    this.cameraPreview = false
+    const cam = this.rig.compose(this.model.bounds(ids), preset)
+    this.rig.write(cam, this.width / this.height, true)
+    this.store.setCamera(cam)
+  }
+  private tick = (now: number) => {
+    const doc = this.store.getSnapshot()
+    const dt = Math.max(0, now - this.last) / 1000
+    this.last = now
+    if (this.suspended) return
+    if (this.time.playing) {
+      const { duration, loop } = doc.timeline
+      const next = this.time.time + dt * this.time.speed
+      this.time = {
+        ...this.time,
+        time: loop ? next % duration : Math.min(duration, next),
+        playing: loop || next < duration,
+      }
+      this.emit()
+      this.dirty = true
+    }
+    if (this.dirty) this.draw()
+  }
+  draw() {
+    const doc = this.store.getSnapshot()
+    if (doc.timeline.duration < this.time.time) this.control({ time: doc.timeline.duration })
+    const frame = evaluate(doc, this.time.time, this.time.explode)
+    this.model.pose(frame.transforms, this.edit.dragging)
+    if (
+      this.lastDoc?.nodes !== doc.nodes ||
+      this.lastDoc?.lighting !== doc.lighting ||
+      this.lastExplode !== this.time.explode
+    ) {
+      this.lights.update(doc.lighting, this.model.bounds())
+      this.lastExplode = this.time.explode
+    }
+    if (this.lastDoc?.motions !== doc.motions) {
+      const tracks = (d?: SceneDocument) => JSON.stringify(d?.motions.filter((m) => m.targetId === '$camera'))
+      if (tracks(this.lastDoc) !== tracks(doc)) this.cameraPreview = true
+    }
+    this.rig.write(this.cameraPreview ? frame.camera : doc.camera, this.width / this.height)
+    this.lastDoc = doc
+    this.edit.render()
+    this.dirty = false
+  }
+  capture = async (width: number, signal: AbortSignal) => {
+    signal.throwIfAborted()
+    this.draw()
+    const r = this.renderer
+    const dpr = r.getPixelRatio()
+    const height = Math.max(1, Math.min(4096, Math.round((width * this.height) / this.width)))
+    const wasClean = this.edit.clean
+    try {
+      r.setPixelRatio(1)
+      r.setSize(width, height, false)
+      this.edit.clean = true
+      this.edit.render()
+      return this.canvas.toDataURL('image/png')
+    } finally {
+      this.edit.clean = wasClean
+      r.setPixelRatio(dpr)
+      this.resizeToCanvas()
+      this.draw()
+    }
+  }
+  dispose() {
+    this.renderer.setAnimationLoop(null)
+    this.resize.disconnect()
+    this.unsubscribe()
+    this.edit.dispose()
+    this.rig.dispose()
+    this.lights.dispose()
+    this.renderer.dispose()
+  }
+}

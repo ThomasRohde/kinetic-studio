@@ -1,0 +1,6 @@
+export * from './schema'
+export { SceneError, type SceneErrorCode } from './errors'
+export { createDocument, parseDocument, serializeDocument, applyCommands } from './document'
+export { effectiveGeometry } from './graph'
+export * from './motion'
+export * from './store'

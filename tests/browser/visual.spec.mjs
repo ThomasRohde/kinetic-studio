@@ -1,0 +1,98 @@
+import { test, expect } from '@playwright/test'
+import { readFile, writeFile } from 'node:fs/promises'
+import { PNG } from 'pngjs'
+import { button, go } from './ui.mjs'
+
+test.use({ viewport: { width: 1380, height: 940 } })
+
+// A small linear grid of RGB means is insensitive to minor platform-specific
+// differences in edge antialiasing but catches blank, clipped or tinted scenes.
+function signature(png) {
+  const { data, width, height } = PNG.sync.read(png)
+  const w = 18,
+    h = 14
+  const cells = new Float64Array(w * h * 3)
+  const counts = new Uint32Array(w * h)
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = Math.floor((x * w) / width) + w * Math.floor((y * h) / height)
+      counts[i]++
+      for (let k = 0; k < 3; k++) cells[i * 3 + k] += data[4 * (x + y * width) + k]
+    }
+  return Buffer.from(cells.map((v, i) => Math.round(v / counts[Math.floor(i / 3)])))
+}
+function error(a, b) {
+  let sum = 0
+  for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2
+  return Math.sqrt(sum / a.length)
+}
+test('real first run, project menu and rendered example regressions', async ({ page }, info) => {
+  test.setTimeout(180000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 320))
+  })
+  page.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.url())
+  })
+  await go(page, './')
+  await expect(page.getByTitle('Rename project')).toHaveText(/Atlas/)
+  const baselines = new URL('./renders.json', import.meta.url)
+  const expected = process.env.UPDATE_RENDERS ? {} : JSON.parse(await readFile(baselines, 'utf8'))
+  const capture = async () => {
+    const result = await page.webmcp.callTool('scene_capture', { inline: true, width: 640 })
+    return Buffer.from(result.content.find((b) => b.type === 'image').data, 'base64')
+  }
+  for (const [name, count] of [
+    ['Atlas', 41],
+    ['Meridian', 118],
+    ['Tidal', 211],
+  ]) {
+    if (name !== 'Atlas') {
+      await button(page, 'Examples').click()
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: new RegExp(name) })
+        .click()
+      await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 45000 })
+    }
+    await expect(page.locator('.outFoot')).toContainText(count + ' objects')
+    const shot = await capture()
+    await writeFile(info.outputPath(name + '.png'), shot)
+    const sig = signature(shot)
+    if (process.env.UPDATE_RENDERS) expected[name] = sig.toString('base64')
+    else expect(error(sig, Buffer.from(expected[name], 'base64')), name + ' render drift').toBeLessThan(14)
+    const desc = await page.webmcp.callTool('studio_describe', {})
+    const status = await page.webmcp.callTool('scene_validate', {})
+    expect(status.valid, JSON.stringify(status.issues)).toBe(true)
+    await page.webmcp.callTool('timeline_control', {
+      projectId: desc.projectId,
+      revision: desc.revision,
+      time: 1.55,
+      playing: false,
+    })
+    expect(error(sig, signature(await capture())), name + ' motion').toBeGreaterThan(1.6)
+  }
+  if (process.env.UPDATE_RENDERS) await writeFile(baselines, JSON.stringify(expected, null, 2) + '\n')
+  expect(errors).toEqual([])
+})
+
+test('toolbars and controls remain reachable in narrow windows', async ({ page }) => {
+  await go(page, './?example=atlas')
+  await page.setViewportSize({ width: 1024, height: 690 })
+  await expect(button(page, 'Export')).toBeVisible()
+  await expect(button(page, 'Add')).toBeVisible()
+  await button(page, 'Collapse inspector').click()
+  await button(page, 'Show inspector').click()
+  await page.setViewportSize({ width: 590, height: 860 })
+  await button(page, 'Show outliner').click()
+  await button(page.getByRole('tree'), '24T · Sun gear').click()
+  await button(page, 'Show inspector').click()
+  await expect(page.getByLabel('Object name')).toHaveValue('24T · Sun gear')
+  await button(page, 'Collapse inspector').click()
+  await button(page, 'Collapse timeline').click()
+  await button(page, 'Show timeline').click()
+  await button(page, 'Present (P)').click()
+  await button(page, 'Exit presentation (Esc)').click()
+})

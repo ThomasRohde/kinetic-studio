@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Source and licenses · Kinetic Studio</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font:
+          16px/1.65 system-ui,
+          sans-serif;
+        background: #191c22;
+        color: #e8edf2;
+      }
+      body {
+        max-width: 680px;
+        margin: 6vh auto;
+        padding: 20px;
+      }
+      a {
+        color: #6ae4c4;
+        text-underline-offset: 3px;
+      }
+      h1 {
+        font-size: 30px;
+        line-height: 1.2;
+      }
+      h2 {
+        font-size: 19px;
+        margin-top: 1.5em;
+      }
+      strong {
+        color: #fff;
+      }
+      code {
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <a href="./">← Kinetic Studio</a>
+    <h1>Source and licenses</h1>
+    <p>
+      Copyright © 2026 Kinetic Studio contributors. The combined application is free software under the
+      <a href="./LICENSE.txt">GNU General Public License, version 3 or later</a>. You can use, study, share
+      and modify it under those terms. It comes without warranty, including any implied warranties of
+      merchantability or fitness for a particular purpose.
+    </p>
+    <!-- source-archives -->
+    <h2>Build the studio</h2>
+    <p>
+      The <a href="https://github.com/ThomasRohde/kinetic-studio">studio repository</a> includes the editable
+      source, dependency lock, build scripts and instructions. With Node.js 24 and npm, run
+      <code>npm ci</code> and <code>npm run build</code>. The site runs entirely in the browser.
+    </p>
+    <h2>Third-party code and fonts</h2>
+    <p>
+      Read the <a href="./third-party.txt">copyright notices and licenses</a> for every bundled runtime
+      dependency. Their individual license terms remain in effect.
+    </p>
+    <ul>
+      <li>
+        The unmodified Sculta 0.4.7 WASM engine by wrong-nebula is GPL-3.0-or-later. Its
+        <a href="https://github.com/wrong-nebula/sculta/tree/72f85d57e766fcaab7cf7d23e638c77cd653566a"
+          >Rust and JavaScript sources</a
+        >
+        include the <code>build:wasm</code> script and Cargo lockfile.
+      </li>
+      <li>
+        Three.js, React, React DOM, Scheduler and Zod use the MIT license. Lucide includes ISC and MIT
+        notices. Inter is distributed under SIL OFL 1.1.
+      </li>
+      <li>
+        Mediabunny 1.66.8 is unmodified. Its TypeScript source is included in <code>mediabunny/src</code> in
+        the runtime package archive and the
+        <a href="https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz">published package</a> under
+        the <a href="https://www.mozilla.org/MPL/2.0/">Mozilla Public License 2.0</a>.
+      </li>
+    </ul>
+  </body>
+</html>

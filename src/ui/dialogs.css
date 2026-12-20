@@ -1,0 +1,267 @@
+dialog {
+  padding: 0;
+  color: var(--text);
+  background: var(--bar);
+  border: 1px solid #474e59;
+  border-radius: 13px;
+  width: min(428px, 94vw);
+  max-height: 92dvh;
+  box-shadow: 0 24px 84px #0007;
+  animation: arrive 0.16s ease;
+}
+dialog.wide {
+  width: min(810px, 94vw);
+}
+dialog::backdrop {
+  background: #080b1078;
+  backdrop-filter: blur(4px);
+}
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 20px;
+  max-height: calc(92dvh - 2px);
+  overflow: auto;
+}
+.dialogTitle {
+  margin: -3px -4px 0 0;
+}
+.dialogTitle h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+  letter-spacing: -0.4px;
+  overflow-wrap: anywhere;
+}
+.dialogTitle .icon {
+  color: var(--muted);
+}
+.dialogBody .actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: 3px;
+}
+.actions a {
+  margin-right: auto;
+}
+.dialogBody .fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dialogBody input[type='text'] {
+  height: 34px;
+}
+.dialogBody .row select {
+  width: auto;
+}
+.dialogBody pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #ffaea7;
+  background: #391d205c;
+  padding: 11px;
+  border: 1px solid #94454c70;
+  border-radius: 6px;
+  max-height: 146px;
+  overflow: auto;
+  flex: none;
+  margin: 0;
+  font:
+    12px/1.5 Consolas,
+    monospace;
+}
+.dialogBody progress {
+  width: 100%;
+  accent-color: var(--mint);
+}
+.dialogBody a,
+.integration,
+.about {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.dialogBody a svg {
+  width: 13px;
+}
+.dialogBody .about {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+}
+.about img {
+  width: 36px;
+}
+.integration svg {
+  color: var(--mint);
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 17px;
+  font-size: 11px;
+  color: var(--mid);
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.stats output {
+  color: var(--mint);
+  user-select: text;
+}
+.shortcutList > .row {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.shortcutList kbd {
+  white-space: pre;
+  color: var(--mint);
+}
+.library {
+  min-height: 84px;
+  flex: auto;
+  max-height: 50dvh;
+}
+.project {
+  background: #191c22;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 9px 10px 6px;
+  margin-bottom: 8px;
+}
+.project > button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 4px;
+  gap: 8px;
+}
+.project strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project button > svg:last-child,
+.recovery .delete {
+  margin-left: auto;
+}
+.project > small {
+  padding: 0 4px;
+}
+.recovery {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+}
+.recovery button {
+  font-size: 11px;
+  gap: 5px;
+  padding: 0 4px;
+}
+.recovery svg {
+  width: 13px;
+}
+.examples,
+.formats,
+.primitives {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.examples button,
+.formats button,
+.primitives button {
+  height: auto;
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  background: #2c3037;
+  border: 1px solid #ffffff0f;
+  border-radius: 8px;
+  gap: 4px;
+  padding: 13px 5px;
+}
+.examples button:hover,
+.formats button:hover,
+.primitives button:hover,
+.formats button[aria-pressed='true'] {
+  border-color: #6ae4c47f;
+}
+.examples button {
+  align-items: flex-start;
+  text-align: left;
+  overflow: hidden;
+  padding: 0 0 13px;
+}
+.examples button img {
+  width: 100%;
+  aspect-ratio: 1.35;
+  object-fit: cover;
+  background: #343f50;
+}
+.examples button strong {
+  padding: 8px 13px 0;
+  font-size: 15px;
+}
+.examples button span {
+  padding: 0 13px;
+  font-size: 11px;
+  color: var(--mid);
+  text-align: left;
+}
+.formats svg,
+.primitives svg {
+  width: 23px;
+  height: 23px;
+  margin-bottom: 5px;
+  stroke-width: 1.5;
+}
+.formats strong {
+  font-weight: 550;
+  font-size: 11.5px;
+}
+.primitives button.script {
+  grid-column: span 2;
+  color: var(--mint);
+  background: var(--selected);
+}
+textarea.code {
+  height: 36dvh;
+  min-height: 160px;
+  padding: 15px;
+  color: #b8e4d8;
+  white-space: pre;
+  tab-size: 2;
+  resize: vertical;
+  font:
+    13px/1.68 'Cascadia Mono',
+    Consolas,
+    monospace;
+  background: #101419;
+}
+@media (max-width: 619px) {
+  .examples {
+    grid-template-columns: 1fr;
+  }
+  .examples button {
+    max-height: 188px;
+    display: grid;
+    grid-template-columns: 43% 1fr;
+    padding: 0;
+    gap: 0;
+  }
+  .examples button img {
+    grid-row: span 2;
+  }
+  .examples button strong {
+    align-self: end;
+  }
+  .examples button span {
+    align-self: start;
+  }
+}

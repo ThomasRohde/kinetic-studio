@@ -1,0 +1,227 @@
+import { z } from 'zod'
+import { SceneError, invalid, issueMessage } from './errors'
+import { dependencies, plan } from './graph'
+import {
+  MAX_DOCUMENT_BYTES,
+  MAX_MOTIONS,
+  MAX_NODES,
+  commandsSchema,
+  documentSchema,
+  materialSchema,
+  type Camera,
+  type Command,
+  type ParsedCommand,
+  type SceneDocument,
+  type SceneNode,
+} from './schema'
+
+// Keep snapshots structurally shared. Already-frozen branches came from a
+// previous checked snapshot, so a small patch does not walk every large profile.
+export function freeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freeze(child)
+    Object.freeze(value)
+  }
+  return value
+}
+
+export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
+  const parsed = schema.safeParse(value)
+  if (!parsed.success) invalid(issueMessage(parsed.error.issues))
+  return parsed.data
+}
+
+export function assertCamera(camera: Camera) {
+  if (camera.position.every((x, i) => x === camera.target[i]))
+    invalid('Camera position and target must differ.')
+}
+
+const sizes = new WeakMap<object, number>()
+const encoder = new TextEncoder()
+function bytes(value: object) {
+  const cached = sizes.get(value)
+  if (cached !== undefined) return cached
+  const size = encoder.encode(JSON.stringify(value)).length
+  if (Object.isFrozen(value)) sizes.set(value, size)
+  return size
+}
+
+// Measure compact JSON exactly. Cache the whole immutable array as well
+// as its items so camera drags never have to scan the entire project.
+function recordsBytes(items: readonly object[]) {
+  const cached = sizes.get(items)
+  if (cached !== undefined) return cached
+  let total = 2 + Math.max(0, items.length - 1) // brackets and commas
+  for (const item of items) total += bytes(item)
+  if (Object.isFrozen(items)) sizes.set(items, total)
+  return total
+}
+
+export function snapshotBytes(doc: SceneDocument) {
+  const envelope = bytes({ ...doc, nodes: [], motions: [], selection: [] }) - 6
+  return envelope + recordsBytes(doc.nodes) + recordsBytes(doc.motions) + bytes(doc.selection)
+}
+
+export function requirePortableSize(doc: SceneDocument) {
+  if (snapshotBytes(doc) > MAX_DOCUMENT_BYTES) invalid('Project exceeds the 16 MiB format limit.')
+  return doc
+}
+
+function checked(doc: SceneDocument): SceneDocument {
+  if (doc.nodes.length > MAX_NODES || doc.motions.length > MAX_MOTIONS)
+    invalid(`Limit projects to ${MAX_NODES} nodes and ${MAX_MOTIONS} motions.`)
+  if (!Number.isSafeInteger(doc.revision)) invalid('Invalid document revision.')
+  assertCamera(doc.camera)
+  freeze(doc)
+  const { nodes } = plan(doc)
+  if (new Set(doc.selection).size !== doc.selection.length) invalid('Selection contains duplicate IDs.')
+  for (const id of doc.selection) if (!nodes.has(id)) invalid(`Cannot select missing node "${id}".`)
+  return requirePortableSize(doc)
+}
+
+export function parseDocument(input: unknown): SceneDocument {
+  if (typeof input === 'string') {
+    if (encoder.encode(input).length > MAX_DOCUMENT_BYTES) invalid('Project file exceeds 16 MiB.')
+    try {
+      input = JSON.parse(input)
+    } catch {
+      invalid('This is not a JSON project. Open a Kinetic Studio project file.')
+    }
+  }
+  return checked(parse(documentSchema, input))
+}
+
+export function serializeDocument(doc: SceneDocument): string {
+  return JSON.stringify(doc)
+}
+
+export function createDocument(name = 'Untitled', id: string = crypto.randomUUID()): SceneDocument {
+  return parseDocument({
+    format: 'kinetic',
+    version: 1,
+    units: 'mm',
+    name,
+    id,
+    revision: 0,
+    nodes: [],
+    motions: [],
+    selection: [],
+    camera: { position: [110, -155, 110], target: [0, 0, 0], fov: 36, projection: 'perspective' },
+    lighting: { intensity: 1, azimuth: 35, background: '#1b2029', shadows: true },
+    timeline: { duration: 12, fps: 30, loop: true },
+  })
+}
+
+function updated(node: SceneNode, patch: Extract<ParsedCommand, { op: 'update' }>['patch']): SceneNode {
+  const { material, ...changes } = defined(patch)
+  // .partial() on a schema with defaults can insert defaults again. Keep the
+  // patch schema sparse and fill missing channels only for a new override.
+  const next =
+    material === undefined
+      ? node.material
+      : material === null
+        ? null
+        : parse(materialSchema, {
+            color: '#b5bdcc',
+            metalness: 0.55,
+            roughness: 0.32,
+            ...node.material,
+            ...defined(material),
+          })
+  return { ...node, ...changes, material: next }
+}
+
+// Optional TypeScript input fields may be explicitly undefined in the UI.
+// Match JSON's omission semantics instead of overwriting a required field.
+function defined<T extends object>(patch: T): T {
+  return Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as T
+}
+
+function share<T>(previous: T[], next: Map<string, T>) {
+  const items = Array.from(next.values())
+  return previous.length === items.length && items.every((value, i) => value === previous[i])
+    ? previous
+    : items
+}
+
+export function reduceCommands(doc: SceneDocument, commands: readonly ParsedCommand[]): SceneDocument {
+  const nodes = new Map(doc.nodes.map((n) => [n.id, n]))
+  const motions = new Map(doc.motions.map((m) => [m.id, m]))
+  let { name, selection, camera, lighting, timeline } = doc
+  for (const cmd of commands) {
+    switch (cmd.op) {
+      case 'create':
+        if (nodes.has(cmd.node.id))
+          throw new SceneError(
+            'conflict',
+            `Node "${cmd.node.id}" already exists. Use update or choose a new ID.`,
+          )
+        nodes.set(cmd.node.id, cmd.node)
+        break
+      case 'update': {
+        const node = nodes.get(cmd.id)
+        if (!node) throw new SceneError('not_found', `Cannot update unknown node "${cmd.id}".`)
+        nodes.set(cmd.id, updated(node, cmd.patch))
+        break
+      }
+      case 'remove': {
+        if (!nodes.has(cmd.id)) throw new SceneError('not_found', `Cannot remove unknown node "${cmd.id}".`)
+        const children = new Map<string, string[]>()
+        for (const n of nodes.values())
+          if (n.parentId) {
+            const ids = children.get(n.parentId) ?? []
+            ids.push(n.id)
+            children.set(n.parentId, ids)
+          }
+        const removed = new Set([cmd.id])
+        for (const id of removed) {
+          nodes.delete(id)
+          for (const child of children.get(id) ?? []) removed.add(child)
+        }
+        for (const [id, motion] of motions) {
+          if (removed.has(motion.targetId) || dependencies(motion).some((source) => removed.has(source)))
+            motions.delete(id)
+        }
+        selection = selection.filter((id) => !removed.has(id))
+        break
+      }
+      case 'motion':
+        motions.set(cmd.motion.id, cmd.motion)
+        break
+      case 'removeMotion':
+        if (!motions.delete(cmd.id)) throw new SceneError('not_found', `Unknown motion "${cmd.id}".`)
+        break
+      case 'camera':
+        camera = { ...camera, ...defined(cmd.patch) }
+        break
+      case 'lighting':
+        lighting = { ...lighting, ...defined(cmd.patch) }
+        break
+      case 'timeline':
+        timeline = { ...timeline, ...defined(cmd.patch) }
+        break
+      case 'select':
+        selection = cmd.ids
+        break
+      case 'rename':
+        name = cmd.name
+        break
+    }
+  }
+  return checked({
+    ...doc,
+    name,
+    revision: doc.revision + (commands.some((c) => c.op !== 'select') ? 1 : 0),
+    nodes: share(doc.nodes, nodes),
+    motions: share(doc.motions, motions),
+    selection,
+    camera,
+    lighting,
+    timeline,
+  })
+}
+
+/** Pure batch reducer for examples and tests. SceneStore also gates geometry commits. */
+export function applyCommands(doc: SceneDocument, commands: readonly Command[]): SceneDocument {
+  return reduceCommands(doc, parse(commandsSchema, commands))
+}

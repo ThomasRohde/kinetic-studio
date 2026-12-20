@@ -1,0 +1,6 @@
+export { GeometryClient } from './client'
+export { exportSculta, type ScultaExportOptions } from './export'
+export { geometryKey, geometrySource } from './source'
+export { defaultGeometry, defaultOperation, geometrySchema } from './schema'
+export type { Geometry, GeometryOperation, Primitive } from './schema'
+export type { GeometryDiagnostics, GeometryResult } from './protocol'

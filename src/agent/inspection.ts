@@ -1,0 +1,277 @@
+import { z } from 'zod'
+import { evaluate, worldMatrices } from '../core'
+import { effectiveGeometry } from '../core/graph'
+import { idSchema, MAX_TIME, type SceneDocument } from '../core/schema'
+import { geometrySource } from '../geometry/source'
+import type { GeometryDiagnostics } from '../geometry/protocol'
+import type { AgentPorts, Result } from './ports'
+
+export const ids = z.array(idSchema).min(1).max(100)
+const offset = z.int().min(0).max(16_777_216).optional()
+export const inspection = z.strictObject({
+  ids: ids.optional().describe('Limit results to these nodes, or to tracks targeting these nodes.'),
+  detail: z
+    .enum(['summary', 'selection', 'nodes', 'world', 'motion', 'keys'])
+    .optional()
+    .describe(
+      'Default summary. selection pages all selected IDs. nodes includes editable fields. world evaluates without seeking. motion lists relationships. keys pages long tracks by motionId.',
+    ),
+  motionId: idSchema.optional(),
+  time: z
+    .number()
+    .min(0)
+    .max(MAX_TIME)
+    .optional()
+    .describe('Sample time in seconds, up to timeline duration.'),
+  explode: z.number().min(0).max(1).optional(),
+  offset,
+  limit: z.int().min(1).max(100).default(30),
+})
+
+export const diagnostic = z.strictObject({
+  id: idSchema,
+  detail: z
+    .enum(['summary', 'source', 'definition'])
+    .default('summary')
+    .describe('Local solid measurements. source and definition return up to 6000 characters per call.'),
+  offset,
+})
+
+function page<T>(values: readonly T[], start = 0, limit = 30) {
+  const part = values.slice(start, start + limit)
+  return {
+    items: part,
+    total: values.length,
+    nextOffset: start + part.length < values.length ? start + part.length : null,
+  }
+}
+function compact(value: unknown) {
+  const text = JSON.stringify(value)
+  if (text.length < 1600) return value
+  return {
+    omitted: true,
+    characters: text.length,
+    tip: 'Use geometry_inspect with detail:definition and offset.',
+  }
+}
+export function topology(info: GeometryDiagnostics) {
+  const { sourceNames, lastPart, warnings, ...rest } = info
+  return {
+    ...rest,
+    warningCount: warnings.length,
+    warnings: warnings.slice(0, 8).map((w) => w.slice(0, 250)),
+  }
+}
+
+/** Transform a local box, not the mesh. This conservative estimate must not
+ * be mistaken for a solid-to-solid clearance measurement. */
+function worldBounds(matrix: number[], info: GeometryDiagnostics) {
+  const min = [0, 0, 0],
+    max = [0, 0, 0]
+  for (let row = 0; row < 3; row++) {
+    min[row] = max[row] = matrix[12 + row]
+    for (let i = 0; i < 3; i++) {
+      const a = matrix[4 * i + row] * info.min[i],
+        b = matrix[4 * i + row] * info.max[i]
+      min[row] += Math.min(a, b)
+      max[row] += Math.max(a, b)
+    }
+  }
+  return { min: min.map((n) => +n.toFixed(7)), max: max.map((n) => +n.toFixed(7)) }
+}
+export function checkIds(d: SceneDocument, requested?: string[]) {
+  if (!requested) return
+  const known = new Set(d.nodes.map((n) => n.id))
+  const missing = requested.filter((id) => !known.has(id))
+  if (missing.length)
+    return {
+      ok: false,
+      code: 'not_found',
+      ids: missing,
+      message: 'Unknown nodes. Check scene_inspect first.',
+    }
+}
+export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): Result {
+  const d = ports.store.getSnapshot()
+  const missing = checkIds(d, args.ids)
+  if (missing) return missing
+  const filter = args.ids ? new Set(args.ids) : undefined
+  const { offset, limit } = args
+  const detail =
+    args.detail ??
+    (args.motionId ? 'motion' : args.time !== undefined || args.explode !== undefined ? 'world' : 'summary')
+  if (detail === 'selection') {
+    const selected = filter ? d.selection.filter((id) => filter.has(id)) : d.selection
+    return { selected: page(selected, offset, limit), activeId: d.selection.at(-1) ?? null }
+  }
+  if (detail === 'motion' || detail === 'keys') {
+    const tracks = d.motions.filter(
+      (m) => (!filter || filter.has(m.targetId)) && (!args.motionId || m.id === args.motionId),
+    )
+    if (args.motionId && !tracks.length)
+      return { ok: false, code: 'not_found', message: 'Unknown motion. Inspect motion without filters.' }
+    if (detail === 'keys') {
+      const m = tracks[0]
+      if (!args.motionId || m?.kind !== 'keys')
+        return { ok: false, code: 'invalid', message: 'Specify the motionId of a keys track.' }
+      return { id: m.id, keys: page(m.keys, offset, limit) }
+    }
+    const p = page(tracks, offset, limit)
+    return {
+      motions: {
+        ...p,
+        items: p.items.map((m) =>
+          m.kind === 'keys' && m.keys.length > 12
+            ? {
+                ...m,
+                keys: undefined,
+                keyCount: m.keys.length,
+                tip: 'Inspect detail keys with this motionId.',
+              }
+            : m,
+        ),
+      },
+    }
+  }
+  const timeline = { ...d.timeline, ...ports.timeline?.() }
+  const time = args.time ?? timeline.time ?? 0
+  if (time > d.timeline.duration)
+    return { ok: false, code: 'invalid', message: 'Sample time must be within 0..' + d.timeline.duration }
+  const frame = detail === 'world' ? evaluate(d, time, args.explode ?? timeline.explode) : undefined
+  const matrices = frame ? worldMatrices(d, frame) : undefined
+  const p = page(filter ? d.nodes.filter((n) => filter.has(n.id)) : d.nodes, offset, limit)
+  const nodes = p.items.map((n) => {
+    const { id, name, parentId, visible, geometry, sourceId } = n
+    const base = {
+      id,
+      name,
+      parentId,
+      visible,
+      kind: geometry?.kind ?? (sourceId ? 'instance' : 'group'),
+      sourceId,
+    }
+    if (detail === 'nodes') return { ...n, geometry: compact(geometry) }
+    if (frame && matrices) {
+      const elements = matrices.get(id)!.elements
+      const world = elements.map((x) => +x.toFixed(7))
+      const info = ports.diagnostic?.(sourceId ?? id)
+      return {
+        ...base,
+        local: frame.transforms.get(id),
+        worldMatrix: world,
+        worldOrigin: world.slice(12, 15),
+        estimatedBounds: info ? worldBounds(elements, info) : undefined,
+      }
+    }
+    return base
+  })
+  return {
+    name: d.name,
+    selection: d.selection.slice(0, 100),
+    selectedCount: d.selection.length,
+    activeId: d.selection.at(-1) ?? null,
+    timeline,
+    camera: frame?.camera ?? d.camera,
+    lighting: d.lighting,
+    motionCount: d.motions.length,
+    ...(frame && { sampleTime: time, matrixLayout: '4x4 column-major, translation in mm' }),
+    nodes,
+    total: p.total,
+    nextOffset: p.nextOffset,
+  }
+}
+export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnostic>): Result {
+  const d = ports.store.getSnapshot()
+  const node = d.nodes.find((n) => n.id === args.id)
+  if (!node) return { ok: false, code: 'not_found', message: 'Unknown node. Inspect the active scene.' }
+  const geometry = effectiveGeometry(d, node)
+  if (!geometry) return { ok: false, code: 'invalid', message: 'A group has no solid. Inspect a child ID.' }
+  const scope = { id: node.id, sourceId: node.sourceId, units: 'mm in local space, before node transforms' }
+  if (args.detail === 'summary') {
+    const info = ports.diagnostic?.(node.sourceId ?? node.id)
+    return info
+      ? { ...scope, diagnostics: topology(info) }
+      : {
+          ok: false,
+          code: 'unavailable',
+          message: 'Solid diagnostics are unavailable. Try geometry_eval on this definition.',
+        }
+  }
+  const text = args.detail === 'source' ? geometrySource(geometry) : JSON.stringify(geometry)
+  const start = args.offset ?? 0
+  let end = start + 6000
+  // Keep each chunk valid even in hosts that transcode JSON strings to UTF-8.
+  if (/[\uD800-\uDBFF]/.test(text.charAt(end - 1))) end--
+  return {
+    ...scope,
+    detail: args.detail,
+    text: text.slice(start, end),
+    length: text.length,
+    nextOffset: end < text.length ? end : null,
+  }
+}
+
+/** Reports local mesh health separately from assembly and timeline checks. */
+export function validate(ports: AgentPorts, requested?: string[]): Result {
+  const d = ports.store.getSnapshot()
+  const missing = checkIds(d, requested)
+  if (missing) return missing
+  const ids = requested ? new Set(requested) : undefined
+  let solids = 0,
+    triangles = 0,
+    unavailable = 0,
+    invalid = 0,
+    warnings = 0
+  const issues: { id: string; message: string }[] = []
+  const report = (id: string, message: string) => {
+    if (issues.length < 20) issues.push({ id, message: message.slice(0, 300) })
+  }
+  for (const n of d.nodes) {
+    if (ids && !ids.has(n.id)) continue
+    if (!n.geometry && !n.sourceId) continue
+    solids++
+    const diag = ports.diagnostic?.(n.sourceId ?? n.id)
+    if (!diag) {
+      unavailable++
+      report(n.id, 'No solid diagnostics yet.')
+      continue
+    }
+    if (
+      !diag.watertight ||
+      diag.nonManifoldEdges ||
+      diag.nonManifoldVertices ||
+      diag.boundaryEdges ||
+      diag.degenerateFaces
+    ) {
+      invalid++
+      report(n.id, 'Inspect this solid for invalid topology.')
+    }
+    triangles += diag.triangles
+    warnings += diag.warnings.length
+    for (const w of diag.warnings) report(n.id, w)
+  }
+  const timeline = ports.timeline?.()
+  const frame = evaluate(d, timeline?.time ?? 0, timeline?.explode)
+  if (!ids && frame.camera.position.every((x, i) => x === frame.camera.target[i])) {
+    invalid++
+    report('$camera', 'The sampled camera and target coincide. Check camera animation.')
+  }
+  for (const [id, matrix] of worldMatrices(d, frame)) {
+    if (ids && !ids.has(id)) continue
+    if (!matrix.elements.every(Number.isFinite)) {
+      invalid++
+      report(id, 'Non-finite world transform. Check scale and driven motion.')
+    }
+  }
+  return {
+    valid: !invalid && !unavailable,
+    solids,
+    triangles,
+    unavailable,
+    invalid,
+    warnings,
+    issues,
+    scope:
+      'Per-solid topology and finite transforms at the current frame. No interference, loading, or fabrication analysis.',
+  }
+}

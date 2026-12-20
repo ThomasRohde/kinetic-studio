@@ -1,0 +1,461 @@
+import { useState } from 'react'
+import {
+  Braces,
+  ChevronDown,
+  CheckCircle2,
+  AlertTriangle,
+  X,
+  Plus,
+  ChevronUp,
+  Link2,
+  Unlink,
+  ArrowLeftRight,
+} from 'lucide-react'
+import {
+  defaultGeometry,
+  defaultOperation,
+  geometrySource,
+  type Geometry,
+  type GeometryOperation,
+  type Primitive,
+} from '../geometry'
+import { effectiveGeometry, type SceneNode } from '../core'
+import { Group, NumberField, Vector, IconButton, Menu, Modal } from './controls'
+import { useStudio, humanize, short } from './state'
+import { shapes } from './icons'
+import { errorMessage } from '../studio'
+
+const dimensions: Record<Primitive['kind'], string[]> = {
+  box: ['width', 'depth', 'height'],
+  sphere: ['radius', 'segments'],
+  cylinder: ['radius', 'height', 'segments'],
+  cone: ['radius', 'topRadius', 'height', 'segments'],
+  pipe: ['outerRadius', 'innerRadius', 'height', 'segments'],
+  torus: ['radius', 'tube', 'segments'],
+  gear: ['teeth', 'module', 'height', 'bore'],
+  extrude: ['height'],
+  revolve: ['segments'],
+}
+const ops: GeometryOperation['kind'][] = [
+  'bevel',
+  'shell',
+  'subtract',
+  'union',
+  'intersect',
+  'linear',
+  'radial',
+]
+function Profile({ points, set }: { points: [number, number][]; set: (v: [number, number][]) => void }) {
+  const s = useStudio()
+  const [draft, change] = useState<string>()
+  return (
+    <>
+      <textarea
+        aria-label="Profile points"
+        rows={4}
+        value={draft ?? JSON.stringify(points)}
+        onChange={(e) => change(e.target.value)}
+      />
+      {draft !== undefined && (
+        <button
+          className="secondary"
+          onClick={() => {
+            try {
+              const pts = JSON.parse(draft)
+              if (
+                !Array.isArray(pts) ||
+                pts.some((p) => !Array.isArray(p) || p.length !== 2 || p.some((x) => !Number.isFinite(x)))
+              )
+                throw Error('Use [[x, y], …] pairs.')
+              set(pts)
+              change(undefined)
+            } catch (e) {
+              s.message(errorMessage(e), true)
+            }
+          }}
+        >
+          Apply profile
+        </button>
+      )}
+    </>
+  )
+}
+function ShapeFields({ shape, change }: { shape: Primitive; change: (p: Primitive) => void }) {
+  return (
+    <>
+      {dimensions[shape.kind].map((key) => {
+        const value = Reflect.get(shape, key) ?? (key === 'segments' ? 64 : 0)
+        const integer = key === 'teeth' || key === 'segments'
+        return (
+          <label className="pair" key={key}>
+            <span>{humanize(key)}</span>
+            <NumberField
+              value={value}
+              min={0}
+              label={humanize(key)}
+              suffix={integer || key === 'module' ? '' : 'mm'}
+              commit={(n) => change({ ...shape, [key]: n })}
+            />
+          </label>
+        )
+      })}
+      {'points' in shape && (
+        <>
+          <small>{shape.kind === 'revolve' ? 'Profile [radius, Z]' : 'Polygon [X, Y]'}</small>
+          <Profile points={shape.points} set={(points) => change({ ...shape, points })} />
+        </>
+      )}
+    </>
+  )
+}
+function Operation({ op, change }: { op: GeometryOperation; change: (o: GeometryOperation) => void }) {
+  if ('shape' in op)
+    return (
+      <>
+        <label className="pair">
+          Cutter
+          <select
+            value={op.shape.kind}
+            onChange={(e) =>
+              change({ ...op, shape: defaultGeometry(e.target.value as Primitive['kind']) as Primitive })
+            }
+          >
+            {Object.keys(dimensions).map((k) => (
+              <option key={k} value={k}>
+                {humanize(k)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ShapeFields shape={op.shape} change={(shape) => change({ ...op, shape })} />
+        <small>Offset · mm</small>
+        <Vector
+          value={op.position ?? [0, 0, 0]}
+          label="Cutter offset"
+          commit={(position) => change({ ...op, position })}
+        />
+        <small>Rotation · °</small>
+        <Vector
+          value={op.rotation ?? [0, 0, 0]}
+          label="Cutter rotation"
+          commit={(rotation) => change({ ...op, rotation })}
+        />
+      </>
+    )
+  if (op.kind === 'bevel')
+    return (
+      <>
+        <label className="pair">
+          Edges
+          <select
+            value={op.edges ?? 'all'}
+            onChange={(e) => change({ ...op, edges: e.target.value as typeof op.edges })}
+          >
+            {['all', 'vertical', 'top_rim', 'bottom_rim', 'outer_rim', 'sharp'].map((e) => (
+              <option key={e} value={e}>
+                {humanize(e)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pair">
+          Width
+          <NumberField
+            value={op.width}
+            label="Bevel width"
+            step={0.1}
+            commit={(width) => change({ ...op, width })}
+          />
+        </label>
+        <label className="pair">
+          Segments
+          <NumberField
+            value={op.segments ?? 1}
+            min={1}
+            max={8}
+            label="Bevel segments"
+            commit={(segments) => change({ ...op, segments })}
+          />
+        </label>
+      </>
+    )
+  if (op.kind === 'shell')
+    return (
+      <>
+        <label className="pair">
+          Thickness
+          <NumberField
+            label="Wall thickness"
+            value={op.thickness}
+            commit={(thickness) => change({ ...op, thickness })}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={op.openTop ?? true}
+            onChange={(e) => change({ ...op, openTop: e.target.checked })}
+          />{' '}
+          Open top
+        </label>
+      </>
+    )
+  return (
+    <>
+      <label className="pair">
+        Copies
+        <NumberField
+          label="Copies"
+          min={2}
+          max={256}
+          value={op.count}
+          commit={(count) => change({ ...op, count })}
+        />
+      </label>
+      {op.kind === 'linear' ? (
+        <Vector label="Linear step" value={op.step} commit={(step) => change({ ...op, step })} />
+      ) : (
+        <>
+          <label className="pair">
+            Radius
+            <NumberField
+              label="Pattern radius"
+              value={op.radius}
+              commit={(radius) => change({ ...op, radius })}
+            />
+          </label>
+          <label className="pair">
+            Axis
+            <select
+              value={op.axis ?? 'z'}
+              onChange={(e) => change({ ...op, axis: e.target.value as typeof op.axis })}
+            >
+              {['x', 'y', 'z'].map((a) => (
+                <option key={a}>{a}</option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+    </>
+  )
+}
+export function GeometryPanel({ node }: { node: SceneNode }) {
+  const s = useStudio(),
+    g = effectiveGeometry(s.doc, node)
+  if (!g) return null
+  const original = s.doc.nodes.find((n) => n.id === node.sourceId)
+  const diag = s.model.diagnostics(node.id)
+  function set(geometry: Geometry) {
+    return s.patch(node.id, { geometry }, 'Regenerate ' + node.name)
+  }
+  const stack = g.kind !== 'source' ? (g.operations ?? []) : []
+  function apply(operations: GeometryOperation[]) {
+    if (g?.kind !== 'source' && g) set({ ...g, operations })
+  }
+  return (
+    <>
+      <Group
+        title="Geometry"
+        aside={
+          !original && (
+            <button className="smallButton" onClick={() => s.show('source')} title="Edit Sculta-Pipe">
+              <Braces />
+              Source
+            </button>
+          )
+        }
+      >
+        {original ? (
+          <>
+            <button className="secondary" onClick={() => s.select(original.id)}>
+              <Link2 />
+              {original.name}
+            </button>
+            <button
+              className="smallButton"
+              onClick={() => s.patch(node.id, { sourceId: null, geometry: g }, 'Make independent')}
+            >
+              <Unlink />
+              Make independent
+            </button>
+          </>
+        ) : g.kind === 'source' ? (
+          <button className="sourceLine" onClick={() => s.show('source')}>
+            <Braces />
+            Sculta-Pipe <small>{g.source.split('\n').length} lines</small>
+          </button>
+        ) : (
+          <>
+            <label className="pair">
+              Shape
+              <select
+                value={g.kind}
+                onChange={(e) => set(defaultGeometry(e.target.value as Primitive['kind']))}
+              >
+                {Object.keys(dimensions).map((k) => (
+                  <option value={k} key={k}>
+                    {humanize(k)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ShapeFields shape={g} change={(shape) => set(shape)} />
+            {stack.map((op, i) => (
+              <div className="operation fields" key={i}>
+                <div className="row">
+                  <strong>{humanize(op.kind)}</strong>
+                  <div>
+                    <IconButton
+                      icon={ChevronUp}
+                      disabled={i === 0}
+                      label="Move operation earlier"
+                      onClick={() => {
+                        const next = stack.slice()
+                        next.splice(i, 1)
+                        next.splice(i - 1, 0, op)
+                        apply(next)
+                      }}
+                    />
+                    <IconButton
+                      icon={X}
+                      label="Remove operation"
+                      onClick={() => apply(stack.filter((_, k) => k !== i))}
+                    />
+                  </div>
+                </div>
+                <Operation op={op} change={(item) => apply(stack.map((v, k) => (k === i ? item : v)))} />
+              </div>
+            ))}
+            <Menu
+              right
+              className="secondary"
+              label="Add operation"
+              items={ops.map((kind) => ({
+                name: humanize(kind),
+                click: () => apply([...stack, defaultOperation(kind)]),
+              }))}
+            >
+              <Plus />
+              Add operation
+              <ChevronDown />
+            </Menu>
+          </>
+        )}
+      </Group>
+      {diag && (
+        <Group
+          title="Diagnostics"
+          folded
+          aside={
+            <span className="good">
+              {diag.watertight ? <CheckCircle2 /> : <AlertTriangle />}
+              {diag.watertight ? 'Watertight' : 'Check mesh'}
+            </span>
+          }
+        >
+          <small>Local size · mm</small>
+          <strong>{diag.size.map((n) => short(n)).join(' × ')}</strong>
+          <div className="row">
+            <span>Triangles</span>
+            {diag.triangles.toLocaleString('en-US')}
+          </div>
+          <div className="row">
+            <span>Components</span>
+            {diag.components}
+          </div>
+          <div className="row">
+            <span>Non-manifold edges</span>
+            {diag.nonManifoldEdges}
+          </div>
+          <div className="row">
+            <span>Boundary edges</span>
+            {diag.boundaryEdges}
+          </div>
+          <div className="row">
+            <span>Volume</span>
+            {short(diag.volume)} mm³
+          </div>
+          {diag.warnings.map((w, i) => (
+            <small key={i} className="warn">
+              {w}
+            </small>
+          ))}
+        </Group>
+      )}
+    </>
+  )
+}
+export function SourceEditor({ node }: { node: SceneNode }) {
+  const s = useStudio(),
+    g = node.geometry!
+  const [text, set] = useState(g.kind === 'source' ? g.source : geometrySource(g))
+  const [scene, multi] = useState(g.kind === 'source' && !!g.scene)
+  const [error, fail] = useState('')
+  const [stamp] = useState(s.stamp)
+  const [busy, working] = useState(false)
+  async function save() {
+    working(true)
+    fail('')
+    try {
+      await s.store.apply(
+        [{ op: 'update', id: node.id, patch: { geometry: { kind: 'source', source: text, scene } } }],
+        { ...stamp, label: 'Edit Sculta source' },
+      )
+      s.show()
+    } catch (e) {
+      fail(errorMessage(e))
+    } finally {
+      working(false)
+    }
+  }
+  return (
+    <Modal
+      title={'Sculta-Pipe · ' + node.name}
+      wide
+      onClose={() => {
+        if (!busy) s.show()
+      }}
+    >
+      <p>
+        Write a self-contained solid in millimetres.{' '}
+        {g.kind !== 'source' && 'Applying replaces the parameter form with editable source.'}
+      </p>
+      <textarea
+        className="code"
+        autoFocus
+        aria-label="Sculta source"
+        value={text}
+        spellCheck={false}
+        onChange={(e) => set(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) save()
+        }}
+      />
+      <label>
+        <input type="checkbox" checked={scene} onChange={(e) => multi(e.target.checked)} /> Include all named
+        parts
+      </label>
+      {node.material && (
+        <p>The object material overrides source colors. Choose Use source in Material to show them.</p>
+      )}
+      {error && <pre role="alert">{error}</pre>}
+      <div className="actions">
+        <a
+          href="https://github.com/wrong-nebula/sculta/blob/v0.4.7/llms.txt"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Syntax reference
+        </a>
+        {busy ? (
+          <button onClick={() => s.store.cancel()}>Cancel modeling</button>
+        ) : (
+          <button className="primary" onClick={save}>
+            Apply source
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}

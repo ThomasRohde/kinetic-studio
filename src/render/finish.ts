@@ -1,0 +1,105 @@
+import * as T from 'three'
+
+/** PBR is still driven by the document's color, roughness and metalness.
+ * Modulate the metal lobe in local mesh space. Filter the grooves against the
+ * screen footprint so highlights do not sparkle as the camera moves. */
+export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMaterial) {
+  surface.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vMetalPoint; varying vec3 vRadius; varying float vFace;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvMetalPoint=position*1000.; vRadius=normalMatrix*vec3(position.x,0.,position.z); vFace=abs(normal.y);',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vMetalPoint; varying vec3 vRadius; varying float vFace;',
+      )
+      .replace(
+        '#include <shadowmap_pars_fragment>',
+        '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+      float brushed = smoothstep(.5,.85,metalnessFactor);
+      float rMetal=length(vMetalPoint.xz);
+      float grain=sin(rMetal*6.8)*exp(-fwidth(rMetal)*2.8)
+              +sin(rMetal*39.0)*exp(-fwidth(rMetal)*15.);
+      float face=brushed*smoothstep(.88,.99,vFace);
+      roughnessFactor=clamp(roughnessFactor+face*.037*grain,.03,1.);
+      diffuseColor.rgb*=1.+face*.055*grain;
+    `,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+      float bounceLight=mix(.37,1.,getShadowMask());
+      reflectedLight.indirectSpecular*=bounceLight;
+      reflectedLight.indirectDiffuse*=mix(.45,1.,bounceLight);
+      // Directional polish is strongest when looking along a lathe groove.
+      vec3 radial=vRadius/max(length(vRadius),.0000001);
+      float radialCos=dot(radial,normalize(vViewPosition));
+      float glint=exp(-radialCos*radialCos*22.);
+      reflectedLight.indirectSpecular*=mix(1.,.52+glint*.93,face);
+    `,
+      )
+  }
+  surface.customProgramCacheKey = () => 'kinetic-steel-1'
+  return surface
+}
+
+/** A local photographic studio with graded softboxes. The six light cards are
+ * convolved once at start-up. Their reflections respond to orbit and azimuth. */
+export function makeStudio(renderer: T.WebGLRenderer) {
+  const pmrem = new T.PMREMGenerator(renderer)
+  const room = new T.Scene()
+  room.background = new T.Color(0.17, 0.18, 0.21)
+  const panel = new T.PlaneGeometry(1, 1)
+  const materials: T.ShaderMaterial[] = []
+  const card = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    intensity: number,
+    color: string,
+    roll = 0,
+  ) => {
+    const material = new T.ShaderMaterial({
+      uniforms: { radiance: { value: new T.Color(color).multiplyScalar(intensity) } },
+      vertexShader:
+        'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `uniform vec3 radiance;varying vec2 v;
+    void main(){
+      vec2 p=abs(2.*v-1.);
+      float edge=(1.-smoothstep(.88,1.,p.x))*(1.-smoothstep(.89,1.,p.y));
+      gl_FragColor=vec4(radiance*edge*(.23+1.15*v.x),1.);
+    }`,
+    })
+    materials.push(material)
+    const light = new T.Mesh(panel, material)
+    light.position.set(x, y, z)
+    light.scale.set(w, h, 1)
+    light.up.set(0, 0, 1)
+    light.lookAt(0, 0, 0)
+    light.rotateZ(roll)
+    room.add(light)
+  }
+  card(-2, 6, 9, 10, 14, 3.8, '#fff9ec', -0.22)
+  card(6, 0, 6, 1.25, 12, 10, '#dcf0ff', 0.26)
+  card(-9, -5, 2, 6, 13, 4.2, '#d7eaff', -0.15)
+  card(0, -6, 9, 11, 4, 5.3, '#f1f5ff', -0.16)
+  card(1, 9, 1, 7, 3, 7, '#c8dfff', 0.1)
+  card(8, -5, -1, 6, 9, 2.4, '#fff1dc', 0.1)
+  const env = pmrem.fromScene(room, 0.05)
+  for (const m of materials) m.dispose()
+  panel.dispose()
+  pmrem.dispose()
+  return env
+}

@@ -1,0 +1,312 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  Activity,
+  Box,
+  Check,
+  CircleAlert,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  History,
+  LoaderCircle,
+  PanelLeftClose,
+  Search,
+  Undo2,
+  Redo2,
+  Layers3,
+  Focus,
+  MoreHorizontal,
+  Trash2,
+  Copy,
+  Link2,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Orbit,
+} from 'lucide-react'
+import type { SceneNode } from '../core'
+import type { Studio } from '../studio'
+import { useStudio } from './state'
+import { IconButton, Menu, type Action } from './controls'
+import { nodeIcon } from './icons'
+
+export function objectActions(s: Studio, n: SceneNode): Action[] {
+  return [
+    { name: 'Frame selection', icon: Focus, click: () => s.view.frame([n.id]), key: 'F' },
+    { name: 'Duplicate', icon: Copy, click: () => s.duplicate(n), key: 'Ctrl D' },
+    { name: 'Linked copy', icon: Link2, click: () => s.duplicate(n, true) },
+    {
+      name: n.visible ? 'Hide' : 'Show',
+      icon: n.visible ? EyeOff : Eye,
+      click: () => s.patch(n.id, { visible: !n.visible }, 'Toggle visibility'),
+    },
+    {
+      name: 'Delete',
+      icon: Trash2,
+      danger: true,
+      separator: true,
+      key: 'Del',
+      click: () => {
+        if (!s.doc.selection.includes(n.id)) s.select(n.id)
+        s.show('remove')
+      },
+    },
+  ]
+}
+
+function SceneTree() {
+  const s = useStudio(),
+    doc = s.doc
+  const [query, filter] = useState('')
+  const [folded, set] = useState<Set<string>>(
+    () => new Set(doc.nodes.filter((n) => !!n.parentId).map((n) => n.id)),
+  )
+  const tree = useRef<HTMLDivElement>(null)
+  const children = new Map<string | null, SceneNode[]>()
+  for (const n of doc.nodes) {
+    const list = children.get(n.parentId) ?? []
+    list.push(n)
+    children.set(n.parentId, list)
+  }
+  const toggle = (id: string) => {
+    const copy = new Set(folded)
+    if (copy.has(id)) copy.delete(id)
+    else copy.add(id)
+    set(copy)
+  }
+  const sel = s.selected
+  useEffect(() => {
+    if (!sel) return
+    const expanded = new Set(folded)
+    let n: SceneNode | undefined = sel
+    while (n?.parentId) {
+      expanded.delete(n.parentId)
+      const id: string = n.parentId
+      n = doc.nodes.find((o) => o.id === id)
+    }
+    set(expanded)
+    const frame = requestAnimationFrame(() =>
+      tree.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [doc.selection])
+  const row = (n: SceneNode, depth: number, hidden = false): React.ReactNode => {
+    const Icon = nodeIcon(n),
+      hasKids = !query && children.has(n.id),
+      expanded = !folded.has(n.id)
+    const selected = doc.selection.includes(n.id)
+    return (
+      <div key={n.id}>
+        <div
+          role="treeitem"
+          aria-expanded={hasKids ? expanded : undefined}
+          aria-selected={selected}
+          className={'treeRow' + (!n.visible || hidden ? ' faded' : '')}
+          style={{ paddingLeft: 6 + depth * 14 }}
+        >
+          {hasKids ? (
+            <IconButton
+              className="chev"
+              icon={expanded ? ChevronDown : ChevronRight}
+              label={(expanded ? 'Collapse ' : 'Expand ') + n.name}
+              onClick={() => toggle(n.id)}
+            />
+          ) : (
+            <i className="chev" />
+          )}
+          <button
+            className="nodeName"
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('application/x-kinetic', n.id)
+            }}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes('application/x-kinetic')) e.preventDefault()
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              const id = e.dataTransfer.getData('application/x-kinetic')
+              if (id && id !== n.id) s.patch(id, { parentId: n.id }, 'Reparent part')
+            }}
+            onDoubleClick={() => s.view.frame([n.id])}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              s.select(n.id)
+              e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('[aria-haspopup]')?.click()
+            }}
+            onClick={(e) => s.select(n.id, e.shiftKey || e.ctrlKey || e.metaKey)}
+            title={n.name}
+          >
+            <Icon className={n.sourceId ? 'instance' : !n.geometry ? 'folder' : ''} />
+            <span>{n.name}</span>
+          </button>
+          {doc.motions.some((m) => m.targetId === n.id && m.enabled && m.kind !== 'explode') && (
+            <Orbit className="moving" />
+          )}
+          <Menu right className="icon extra" label={'Options for ' + n.name} items={objectActions(s, n)}>
+            <MoreHorizontal />
+          </Menu>
+          <IconButton
+            label={(n.visible ? 'Hide ' : 'Show ') + n.name}
+            className="eye"
+            icon={n.visible ? Eye : EyeOff}
+            onClick={() => s.patch(n.id, { visible: !n.visible }, 'Toggle visibility')}
+          />
+        </div>
+        {hasKids && expanded && children.get(n.id)?.map((c) => row(c, depth + 1, hidden || !n.visible))}
+      </div>
+    )
+  }
+  const list = query
+    ? doc.nodes.filter((n) => (n.name + ' ' + n.id).toLowerCase().includes(query.toLowerCase()))
+    : children.get(null)
+  return (
+    <>
+      <div className="filterRow">
+        <label className="search">
+          <Search />
+          <input
+            placeholder="Find objects"
+            type="search"
+            value={query}
+            onChange={(e) => filter(e.target.value)}
+          />
+        </label>
+        <IconButton
+          icon={folded.size ? ChevronsUpDown : ChevronsDownUp}
+          label={folded.size ? 'Expand all' : 'Collapse all'}
+          onClick={() => set(folded.size ? new Set() : new Set(doc.nodes.map((n) => n.id)))}
+        />
+      </div>
+      <div
+        className="tree scroll"
+        ref={tree}
+        role="tree"
+        aria-label="Scene hierarchy"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) s.select()
+        }}
+      >
+        {list?.length ? (
+          list.map((n) => row(n, 0))
+        ) : (
+          <div className="empty small">{query ? 'No matches' : 'Add your first solid or assembly.'}</div>
+        )}
+      </div>
+      <div className="outFoot row">
+        <span>
+          <Box />
+          {doc.nodes.length} objects
+        </span>
+        <span>{s.model.triangles.toLocaleString('en-US')} tris</span>
+      </div>
+    </>
+  )
+}
+function ActivityLog() {
+  const s = useStudio()
+  return (
+    <div className="scroll log">
+      <div className="logHeading row">
+        <span>Agent calls</span>
+        <button onClick={() => s.show('tools')}>Site tools</button>
+      </div>
+      {s.events.length === 0 && (
+        <div className="empty small">
+          Agent operations appear here. Your project stays editable during modeling.
+        </div>
+      )}
+      {s.events.map((e) => (
+        <div key={e.id} className={'event ' + e.status}>
+          {e.status === 'success' ? (
+            <Check />
+          ) : e.status === 'running' ? (
+            <LoaderCircle className="spin" />
+          ) : (
+            <CircleAlert />
+          )}
+          <div>
+            <strong>{e.label}</strong>
+            <small>
+              {e.tool} · {e.status}
+            </small>
+            {e.objects && (
+              <details>
+                <summary>Objects in this batch</summary>
+                {e.objects.map((name, i) => (
+                  <small key={i}>{name}</small>
+                ))}
+              </details>
+            )}
+            {e.message && <small>{e.message}</small>}
+          </div>
+        </div>
+      ))}
+      <div className="logHeading row">
+        <span>Edit history</span>
+        <div>
+          <IconButton
+            icon={Undo2}
+            disabled={!s.store.canUndo}
+            onClick={() => s.run(() => s.store.undo())}
+            label="Undo last edit"
+          />
+          <IconButton
+            icon={Redo2}
+            disabled={!s.store.canRedo}
+            onClick={() => s.run(() => s.store.redo())}
+            label="Redo last edit"
+          />
+        </div>
+      </div>
+      {!s.store.history.length && <div className="empty small">No edits yet</div>}
+      {s.store.history
+        .slice()
+        .reverse()
+        .map((e) => (
+          <div className="event" key={e.revision}>
+            <History />
+            <div>
+              {e.label}
+              <small>
+                {e.actor} · r{e.revision}
+              </small>
+            </div>
+          </div>
+        ))}
+    </div>
+  )
+}
+export function Outliner({ collapse }: { collapse: () => void }) {
+  const s = useStudio()
+  const active = s.events.some((e) => e.status === 'running')
+  return (
+    <aside className="outliner pane">
+      <div className="tabs">
+        <button
+          aria-pressed={!s.activity}
+          onClick={() => {
+            s.activity = false
+            s.notify()
+          }}
+        >
+          <Layers3 />
+          Scene
+        </button>
+        <button
+          aria-pressed={s.activity}
+          onClick={() => {
+            s.activity = true
+            s.notify()
+          }}
+        >
+          <Activity />
+          Activity{active && <i className="pulse" />}
+        </button>
+        <IconButton label="Collapse outliner" icon={PanelLeftClose} onClick={collapse} />
+      </div>
+      {s.activity ? <ActivityLog /> : <SceneTree key={s.doc.id} />}
+    </aside>
+  )
+}
