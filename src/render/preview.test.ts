@@ -1,5 +1,37 @@
 import { it, expect } from 'vitest'
-import { PlaybackBudget, stillDimensions } from './preview'
+import { PlaybackBudget, galleryCamera, playbackAt, stillDimensions } from './preview'
+import type { Camera } from '../core'
+
+it('fits wide gallery pieces on small screens without moving the listener or cropping twice in portrait', () => {
+  const camera: Camera = { projection: 'perspective', position: [1, -3, 1], target: [0, 0, 0], fov: 31 }
+  const square = galleryCamera(camera, 1, 1.43)
+  const horizontal = (c: Camera, aspect: number) => Math.tan((c.fov * Math.PI) / 360) * Math.max(1, aspect)
+  for (const aspect of [0.6, 1, 1.02, 1.32, 1.43]) {
+    const framed = galleryCamera(camera, aspect, 1.43)
+    expect(framed.position).toBe(camera.position)
+    expect(framed.target).toBe(camera.target)
+    expect(horizontal(framed, aspect)).toBeCloseTo(horizontal(camera, 1.43), 9)
+  }
+  expect(square.fov).toBeGreaterThan(31)
+  expect(galleryCamera(camera, 16 / 9, 1.43)).toBe(camera)
+  expect(galleryCamera(camera, 0, 1.43)).toBe(camera)
+})
+
+it('drops detail after two severe visible stalls without penalizing one shader compile', () => {
+  const b = new PlaybackBudget()
+  expect(b.sample(0.52, true, true)).toBe(0)
+  expect(b.sample(0.01, true, true)).toBe(0)
+  expect(b.sample(0.44, true, true)).toBe(0)
+  expect(b.sample(0.45, true, true)).toBe(2)
+  expect(b.sample(0.01, false, true)).toBe(0)
+})
+it('samples a late frame at the audible position after multiple wraps or the end of a take', () => {
+  const range = { duration: 10, fps: 24, loop: true, loopRange: [2, 2.75] as [number, number] }
+  expect(playbackAt(1, range)).toEqual({ time: 2, playing: true })
+  expect(playbackAt(2.75, range)).toEqual({ time: 2, playing: true })
+  expect(playbackAt(9.625, range)).toEqual({ time: 2.125, playing: true })
+  expect(playbackAt(21.75, { ...range, loop: false })).toEqual({ time: 10, playing: false })
+})
 
 it('reduces playback cost only during sustained slow renders, then restores detail', () => {
   const b = new PlaybackBudget()

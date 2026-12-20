@@ -53,7 +53,7 @@ Browser traces, project downloads and disposable profiles are ignored by Git. Ke
 
 ## GitHub Pages
 
-The [workflow](../.github/workflows/pages.yml) runs on pull requests, pushes to main and manual dispatch. The build job has read-only repository access. On main the deployment job obtains Pages and OIDC permissions and uses the protected `github-pages` environment. A failed check blocks publication. The app itself contains no token or server-side code.
+The [workflow](../.github/workflows/pages.yml) runs on pull requests, pushes to main and manual dispatch. The build job has read-only repository access. It installs FFmpeg after the browser dependencies and sets `CHECK_FFMPEG=1` to exercise MP3 import, stereo sync and silent movie decoding. On main the deployment job obtains Pages and OIDC permissions and uses the protected `github-pages` environment. A failed check blocks publication. The app itself contains no token or server-side code.
 
 For a fork, set **Settings → Pages → Source → GitHub Actions**. Update `base` in [vite.config.ts](../vite.config.ts) and the Playwright preview path if the repository slug changes. Also update repository and application links in the README, the About dialog and the license page. The build stage expects Git, tar and curl. Dependency installation, browser setup and distribution packaging need network access. The browser does not need those build services once the static assets are served.
 

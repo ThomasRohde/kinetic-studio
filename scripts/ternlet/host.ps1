@@ -1,5 +1,5 @@
 # Run from a project checkout in PowerShell 7. Only the freshly created
-# profile receives an origin grant. The regular browser profile is never read.
+# profile is used. Ternlet 1.23 and later review writes natively.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][uri] $Url,
@@ -26,15 +26,22 @@ $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $out = Join-Path $root ('.test\ternlet-' + [guid]::NewGuid().ToString('N'))
 $profile = Join-Path $out 'Ternlet\Profiles\Default'
 New-Item -ItemType Directory -Path $profile -Force | Out-Null
-@{
+$version = [version](Get-Item -LiteralPath $Exe).VersionInfo.FileVersion
+$legacy = $version -lt [version]'1.23.0'
+$settings = @{
     edgeImportDismissed = $true
     restoreSession = $true
-    approvedOrigins = @($Url.GetLeftPart([UriPartial]::Authority))
     autoUpdate = @{ autoCheck = $false }
-    approvalTimeoutSecs = 15
+    approvalTimeoutSecs = if ($legacy) { 15 } else { 45 }
     agentAttentionSound = $false
     agentAttentionTaskbar = $false
-} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $profile 'settings.json')
+}
+if ($legacy) {
+    $settings.approvedOrigins = @($Url.GetLeftPart([UriPartial]::Authority))
+} elseif ((Split-Path -Leaf $Journey) -ne 'monitor.mjs') {
+    Write-Output 'External edits need individual review. For unattended sound checks use ?example=aria with tests/host/monitor.mjs.'
+}
+$settings | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $profile 'settings.json')
 @{
     tabs = @(@{url = $Url.AbsoluteUri; title = 'Kinetic Studio integration'})
     activeIndex = 0

@@ -20,6 +20,7 @@ import {
 import { GeometryClient, defaultGeometry, type Geometry } from './geometry'
 import { Assembly } from './render/assembly'
 import { Viewport } from './render/viewport'
+import { galleryCamera } from './render/preview'
 import { AssetPool, importProject } from './assets'
 import { Workshop } from './surface/author'
 import { Simulation } from './simulation'
@@ -151,7 +152,7 @@ export class Studio {
     )
     this.view.sample = this.simulation.scene
     this.view.onTransport = this.sound.transport
-    this.view.soundClock = this.sound.clock
+    this.view.soundClock = this.sound.sampleFrame
     this.view.onError = (e) => this.message(errorMessage(e), true)
     let previous = this.doc
     this.store.subscribe(() => {
@@ -349,7 +350,9 @@ export class Studio {
     signal?.throwIfAborted()
     if (this.doc !== current)
       throw Error('Project changed while loading the example. Review your edits before switching.')
-    return this.open({ ...doc, id: crypto.randomUUID(), revision: 0 }, true)
+    const { clientWidth, clientHeight } = this.view.canvas
+    const camera = galleryCamera(doc.camera, clientWidth / clientHeight, item.framingAspect)
+    return this.open({ ...doc, camera, id: crypto.randomUUID(), revision: 0 }, true)
   }
   async importFile(file: File) {
     const current = this.doc

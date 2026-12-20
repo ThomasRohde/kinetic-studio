@@ -86,6 +86,7 @@ export class SoundDesk {
     time: number
     offset: number
     speed: number
+    frameClock?: number
   }
   private single?: { source: AudioBufferSourceNode; gain: GainNode }
   private ignoreCameraTrack = false
@@ -242,6 +243,16 @@ export class SoundDesk {
     // Keep the source clock monotonic. The viewport and replacement
     // sources map it back into the playback section exactly once.
     return a.offset + Math.max(0, ctx.currentTime - a.time) * a.speed
+  }
+  // Capture the clock that actually drove this frame. A later host read can
+  // arrive well into the next video frame, especially on software WebGL.
+  sampleFrame = () => {
+    const time = this.clock()
+    if (this.current) this.current.frameClock = time
+    return time
+  }
+  get frameClock() {
+    return this.current?.frameClock
   }
   private prepareBuffer() {
     if (!this.pcm || !this.context) return

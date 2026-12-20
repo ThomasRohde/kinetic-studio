@@ -28,7 +28,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      - name: Install independent media decoders for export tests
+        run: sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run test:browser
+        env:
+          CHECK_FFMPEG: '1'
       - run: npm run bundle:source
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

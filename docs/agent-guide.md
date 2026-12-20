@@ -26,7 +26,7 @@ Open Kinetic Studio in a WebMCP-capable browser. Give your agent access to the s
 
 ### Ternlet · Listen to the gear train
 
-[Open Atlas](https://thomasrohde.github.io/kinetic-studio/?example=atlas) and keep the tab active. The native bridge can return compact audio measurements directly.
+[Open Atlas](https://thomasrohde.github.io/kinetic-studio/?example=atlas) and keep the tab active. The native bridge can return compact audio measurements directly. In [Ternlet 1.23.0](https://github.com/ThomasRohde/ternlet/blob/v1.23.0/docs/agent-permissions.md#site-identity-and-migration), check the displayed application path and review any requested action yourself. If you prefer a read-only session, change the speed in the editor and ask the agent to compare the two sets of readings.
 
 > Discover the active Kinetic Studio tools and read studio_describe for sound. Inspect Atlas's drive shaft, sun and actual sound bindings. Measure two seconds of motor and tooth engagement. Double the input speed in one undoable edit, preserving the gear ratios, then measure the same passage again. Tell me the tooth rate, motor pitch and loudest source before and after. Keep inline audio off. Open stereo WAV export for me to review and leave the download to me.
 
@@ -46,7 +46,7 @@ Open [Atlas](https://thomasrohde.github.io/kinetic-studio/?example=atlas) in the
 
 ### A stalled marble in Ternlet
 
-Open [Cascade](https://thomasrohde.github.io/kinetic-studio/?example=cascade) in Ternlet. Keep its tab active and grant the intended site access.
+Open [Cascade](https://thomasrohde.github.io/kinetic-studio/?example=cascade) in Ternlet. Keep its tab active and review access for this application.
 
 > Discover the studio's native site tools through browser_get_page_info and refresh the tool list. Inspect the machine and run a fresh 15-second simulation. Find the Vermilion marble's first contact with the release gate, sample its world pose just before and after the gate rises and check whether it returns. Show a small viewport capture at the contact time. Keep my existing bake intact and report any warnings.
 
@@ -230,7 +230,7 @@ Open the studio in the ChatGPT desktop **in-app browser**. Paste this instructio
 
 ### Ternlet
 
-Open the studio in Ternlet, leave its tab active and approve site-tool access for the intended origin. Paste this instruction and the same journey into the connected agent.
+Open the studio in Ternlet, leave its tab active and review site-tool access for the intended application. Paste this instruction and the same journey into the connected agent.
 
 > Use Ternlet's native site tools. Wait for studio_describe with browser_get_page_info and refresh the tool list. Record the exposed tool names. Probe scene_capture once at width 256 with inline true. Distinguish an image block from JSON text containing a PNG. If necessary, and if permitted, use Ternlet's browser screenshot tool for visual inspection.
 

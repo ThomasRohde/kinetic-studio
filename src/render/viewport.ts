@@ -5,7 +5,7 @@ import { Rig, type presets } from './rig'
 import type { Assembly } from './assembly'
 import { LightStage } from './lights'
 import { Editing } from './editing'
-import { PlaybackBudget, stillDimensions } from './preview'
+import { PlaybackBudget, playbackAt, stillDimensions } from './preview'
 import { collisionLines } from '../physics/debug'
 
 export class Viewport {
@@ -139,6 +139,16 @@ export class Viewport {
   soundClock?: () => number | undefined
   control = (patch: Partial<TimelineState>) => {
     const d = this.store.getSnapshot()
+    // Pause and speed changes take effect at the sound the listener has
+    // reached, even if the last painted frame was before a loop boundary.
+    if (
+      this.time.playing &&
+      patch.time === undefined &&
+      (patch.playing !== undefined || patch.speed !== undefined)
+    ) {
+      const current = this.soundClock?.()
+      if (current !== undefined) this.time = { ...this.time, ...playbackAt(current, d.timeline) }
+    }
     if (patch.playing && this.time.time >= d.timeline.duration && patch.time === undefined)
       patch = { ...patch, time: 0 }
     if (patch.playing || patch.time !== undefined) this.cameraPreview = true
@@ -171,20 +181,8 @@ export class Viewport {
     this.last = now
     if (this.suspended) return
     if (this.time.playing) {
-      const { duration, loop } = doc.timeline
       const next = this.soundClock?.() ?? this.time.time + dt * this.time.speed
-      const [start, end] = doc.timeline.loopRange ?? [0, duration]
-      this.time = {
-        ...this.time,
-        time: loop
-          ? next < start
-            ? start
-            : next < end
-              ? next
-              : start + ((next - start) % (end - start))
-          : Math.min(duration, next),
-        playing: loop || next < duration,
-      }
+      this.time = { ...this.time, ...playbackAt(next, doc.timeline) }
       this.emit()
       this.dirty = true
     }

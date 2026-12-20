@@ -147,7 +147,9 @@ export async function kinematicJourney(host, { mutedBrowser = false } = {}) {
         ['sun', 'shaft'].every((id) => levels.items.some((item) => item.targetId === id && item.peak > 0)),
     )
     await transport({ time: 1.15, playing: true })
-    const gaps = [],
+    const ages = [],
+      offsets = [],
+      frames = new Set(),
       laps = new Set()
     let peak = 0
     const deadline = performance.now() + 12000
@@ -157,19 +159,32 @@ export async function kinematicJourney(host, { mutedBrowser = false } = {}) {
       assert(playback.playing && !playback.busy)
       assert(playback.time >= from && playback.time < to)
       peak = Math.max(peak, ...playback.meter)
-      const phase = (playback.clock - from) % (to - from)
-      const gap = Math.abs(playback.time - from - phase)
-      gaps.push(Math.min(gap, to - from - gap))
-      laps.add(Math.floor((playback.clock - from) / (to - from)))
-      if (playback.clock >= 4.15 && laps.size >= 3) break
+      // The sound thread continues running between video frames. Test the
+      // pose against the clock sampled by that frame. Measure the age of
+      // that observation separately, without wrapping away stalled loops.
+      const { clock, frameClock, time } = playback
+      if (frameClock === undefined) continue
+      assert(Number.isFinite(clock) && clock >= frameClock)
+      const lap = Math.floor((frameClock - from) / (to - from))
+      const expected = frameClock - lap * (to - from)
+      const offset = Math.abs(time - expected) * 48000
+      assert(offset < 1, JSON.stringify({ clock, frameClock, time, lap, expected, offset }))
+      offsets.push(offset)
+      ages.push(clock - frameClock)
+      frames.add(frameClock)
+      laps.add(lap)
+      if (clock >= 4.15 && laps.size >= 3 && frames.size >= 6) break
     }
     assert(laps.size >= 3 && peak > 0, 'Expected three measured loops and nonzero metering')
-    const median = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)]
-    assert(median < 0.2, 'Playhead drifted away from the audio clock')
+    assert(frames.size >= 6, 'The viewport stopped presenting new frames')
+    const median = ages.sort((a, b) => a - b)[Math.floor(ages.length / 2)]
+    assert(median < to - from, 'The median frame is over a complete loop behind playback')
     Object.assign(stats, {
       meter: live.meterMode,
       peak,
       laps: laps.size,
+      frames: frames.size,
+      maxFrameOffsetSamples: Math.max(...offsets),
       medianFrameLagMs: Math.round(median * 1000),
     })
     await transport({ time: 0.625, playing: true })

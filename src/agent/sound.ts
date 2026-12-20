@@ -144,6 +144,7 @@ export async function inspectSound(
       audible: desk.audible,
       playing: desk.playing,
       clock: desk.clock(),
+      frameClock: desk.frameClock,
       meterMode: desk.meterMode,
       context: desk.contextState,
       meter: desk.readMeter(),

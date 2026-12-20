@@ -204,9 +204,17 @@ test('editing a loop during playback clamps the live source to the new in point'
   desk.refresh()
   expect(start).toHaveBeenCalledWith(0, 4)
   expect(desk.clock()).toBe(4)
+  expect(desk.frameClock).toBeUndefined()
+  expect(desk.sampleFrame()).toBe(4)
   context.currentTime = 6.125
   expect(desk.clock()).toBe(10.125)
+  expect(desk.frameClock).toBe(4)
+  expect(desk.sampleFrame()).toBe(10.125)
+  expect(desk.frameClock).toBe(10.125)
   expect(localTime(desk.clock()!, 4, 6)).toBeCloseTo(4.125, 6)
+  timeline.playing = false
+  desk.transport({ playing: false })
+  expect(desk.frameClock).toBeUndefined()
 })
 test('disabling during a rebuild cannot show the old events under the new revision', async () => {
   vi.useFakeTimers()
