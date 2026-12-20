@@ -6,7 +6,8 @@ import { applyCommands, createDocument, evaluate, worldMatrices, type SceneDocum
 import { GeometryClient, type Geometry } from '../geometry'
 import { compileGeometry } from '../geometry/compile'
 import { Assembly } from './assembly'
-import { exportGlb } from './glb'
+import { cloneAssembly, exportGlb } from './glb'
+import { exportSculta } from '../geometry/export'
 
 // Node lacks FileReader. Use the same binary Blob path as the browser exporter.
 class BlobReader {
@@ -129,6 +130,59 @@ function assertPose(root: T.Object3D, time: number, explode?: number) {
 }
 
 describe('GLB portability', () => {
+  it('respects per-instance color overrides and excludes hidden objects from export bounds', async () => {
+    const project = applyCommands(createDocument('Vertex finishes', 'test'), [
+      {
+        op: 'create',
+        node: {
+          id: 'paint',
+          name: 'Blue',
+          geometry: { kind: 'source', source: 'box(20,20,20) | vcolor((1,0,0))' },
+          material: { color: '#0000ff', metalness: 0, roughness: 0.5 },
+        },
+      },
+      { op: 'create', node: { id: 'natural', name: 'Red', sourceId: 'paint', position: [30, 0, 0] } },
+      {
+        op: 'create',
+        node: { id: 'hidden', name: 'Hidden group', visible: false, position: [0, 0, -100000] },
+      },
+      { op: 'create', node: { id: 'far', name: 'Hidden part', parentId: 'hidden', sourceId: 'paint' } },
+      { op: 'motion', motion: { kind: 'spin', id: 'spin', targetId: 'paint', speed: 30 } },
+    ])
+    function colors(root: T.Object3D) {
+      const pixels: string[] = []
+      root.traverseVisible((o) => {
+        if (!(o instanceof T.Mesh)) return
+        const m = o.material as T.MeshStandardMaterial
+        const c = m.color.clone()
+        if (m.vertexColors) c.multiply(new T.Color().fromBufferAttribute(o.geometry.getAttribute('color'), 0))
+        pixels.push(c.getHexString())
+      })
+      return pixels.sort()
+    }
+    const model = await build(project)
+    const session = engine.createSession()
+    try {
+      const copy = cloneAssembly(model)
+      expect(new T.Box3().setFromObject(copy.basis.children[0]).min.z).toBeCloseTo(model.bounds().min.z)
+      expect(model.parts.get('far')!.anchor.parent).toBeTruthy()
+      const expected = ['0000ff', 'ff0000']
+      expect(colors(model.root)).toEqual(expected)
+      for (const animated of [true, false]) {
+        const blob = await exportGlb(project, model, { time: 0, animated, signal })
+        const loaded = await new GLTFLoader().parseAsync(await blob.arrayBuffer(), '')
+        expect(colors(loaded.scene)).toEqual(expected)
+      }
+      const output = exportSculta(project, { diagnostics: model.diagnostics })
+      session.eval(output, { strict: true, unit: 'mm' })
+      const glb = session.exportSceneBytes('glb')
+      const loaded = await new GLTFLoader().parseAsync(glb.slice().buffer, '')
+      expect(colors(loaded.scene)).toEqual(expected)
+    } finally {
+      session.free()
+      model.dispose()
+    }
+  })
   it('exports selected time in metres and snapshots materials before concurrent edits', async () => {
     const model = await build()
     try {

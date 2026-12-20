@@ -4,6 +4,15 @@ function tuple(values: number[]) {
   return `(${values.join(', ')})`
 }
 
+/** Match Three.js intrinsic XYZ for both cutters and assembly snapshots. */
+export function rotationSteps([x, y, z]: readonly number[]) {
+  const ops: string[] = []
+  if (z) ops.push(`rot(0, 0, ${z})`)
+  if (y) ops.push(`rot(0, ${y}, 0)`)
+  if (x) ops.push(`rot(${x}, 0, 0)`)
+  return ops
+}
+
 function primitive(shape: Primitive): string {
   const segments = 'segments' in shape ? (shape.segments ?? 64) : 64
   switch (shape.kind) {
@@ -43,7 +52,7 @@ function operation(op: GeometryOperation): string {
     case 'intersect': {
       const verb = { subtract: 'cut', union: 'add', intersect: 'intersect' }[op.kind]
       let operand = primitive(op.shape)
-      if (op.rotation?.some(Boolean)) operand += ' | rot' + tuple(op.rotation)
+      if (op.rotation) for (const step of rotationSteps(op.rotation)) operand += ' | ' + step
       if (op.position?.some(Boolean)) operand += ' | move' + tuple(op.position)
       return `${verb}(${operand})`
     }

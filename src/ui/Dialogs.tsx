@@ -40,7 +40,6 @@ function ProjectName({ copy }: { copy: boolean }) {
         await s.save()
       } else {
         await s.open(createDocument(name.trim()))
-        if (s.sheet) fail('Save the current project as a copy or export it before switching.')
       }
     } catch (e) {
       fail(errorMessage(e))
@@ -92,9 +91,12 @@ function Library() {
     busy(true)
     fail('')
     try {
+      const leaving = s.doc
       if (s.storage !== 'saved' && !(await s.save(false)))
         throw Error('Save as a new project to keep your current work.')
       const project = await s.library.load(id, kind)
+      if (leaving !== s.doc)
+        throw Error('The current project changed. Review the latest edit before switching.')
       await s.open(
         kind === 'text'
           ? project
@@ -189,7 +191,6 @@ function Examples() {
   const start = async (id: string) => {
     try {
       await s.open(example(id), true)
-      if (s.sheet) fail('Could not autosave. Save as a new project first.')
     } catch (e) {
       fail(errorMessage(e))
     }
@@ -212,6 +213,39 @@ function Examples() {
         <button className="secondary" onClick={() => s.show('new')}>
           <SquareDashed />
           Start blank
+        </button>
+      </div>
+    </Modal>
+  )
+}
+function LeaveUnsaved() {
+  const s = useStudio()
+  const [error, fail] = useState('')
+  return (
+    <Modal title="Unsaved changes" onClose={() => s.show()}>
+      <p>
+        Local storage couldn't save this project. Switching now will discard unsaved changes. Export a project
+        file to keep an editable copy.
+      </p>
+      {error && <pre role="alert">{error}</pre>}
+      <div className="actions">
+        <button onClick={() => s.show()}>Cancel</button>
+        <button
+          className="danger"
+          disabled={s.loading}
+          onClick={() => s.leaveUnsaved().catch((e) => fail(errorMessage(e)))}
+        >
+          Discard and switch
+        </button>
+        <button
+          className="primary"
+          disabled={s.loading}
+          onClick={() => {
+            s.exportRequest = 'project'
+            s.show('export')
+          }}
+        >
+          Export project
         </button>
       </div>
     </Modal>
@@ -410,8 +444,12 @@ function About({ studio: s }: { studio: Studio }) {
 export function Dialogs() {
   const s = useStudio()
   switch (s.sheet) {
-    case 'source':
-      return <SourceEditor node={s.sheetSelection.at(-1)!} />
+    case 'source': {
+      const node = s.sheetSelection.at(-1)
+      return node?.geometry ? <SourceEditor node={node} /> : null
+    }
+    case 'leaveUnsaved':
+      return <LeaveUnsaved />
     case 'new':
     case 'saveAs':
       return <ProjectName copy={s.sheet === 'saveAs'} />

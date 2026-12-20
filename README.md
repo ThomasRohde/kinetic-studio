@@ -45,7 +45,13 @@ Or select something in a running project and ask for a smaller change.
 
 > Inspect my selection and tell me what drives it. Try a deeper bevel in geometry_eval first. If it passes, apply it without moving the camera or stopping the timeline. Show the resulting dimensions and whether the mesh is watertight.
 
-**Activity** records calls and edit history. A revision conflict asks the agent to read the scene again. An agent can undo its own latest edit but cannot rewind past your edit. You can cancel modeling, undo either author's work or disable site tools for the tab. Only grant access to agents you trust. A permitted agent can read project data, including source, and request a render. Exports open a review dialog.
+Open **Activity → Agent calls** to follow the work and **Edit history** to undo or redo a change. A revision conflict asks the agent to read the scene again. An agent can undo its own latest edit but cannot rewind past your edit. You can cancel modeling, undo either author's work or disable site tools for the tab. Only grant access to agents you trust. A permitted agent can read project data, including source, and request a render. Exports open a review dialog.
+
+### A gearbox built in ChatGPT's in-app browser
+
+![Cobalt assembled and exploded at the same instant, captured with scene_capture](docs/images/cobalt.png)
+
+The agent built **Cobalt** from a blank document through the live site tools. Both images show the same 29 solids at 2.55 seconds with different explode settings. [Download the editable project](https://raw.githubusercontent.com/ThomasRohde/kinetic-studio/main/docs/examples/Cobalt.kinetic.json) and choose **Kinetic Studio → Import project file**. Select the blue carrier and inspect its Sculta-Pipe source, then play the mechanism and drag **Explode**.
 
 See the [agent guide](docs/agent-guide.md), [tool reference](docs/webmcp.md) and [host checks](docs/validation.md) for worked calls, image transport and reproduction steps.
 

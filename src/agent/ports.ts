@@ -17,6 +17,7 @@ export interface AgentActivity {
   status: 'running' | 'success' | 'error'
   message?: string
   objects?: string[]
+  elapsedMs?: number
 }
 export interface AgentStatus {
   status: 'unsupported' | 'registering' | 'ready' | 'off' | 'error'

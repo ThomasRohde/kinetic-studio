@@ -197,7 +197,7 @@ function SceneTree() {
       <div className="outFoot row">
         <span>
           <Box />
-          {doc.nodes.length} objects
+          {doc.nodes.length} {doc.nodes.length === 1 ? 'object' : 'objects'}
         </span>
         <span>{s.model.triangles.toLocaleString('en-US')} tris</span>
       </div>
@@ -206,76 +206,111 @@ function SceneTree() {
 }
 function ActivityLog() {
   const s = useStudio()
+  const [history, switchView] = useState(false)
   return (
-    <div className="scroll log">
-      <div className="logHeading row">
-        <span>Agent calls</span>
-        <button onClick={() => s.show('tools')}>Site tools</button>
+    <>
+      <div className="logSwitch">
+        <button aria-pressed={!history} onClick={() => switchView(false)}>
+          Agent calls
+        </button>
+        <button aria-pressed={history} onClick={() => switchView(true)}>
+          Edit history
+        </button>
       </div>
-      {s.events.length === 0 && (
-        <div className="empty small">
-          Agent operations appear here. Your project stays editable during modeling.
-        </div>
-      )}
-      {s.events.map((e) => (
-        <div key={e.id} className={'event ' + e.status}>
-          {e.status === 'success' ? (
-            <Check />
-          ) : e.status === 'running' ? (
-            <LoaderCircle className="spin" />
-          ) : (
-            <CircleAlert />
-          )}
-          <div>
-            <strong>{e.label}</strong>
-            <small>
-              {e.tool} · {e.status}
-            </small>
-            {e.objects && (
-              <details>
-                <summary>Objects in this batch</summary>
-                {e.objects.map((name, i) => (
-                  <small key={i}>{name}</small>
-                ))}
-              </details>
-            )}
-            {e.message && <small>{e.message}</small>}
+      {!history ? (
+        <>
+          <div className="logHeading row">
+            <span>
+              {s.events.length} recent {s.events.length === 1 ? 'call' : 'calls'}
+            </span>
+            <button onClick={() => s.show('tools')}>Site tools</button>
           </div>
-        </div>
-      ))}
-      <div className="logHeading row">
-        <span>Edit history</span>
-        <div>
-          <IconButton
-            icon={Undo2}
-            disabled={!s.store.canUndo}
-            onClick={() => s.run(() => s.store.undo())}
-            label="Undo last edit"
-          />
-          <IconButton
-            icon={Redo2}
-            disabled={!s.store.canRedo}
-            onClick={() => s.run(() => s.store.redo())}
-            label="Redo last edit"
-          />
-        </div>
-      </div>
-      {!s.store.history.length && <div className="empty small">No edits yet</div>}
-      {s.store.history
-        .slice()
-        .reverse()
-        .map((e) => (
-          <div className="event" key={e.revision}>
-            <History />
+          <div className="scroll log" key="calls">
+            {s.events.length === 0 && (
+              <div className="empty small">
+                Agent operations appear here. Your project stays editable during modeling.
+              </div>
+            )}
+            {s.events.map((e) => (
+              <div key={e.id} className={'event ' + e.status}>
+                {e.status === 'success' ? (
+                  <Check />
+                ) : e.status === 'running' ? (
+                  <LoaderCircle className="spin" />
+                ) : (
+                  <CircleAlert />
+                )}
+                <div>
+                  <strong>{e.label}</strong>
+                  <small>
+                    {e.tool} ·{' '}
+                    {e.status === 'error'
+                      ? 'failed'
+                      : e.elapsedMs === undefined
+                        ? 'running'
+                        : e.elapsedMs >= 1000
+                          ? (e.elapsedMs / 1000).toFixed(1) + ' s'
+                          : e.elapsedMs + ' ms'}
+                  </small>
+                  {e.objects?.length === 1 ? (
+                    <small className="logObject">{e.objects[0]}</small>
+                  ) : (
+                    e.objects && (
+                      <details>
+                        <summary>{e.objects.length > 20 ? '20+' : e.objects.length} objects in batch</summary>
+                        {e.objects.map((name, i) => (
+                          <small key={i}>{name}</small>
+                        ))}
+                      </details>
+                    )
+                  )}
+                  {e.message && <small>{e.message}</small>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="logHeading row">
+            <span>
+              {s.store.history.length} {s.store.history.length === 1 ? 'edit' : 'edits'}
+            </span>
             <div>
-              {e.label}
-              <small>
-                {e.actor} · r{e.revision}
-              </small>
+              <IconButton
+                icon={Undo2}
+                disabled={!s.store.canUndo}
+                onClick={() => s.run(() => s.store.undo())}
+                label="Undo last edit"
+              />
+              <IconButton
+                icon={Redo2}
+                disabled={!s.store.canRedo}
+                onClick={() => s.run(() => s.store.redo())}
+                label="Redo last edit"
+              />
             </div>
           </div>
-        ))}
-    </div>
+          <div className="scroll log" key="edits">
+            {!s.store.history.length && <div className="empty small">No edits yet</div>}
+            {s.store.history
+              .slice()
+              .reverse()
+              .map((e) => (
+                <div className="event" key={e.revision}>
+                  <History />
+                  <div>
+                    <strong>{e.label}</strong>
+                    <small>
+                      {e.actor === 'agent' ? 'Agent' : e.actor === 'human' ? 'You' : 'Studio'} · r{e.revision}
+                    </small>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </>
+      )}
+    </>
   )
 }
 export function Outliner({ collapse }: { collapse: () => void }) {

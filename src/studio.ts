@@ -33,6 +33,7 @@ export type Sheet =
   | 'tools'
   | 'source'
   | 'remove'
+  | 'leaveUnsaved'
   | 'about'
   | 'examples'
   | 'add'
@@ -69,6 +70,8 @@ export class Studio {
   activity = false
   presenting = false
   loading = true
+  private opening = false
+  private unsavedSwitch?: { leaving: SceneDocument; next: SceneDocument; autoplay: boolean }
   storage: 'saving' | 'saved' | 'issue' | 'unsaved' = 'unsaved'
   notice?: { text: string; error: boolean }
   private saveTimer?: ReturnType<typeof setTimeout>
@@ -100,7 +103,9 @@ export class Studio {
     let previous = this.doc
     this.store.subscribe(() => {
       if (previous !== this.doc) {
-        if (!this.loading) this.schedule()
+        // A competing edit can win while a replacement is staging geometry.
+        // Its autosave must survive even if the project switch then fails.
+        this.schedule()
         if (
           previous.selection !== this.doc.selection &&
           this.doc.selection.join() !== previous.selection.join()
@@ -217,15 +222,28 @@ export class Studio {
       this.notify()
     }
   }
-  async open(doc: SceneDocument, autoplay = false, copy = false) {
-    if (!this.loading && !copy && this.storage !== 'saved' && !(await this.save(false))) return
-    clearTimeout(this.saveTimer)
+  async open(doc: SceneDocument, autoplay = false, skipSave = false) {
+    if (this.opening) throw Error('A project is already opening.')
+    this.opening = true
+    const leaving = this.doc
+    const flush = !this.loading && !skipSave && this.storage !== 'saved'
     this.loading = true
     this.notify()
     try {
+      if (flush) {
+        const saved = await this.save(false)
+        if (this.doc !== leaving)
+          throw Error('The project changed while saving. Review the latest edit before switching.')
+        if (!saved) {
+          this.unsavedSwitch = { leaving, next: doc, autoplay }
+          this.show('leaveUnsaved')
+          return
+        }
+      }
       await this.store.replace(doc)
       this.view.reset()
       session(activeKey, this.doc.id)
+      this.unsavedSwitch = undefined
       this.motionId = undefined
       this.events = []
       this.activity = false
@@ -234,11 +252,18 @@ export class Studio {
       this.tab = this.selected ? 'object' : 'scene'
       if (autoplay && !matchMedia('(prefers-reduced-motion: reduce)').matches)
         this.view.control({ playing: true })
-      this.schedule()
     } finally {
+      this.opening = false
       this.loading = false
       this.notify()
     }
+  }
+  async leaveUnsaved() {
+    const pending = this.unsavedSwitch
+    if (!pending || this.doc !== pending.leaving)
+      throw Error('The project has changed. Cancel and review the new edits before switching.')
+    await this.open(pending.next, pending.autoplay, true)
+    session(pendingKey, null)
   }
   async importFile(file: File) {
     if (file.size > 16 * 1024 * 1024) throw Error('Choose a project smaller than 16 MiB.')
@@ -246,6 +271,8 @@ export class Studio {
     await this.open({ ...doc, id: crypto.randomUUID(), revision: 0 })
   }
   show(sheet?: Sheet) {
+    if (sheet !== 'leaveUnsaved') this.unsavedSwitch = undefined
+    if (sheet === 'source' && !this.selected?.geometry) return
     this.sheetSelection = sheet
       ? this.doc.selection.map((id) => this.doc.nodes.find((n) => n.id === id)!).filter(Boolean)
       : []
@@ -327,7 +354,7 @@ export class Studio {
         'Add ' + name,
       )
     ) {
-      if (kind === 'source') this.show('source')
+      if (kind === 'source' && !this.sheet && this.selected?.id === id) this.show('source')
       if (this.doc.nodes.length === 1 && kind !== 'group') this.view.frame([id])
     }
   }

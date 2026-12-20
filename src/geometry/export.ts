@@ -3,7 +3,7 @@ import { plan } from '../core/graph'
 import { checkSource } from './policy'
 import type { GeometryDiagnostics } from './protocol'
 import type { Geometry } from './schema'
-import { geometryKey, geometrySource } from './source'
+import { geometryKey, geometrySource, rotationSteps } from './source'
 
 export interface ScultaExportOptions {
   /** Limit to the selected nodes and descendants. Empty or omitted exports all visible solids. */
@@ -20,14 +20,10 @@ function vector(values: Vec3) {
 
 function transforms(t: Transform) {
   const ops: string[] = []
-  const [x, y, z] = t.rotation
   const p = t.pivot
   if (p.some(Boolean)) ops.push('move' + vector([-p[0], -p[1], -p[2]]))
   if (t.scale.some((s) => s !== 1)) ops.push('scale' + vector(t.scale))
-  // Match Three.js intrinsic XYZ even if the kernel's Euler convention changes.
-  if (z) ops.push(`rot(0, 0, ${z})`)
-  if (y) ops.push(`rot(0, ${y}, 0)`)
-  if (x) ops.push(`rot(${x}, 0, 0)`)
+  ops.push(...rotationSteps(t.rotation))
   const [a, b, c] = t.position
   const move: Vec3 = [a + p[0], b + p[1], c + p[2]]
   if (move.some(Boolean)) ops.push('move' + vector(move))
@@ -159,6 +155,8 @@ export function exportSculta(doc: SceneDocument, options: ScultaExportOptions = 
         lines.push(name + ' = ' + part, ...ops.map((op) => '  | ' + op))
         if (node.material) {
           const { color, metalness, roughness } = node.material
+          // Source vertex colors would otherwise multiply the override.
+          if (/\bvcolor\s*\(/i.test(active)) lines.push('  | vcolor((1,1,1))')
           const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
           lines.push(
             `  | mat("${name}", color=(${rgb.join(', ')}), metallic=${metalness}, roughness=${roughness})`,

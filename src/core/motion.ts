@@ -60,7 +60,7 @@ function explodeWeight(m: Extract<Motion, { kind: 'explode' }>, time: number, ov
 export function evaluate(doc: SceneDocument, time: number, explode?: number): Frame {
   if (!Number.isFinite(time) || (explode !== undefined && !Number.isFinite(explode)))
     invalid('Time and explode amount must be finite.')
-  const { driversFirst, byTarget, nodes } = plan(doc)
+  const { driversFirst, byTarget, carrierFrames } = plan(doc)
   const camera: Camera = { ...doc.camera, position: [...doc.camera.position], target: [...doc.camera.target] }
   const transforms = new Map<string, Transform>()
   for (const m of byTarget.get(CAMERA_ID) ?? []) {
@@ -102,8 +102,9 @@ export function evaluate(doc: SceneDocument, time: number, explode?: number): Fr
           // Work in the carrier frame. Parent-child transforms already carry
           // that frame's rotation, so only compensate for unparented gears.
           const carrier = m.carrierId ? transforms.get(m.carrierId)!.rotation[i] : 0
-          const sourceLocal = nodes.get(m.sourceId)!.parentId === m.carrierId ? angle : angle - carrier
-          const base = n.parentId === m.carrierId ? 0 : carrier
+          const inherited = carrierFrames.get(m.id)
+          const sourceLocal = inherited?.source ? angle : angle - carrier
+          const base = inherited?.target ? 0 : carrier
           pose.rotation[i] += base + (sourceLocal * (m.internal ? 1 : -1) * m.sourceTeeth) / m.teeth + m.phase
         }
         if (m.kind === 'crank') {

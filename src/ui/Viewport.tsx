@@ -115,7 +115,7 @@ function Explode() {
     </div>
   )
 }
-function Feedback({ openActivity }: { openActivity: () => void }) {
+function Feedback({ openActivity, logVisible }: { openActivity: () => void; logVisible: boolean }) {
   const s = useStudio()
   const event = s.events.find((e) => e.status === 'running') ?? s.events[0]
   const [dismissed, clear] = useState<string>()
@@ -147,7 +147,7 @@ function Feedback({ openActivity }: { openActivity: () => void }) {
           <X />
         </button>
       )}
-      {event && event.id !== dismissed && !s.activity && (
+      {event && event.id !== dismissed && !logVisible && !s.presenting && (
         <button className={'toast ' + event.status} onClick={openActivity}>
           <Workflow />
           <span>{event.label}</span>
@@ -276,6 +276,7 @@ export function Overlay({ panels }: { panels: PanelControls }) {
         </>
       )}
       <Feedback
+        logVisible={panels.left && s.activity}
         openActivity={() => {
           if (!panels.left) panels.toggle('left')
           s.activity = true
@@ -291,7 +292,7 @@ export function StatusBar({ panels }: { panels: PanelControls }) {
     <footer className="statusBar">
       <button onClick={() => panels.toggle('left')} title="Toggle scene and activity">
         <Boxes />
-        {s.doc.nodes.length} objects
+        {s.doc.nodes.length} {s.doc.nodes.length === 1 ? 'object' : 'objects'}
       </button>
       <span>mm</span>
       <i className="sep" />

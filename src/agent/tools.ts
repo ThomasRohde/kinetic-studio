@@ -139,6 +139,7 @@ export function tools(ports: AgentPorts): Tool[] {
       inputSchema,
       annotations: { readOnlyHint, untrustedContentHint: true },
       async execute(input, options) {
+        const start = performance.now()
         const signal = options?.signal ?? new AbortController().signal
         const base = {
           id: crypto.randomUUID(),
@@ -192,6 +193,7 @@ export function tools(ports: AgentPorts): Tool[] {
         }
         ports.activity?.({
           ...base,
+          elapsedMs: Math.round(performance.now() - start),
           status: result.ok === false ? 'error' : 'success',
           message: typeof result.message === 'string' ? result.message : undefined,
         })
@@ -228,6 +230,7 @@ export function tools(ports: AgentPorts): Tool[] {
     true,
     z.strictObject({ topic: z.enum(topics).default('overview') }),
     (args) => guide(args.topic, get()),
+    ({ topic }) => (topic === 'overview' ? 'Discover studio tools' : 'Read the ' + topic + ' guide'),
   )
   add(
     'scene_inspect',
@@ -235,6 +238,19 @@ export function tools(ports: AgentPorts): Tool[] {
     true,
     inspection,
     (args) => inspect(ports, args),
+    ({ detail, time }) =>
+      time !== undefined
+        ? 'Sample pose at ' + time + ' s'
+        : (
+            {
+              world: 'Inspect current pose',
+              motion: 'Read motion tracks',
+              keys: 'Inspect keyframes',
+              selection: 'Inspect selection',
+              nodes: 'Inspect object properties',
+              summary: 'Read scene hierarchy',
+            } as const
+          )[detail ?? 'summary'],
   )
   add(
     'scene_apply',
@@ -255,6 +271,8 @@ export function tools(ports: AgentPorts): Tool[] {
       signal.throwIfAborted()
       return { units: 'mm', diagnostics: topology(diagnostics) }
     },
+    ({ geometry }) =>
+      geometry.kind === 'source' ? 'Test Sculta source' : 'Test ' + geometry.kind + ' geometry',
   )
   add(
     'geometry_inspect',
@@ -262,6 +280,7 @@ export function tools(ports: AgentPorts): Tool[] {
     true,
     diagnostic,
     (args) => inspectGeometry(ports, args),
+    ({ id }) => 'Inspect solid · ' + (get().nodes.find((n) => n.id === id)?.name ?? id),
   )
   add(
     'motion_define',
@@ -279,6 +298,8 @@ export function tools(ports: AgentPorts): Tool[] {
         signal,
       )
     },
+    ({ label, motions }) =>
+      label ?? 'Define ' + motions.length + (motions.length === 1 ? ' track' : ' tracks'),
   )
   add(
     'timeline_control',
@@ -300,6 +321,19 @@ export function tools(ports: AgentPorts): Tool[] {
       ports.control(explode === undefined ? change : { ...change, explode: explode ?? undefined })
       return { timeline: { ...d.timeline, ...ports.timeline?.() } }
     },
+    ({ time, playing, speed, explode }) =>
+      [
+        playing === undefined ? '' : playing ? 'Play' : 'Pause',
+        time === undefined ? '' : time + ' s',
+        speed === undefined ? '' : speed + '×',
+        explode === undefined
+          ? ''
+          : explode === null
+            ? 'Use timed offsets'
+            : 'Explode ' + Math.round(100 * explode) + '%',
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'Read playback',
   )
   add(
     'camera_control',
@@ -325,6 +359,7 @@ export function tools(ports: AgentPorts): Tool[] {
       }
       return { camera: get().camera }
     },
+    ({ action, ids }) => (action === 'set' ? 'Set studio camera' : ids ? 'Frame objects' : 'Frame assembly'),
   )
   add(
     'scene_validate',
@@ -332,6 +367,7 @@ export function tools(ports: AgentPorts): Tool[] {
     true,
     z.strictObject({ ids: ids.optional() }),
     (args) => validate(ports, args.ids),
+    ({ ids }) => (ids ? 'Validate selected solids' : 'Validate scene'),
   )
   add(
     'scene_capture',
@@ -375,6 +411,7 @@ export function tools(ports: AgentPorts): Tool[] {
         ],
       }
     },
+    ({ inline }) => (inline ? 'Capture viewport image' : 'Inspect viewport'),
   )
   add(
     'scene_history',
@@ -409,6 +446,8 @@ export function tools(ports: AgentPorts): Tool[] {
         redo: store.future.slice(-args.limit).reverse(),
       }
     },
+    ({ action }) =>
+      action === 'list' ? 'Check edit history' : action === 'undo' ? 'Undo agent edit' : 'Redo agent edit',
   )
   add(
     'project_export',
@@ -430,6 +469,16 @@ export function tools(ports: AgentPorts): Tool[] {
         message: 'The user can review and complete the download in the studio.',
       }
     },
+    ({ format }) =>
+      'Prepare ' +
+      {
+        animated: 'animated GLB',
+        project: 'project file',
+        glb: 'GLB',
+        sculta: 'Sculta source',
+        png: 'PNG',
+        video: 'video',
+      }[format],
   )
   return catalog
 }

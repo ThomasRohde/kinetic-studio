@@ -125,6 +125,17 @@ function buildPlan(doc: SceneDocument) {
       )
   }
   const parentsFirst = ordered(nodes, (n) => (n.parentId ? [n.parentId] : []), 'Assembly')
+  // An organizational group inserted between a gear and its carrier must
+  // not change the kinematics. Resolve ancestry once, outside the frame loop.
+  const carrierFrames = new Map<string, { source: boolean; target: boolean }>()
+  function inherits(id: string, carrier: string) {
+    let parent = nodes.get(id)!.parentId
+    while (parent) {
+      if (parent === carrier) return true
+      parent = nodes.get(parent)!.parentId
+    }
+    return false
+  }
   const byTarget = new Map<string, Motion[]>()
   const channels = new Set<string>(),
     ids = new Set<string>()
@@ -132,13 +143,18 @@ function buildPlan(doc: SceneDocument) {
     if (ids.has(motion.id)) invalid(`Duplicate motion ID "${motion.id}".`)
     ids.add(motion.id)
     checkMotion(motion, nodes, channels)
+    if (motion.kind === 'gear' && motion.carrierId)
+      carrierFrames.set(motion.id, {
+        source: inherits(motion.sourceId, motion.carrierId),
+        target: inherits(motion.targetId, motion.carrierId),
+      })
     const tracks = byTarget.get(motion.targetId) ?? []
     tracks.push(motion)
     byTarget.set(motion.targetId, tracks)
   }
   const driversFirst = ordered(nodes, (n) => byTarget.get(n.id)?.flatMap(dependencies) ?? [], 'Motion')
   checkRanges(doc, parentsFirst, driversFirst, byTarget)
-  return { nodes, byTarget, parentsFirst, driversFirst }
+  return { nodes, byTarget, parentsFirst, driversFirst, carrierFrames }
 }
 
 const cache = new WeakMap<

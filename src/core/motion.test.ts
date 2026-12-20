@@ -89,6 +89,16 @@ describe('frame evaluation', () => {
     }
     expect(evaluate(doc, 4.5)).toEqual(evaluate(doc, 4.5))
     expect(doc.nodes[0].position).toEqual([27, 0, 0])
+    // The planet is the driven gear of one mesh and the driver of the other.
+    const nested = applyCommands(doc, [
+      { op: 'create', node: { id: 'bearings', name: 'Bearings', parentId: 'carrier' } },
+      { op: 'update', id: 'planet', patch: { parentId: 'bearings' } },
+    ])
+    for (const t of [0, 1, 3.125]) {
+      const expected = worldMatrices(doc, evaluate(doc, t))
+      const actual = worldMatrices(nested, evaluate(nested, t))
+      for (const id of ['planet', 'ring']) expect(actual.get(id)).toEqual(expected.get(id))
+    }
   })
 
   it('combines absolute channels, oscillation, pivot orbits, explosion override and camera animation', () => {

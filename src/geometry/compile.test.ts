@@ -13,6 +13,24 @@ function gltf(buffer: ArrayBuffer) {
 }
 
 describe('Sculta WASM integration', () => {
+  it('rotates Boolean operands in the same XYZ frame as a node, then translates', () => {
+    const { diagnostics } = make({
+      kind: 'box',
+      width: 20,
+      depth: 20,
+      height: 20,
+      operations: [
+        {
+          kind: 'intersect',
+          shape: { kind: 'box', width: 2, depth: 4, height: 8 },
+          rotation: [90, 90, 0],
+          position: [1, 2, 3],
+        },
+      ],
+    })
+    for (const [i, n] of [8, 2, 4].entries()) expect(diagnostics.size[i]).toBeCloseTo(n)
+    for (const [i, n] of [-3, 1, 1].entries()) expect(diagnostics.min[i]).toBeCloseTo(n)
+  })
   it('compiles every built-in shape through strict manifold checks', () => {
     for (const kind of [
       'box',

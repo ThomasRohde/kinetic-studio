@@ -308,7 +308,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
               {only ? 'No tracks on selection.' : 'Select a solid and add motion, or record camera keys.'}
             </div>
           )}
-          <div className="playArea">
+          <div className="playArea" style={rows.length ? undefined : { bottom: 'auto', height: 27 }}>
             <Playhead />
           </div>
         </div>

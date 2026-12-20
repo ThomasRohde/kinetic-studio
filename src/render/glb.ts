@@ -37,7 +37,19 @@ function makeCamera(c: Camera) {
  * are shared, but any transient exporter index/normal changes are private. */
 export function cloneAssembly(model: Assembly) {
   const root = model.root.clone()
-  const geometry = new Map<T.BufferGeometry, T.BufferGeometry>()
+  // Box3.setFromObject includes invisible meshes. Remove hidden subtrees
+  // from the export copy so that they cannot displace the video shadow floor.
+  function prune(parent: T.Object3D) {
+    for (const child of [...parent.children]) {
+      if (child.visible) prune(child)
+      else parent.remove(child)
+    }
+  }
+  prune(root)
+  // GLTFLoader enables vertex colors whenever COLOR_0 exists, even when
+  // the source mesh's current studio material has vertexColors disabled.
+  const native = new Map<T.BufferGeometry, T.BufferGeometry>()
+  const uniform = new Map<T.BufferGeometry, T.BufferGeometry>()
   const materials = new Map<T.Material, T.Material>()
   const anchors = new Map<string, T.Object3D>()
   let bytes = 0,
@@ -56,6 +68,8 @@ export function cloneAssembly(model: Assembly) {
     if (!(o instanceof T.Mesh)) return
     visibleMeshes++
     const source: T.BufferGeometry = o.geometry
+    const omitColors = source.hasAttribute('color') && ![o.material].flat().some((m) => m.vertexColors)
+    const geometry = omitColors ? uniform : native
     let copy = geometry.get(source)
     if (!copy) {
       copy = new T.BufferGeometry()
@@ -63,6 +77,7 @@ export function cloneAssembly(model: Assembly) {
       copy.setIndex(source.index)
       bytes += source.index?.array.byteLength ?? 0
       for (const [name, attribute] of Object.entries(source.attributes)) {
+        if (name === 'color' && omitColors) continue
         copy.setAttribute(name, attribute)
         bytes += attribute.array.byteLength
       }

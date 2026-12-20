@@ -238,6 +238,8 @@ export class SceneStore {
         )
       assertRevision(this.doc, options)
       const current = this.doc
+      if (replace && current !== previous)
+        throw new SceneError('stale', 'The active view changed while opening a project. Retry the switch.')
       if (!replace && current.camera !== previous.camera && draft.camera !== previous.camera)
         throw new SceneError(
           'stale',
