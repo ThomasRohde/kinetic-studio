@@ -58,7 +58,7 @@ plate = cyl(24, 4, segs=96)
 
 The worker evaluates the text unchanged with the initial unit set to millimetres. Leave out `units()` or use `units("mm")`. Imports, file paths passed to loading functions and external asset resolution are unavailable. The browser package receives no filesystem handle. Model text is input to Sculta's parser and is never executed as JavaScript.
 
-By default the last visible solid is exported. Add `"scene": true` to keep multiple named parts or explicit `inst()` copies together in one local coordinate system. Names starting with an underscore denote helpers. Leave the node material null to retain source finishes. Setting a node material overrides the finish across the whole component.
+By default the last visible solid is exported. Add `"scene": true` to keep multiple named parts or explicit `inst()` copies together in one local coordinate system. Names starting with an underscore denote helpers. Leave the node material null to retain source finishes. Setting a node material overrides the finish across the whole component. Choose **Use source** to restore the original appearance. [Texture coordinates](mapping.md) are derived from the local component or its supplied UVs before animation. Surface pins follow the evaluated transform. A changed recipe invalidates references that depended on the old shape.
 
 For advanced work see the [Sculta-Pipe reference](https://github.com/wrong-nebula/sculta/blob/v0.4.7/docs/reference/language-and-formats.md). The [Tidal example](../src/examples/wave.ts) samples closed cubic contours, pierces them with inner loops, extrudes the result and turns matching bearings from radial profiles.
 
@@ -105,7 +105,7 @@ These are elapsed times through transfer of the GLB to the main thread. They exc
 
 ## Source export
 
-`geometrySource(geometry)` returns one local recipe with an explicit unit. [`exportSculta`](../src/geometry/export.ts) produces a static assembly at the requested time and explode setting. It includes visible nodes or the selected visible subtrees, composes nested transforms and pivots, and emits material overrides. Shared recipes are evaluated once and copied to named outputs. Keep the [project file](format.md) for editable links, animation, lighting and camera settings.
+`geometrySource(geometry)` returns one local recipe with an explicit unit. [`exportSculta`](../src/geometry/export.ts) produces a static assembly at the requested time and explode setting. It includes visible nodes or the selected visible subtrees, composes nested transforms and pivots, and emits basic material overrides. PBR image maps, procedural finish details and physics definitions require the editable project. Use textured GLB for interchange of rendered surfaces. Shared recipes are evaluated once and copied to named outputs. Keep the [project file](format.md) for editable links, animation, lighting and camera settings.
 
 To inspect a downloaded snapshot from a checkout with dependencies installed, run
 

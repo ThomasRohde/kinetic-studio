@@ -9,6 +9,11 @@ import { compileGeometry } from './geometry/compile'
 // autosave timers are exercised together, with deterministic I/O barriers.
 vi.mock('./render/viewport', () => ({
   Viewport: class {
+    invalidate() {}
+    control() {}
+    timeline() {
+      return { playing: false, time: 0, speed: 1 }
+    }
     reset() {}
     dispose() {}
   },

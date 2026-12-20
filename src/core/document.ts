@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { SceneError, invalid, issueMessage } from './errors'
 import { dependencies, plan } from './graph'
+import { changeVisible } from './selection'
+import { assignFinish, checkExtensions, editExtension, removeReferences, resync } from './extensions'
 import {
   MAX_DOCUMENT_BYTES,
   MAX_MOTIONS,
@@ -58,7 +60,19 @@ function recordsBytes(items: readonly object[]) {
 }
 
 export function snapshotBytes(doc: SceneDocument) {
-  const envelope = bytes({ ...doc, nodes: [], motions: [], selection: [] }) - 6
+  // Large immutable physics records are metered once, even during camera drags.
+  const envelope =
+    bytes({
+      ...doc,
+      nodes: [],
+      motions: [],
+      selection: [],
+      physics: doc.physics ? {} : undefined,
+      selectionSets: doc.selectionSets ? [] : undefined,
+    }) -
+    6 +
+    (doc.physics ? bytes(doc.physics) - 2 : 0) +
+    (doc.selectionSets ? bytes(doc.selectionSets) - 2 : 0)
   return envelope + recordsBytes(doc.nodes) + recordsBytes(doc.motions) + bytes(doc.selection)
 }
 
@@ -76,6 +90,7 @@ function checked(doc: SceneDocument): SceneDocument {
   const { nodes } = plan(doc)
   if (new Set(doc.selection).size !== doc.selection.length) invalid('Selection contains duplicate IDs.')
   for (const id of doc.selection) if (!nodes.has(id)) invalid(`Cannot select missing node "${id}".`)
+  checkExtensions(doc, nodes)
   return requirePortableSize(doc)
 }
 
@@ -88,6 +103,11 @@ export function parseDocument(input: unknown): SceneDocument {
       invalid('This is not a JSON project. Open a Kinetic Studio project file.')
     }
   }
+  if (input && typeof input === 'object' && 'version' in input && input.version === 1) {
+    if ('assets' in input || 'physics' in input || 'pins' in input || 'selectionSets' in input)
+      invalid('New project fields require format version 2.')
+    input = { ...input, version: 2 }
+  }
   return checked(parse(documentSchema, input))
 }
 
@@ -98,7 +118,7 @@ export function serializeDocument(doc: SceneDocument): string {
 export function createDocument(name = 'Untitled', id: string = crypto.randomUUID()): SceneDocument {
   return parseDocument({
     format: 'kinetic',
-    version: 1,
+    version: 2,
     units: 'mm',
     name,
     id,
@@ -126,6 +146,9 @@ function updated(node: SceneNode, patch: Extract<ParsedCommand, { op: 'update' }
             metalness: 0.55,
             roughness: 0.32,
             ...node.material,
+            // A sparse edit of one part makes a local copy. Updating all
+            // linked users is always an explicit coordinated operation.
+            shared: undefined,
             ...defined(material),
           })
   return { ...node, ...changes, material: next }
@@ -145,6 +168,7 @@ function share<T>(previous: T[], next: Map<string, T>) {
 }
 
 export function reduceCommands(doc: SceneDocument, commands: readonly ParsedCommand[]): SceneDocument {
+  const candidate = { ...doc }
   const nodes = new Map(doc.nodes.map((n) => [n.id, n]))
   const motions = new Map(doc.motions.map((m) => [m.id, m]))
   let { name, selection, camera, lighting, timeline } = doc
@@ -164,6 +188,12 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
         nodes.set(cmd.id, updated(node, cmd.patch))
         break
       }
+      case 'visibility':
+        changeVisible(nodes, cmd.ids, cmd.mode)
+        break
+      case 'finish':
+        assignFinish(nodes, cmd.ids, cmd.material)
+        break
       case 'remove': {
         if (!nodes.has(cmd.id)) throw new SceneError('not_found', `Cannot remove unknown node "${cmd.id}".`)
         const children = new Map<string, string[]>()
@@ -183,6 +213,7 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
             motions.delete(id)
         }
         selection = selection.filter((id) => !removed.has(id))
+        removeReferences(candidate, removed)
         break
       }
       case 'motion':
@@ -206,10 +237,12 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
       case 'rename':
         name = cmd.name
         break
+      default:
+        editExtension(candidate, cmd)
     }
   }
-  return checked({
-    ...doc,
+  const next = {
+    ...candidate,
     name,
     revision: doc.revision + (commands.some((c) => c.op !== 'select') ? 1 : 0),
     nodes: share(doc.nodes, nodes),
@@ -218,7 +251,9 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
     camera,
     lighting,
     timeline,
-  })
+  }
+  resync(doc, next)
+  return checked(next)
 }
 
 /** Pure batch reducer for examples and tests. SceneStore also gates geometry commits. */

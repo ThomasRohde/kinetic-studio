@@ -1,9 +1,23 @@
 import { z } from 'zod'
 import { geometrySchema } from '../geometry/schema'
+import { bakeSchema, bodySchema, jointSchema, physicsSchema, worldPatchSchema } from '../physics/schema'
+export type {
+  PhysicsScene,
+  PhysicsBody,
+  PhysicsBodyInput,
+  PhysicsWorld,
+  Collider,
+  ColliderInput,
+  PhysicsJoint,
+  PhysicsJointInput,
+  PhysicsBake,
+} from '../physics/schema'
 
 export const MAX_COMMANDS = 1000
 export const MAX_NODES = 4000
 export const MAX_MOTIONS = 8000
+export const MAX_SELECTION_SETS = 128
+export const MAX_PINS = 256
 export const MAX_DOCUMENT_BYTES = 16 * 1024 * 1024
 export const MAX_TIME = 86400
 export const CAMERA_ID = '$camera'
@@ -28,12 +42,52 @@ export const transformSchema = z.strictObject({
   scale: z.tuple([scale, scale, scale]),
   pivot: vec3Schema,
 })
+export const imageAssetSchema = z.strictObject({
+  id: idSchema,
+  name,
+  mime: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+  width: z.int().positive(),
+  height: z.int().positive(),
+  size: z.int().positive(),
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+})
+export const mapChannels = [
+  'baseColor',
+  'normal',
+  'roughness',
+  'metalness',
+  'ao',
+  'emissive',
+  'opacity',
+] as const
+export const mapSchema = z.partialRecord(z.enum(mapChannels), idSchema)
+const tile = value.min(0.001)
+export const mappingSchema = z.strictObject({
+  mode: z.enum(['box', 'planar', 'cylindrical', 'uv']),
+  mirror: z.boolean().optional(),
+  axis: axisSchema.optional(),
+  size: z.tuple([tile, tile]).optional(),
+  rotation: value.optional(),
+  offset: z.tuple([value, value]).optional(),
+})
 export const materialSchema = z.strictObject({
   color: colorSchema,
   metalness: unit,
   roughness: unit,
+  shared: idSchema.optional(),
+  maps: mapSchema.optional(),
+  mapping: mappingSchema.optional(),
+  emissive: colorSchema.optional(),
+  emissiveIntensity: z.number().min(0).max(16).optional(),
+  normalScale: z.number().min(0).max(4).optional(),
+  aoIntensity: unit.optional(),
+  opacity: unit.optional(),
+  mapIntensity: unit.optional(),
+  clearcoat: unit.optional(),
+  transmission: unit.optional(),
+  ior: z.number().min(1).max(2.333).optional(),
 })
-const materialInput = z.strictObject({
+const materialInput = materialSchema.extend({
   color: colorSchema.default('#b5bdcc'),
   metalness: unit.default(0.55),
   roughness: unit.default(0.32),
@@ -43,6 +97,20 @@ export const cameraSchema = z.strictObject({
   target: vec3Schema,
   projection: z.enum(['perspective', 'orthographic']),
   fov: z.number().min(5).max(150),
+})
+export const selectionSetSchema = z.strictObject({
+  id: idSchema,
+  name,
+  ids: z.array(idSchema).min(1).max(MAX_NODES),
+})
+export const pinSchema = z.strictObject({
+  id: idSchema,
+  name,
+  targetId: idSchema,
+  point: vec3Schema,
+  normal: vec3Schema,
+  camera: cameraSchema,
+  invalidated: z.boolean().optional(),
 })
 export const lightingSchema = z.strictObject({
   intensity: z.number().min(0).max(20),
@@ -135,7 +203,7 @@ export const motionSchema = z.discriminatedUnion('kind', [
 
 export const documentSchema = z.strictObject({
   format: z.literal('kinetic'),
-  version: z.literal(1),
+  version: z.literal(2),
   units: z.literal('mm'),
   id: idSchema,
   name,
@@ -146,6 +214,10 @@ export const documentSchema = z.strictObject({
   lighting: lightingSchema,
   timeline: timelineSchema,
   selection: z.array(idSchema).max(MAX_NODES),
+  selectionSets: z.array(selectionSetSchema).max(MAX_SELECTION_SETS).optional(),
+  pins: z.array(pinSchema).max(MAX_PINS).optional(),
+  assets: z.array(imageAssetSchema).max(64).optional(),
+  physics: physicsSchema.optional(),
 })
 export const commandSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('create'), node: createNodeSchema }),
@@ -154,10 +226,32 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('motion'), motion: motionSchema }),
   z.strictObject({ op: z.literal('removeMotion'), id: idSchema }),
   z.strictObject({ op: z.literal('select'), ids: z.array(idSchema).max(MAX_NODES) }),
+  z.strictObject({
+    op: z.literal('visibility'),
+    ids: z.array(idSchema).max(MAX_NODES),
+    mode: z.enum(['show', 'hide', 'isolate', 'all']),
+  }),
   z.strictObject({ op: z.literal('camera'), patch: cameraSchema.partial() }),
   z.strictObject({ op: z.literal('lighting'), patch: lightingSchema.partial() }),
   z.strictObject({ op: z.literal('timeline'), patch: timelineSchema.partial() }),
   z.strictObject({ op: z.literal('rename'), name }),
+  z.strictObject({ op: z.literal('selectionSet'), set: selectionSetSchema }),
+  z.strictObject({ op: z.literal('removeSet'), id: idSchema }),
+  z.strictObject({ op: z.literal('pin'), pin: pinSchema }),
+  z.strictObject({ op: z.literal('removePin'), id: idSchema }),
+  z.strictObject({ op: z.literal('asset'), asset: imageAssetSchema }),
+  z.strictObject({ op: z.literal('removeAsset'), id: idSchema }),
+  z.strictObject({
+    op: z.literal('finish'),
+    ids: z.array(idSchema).min(1).max(MAX_NODES),
+    material: materialInput.nullable(),
+  }),
+  z.strictObject({ op: z.literal('physics'), patch: worldPatchSchema }),
+  z.strictObject({ op: z.literal('body'), body: bodySchema }),
+  z.strictObject({ op: z.literal('removeBody'), targetId: idSchema }),
+  z.strictObject({ op: z.literal('joint'), joint: jointSchema }),
+  z.strictObject({ op: z.literal('removeJoint'), id: idSchema }),
+  z.strictObject({ op: z.literal('bake'), bake: bakeSchema.nullable() }),
 ])
 export const commandsSchema = z.array(commandSchema).min(1).max(MAX_COMMANDS)
 
@@ -167,6 +261,11 @@ export type Transform = z.infer<typeof transformSchema>
 export type Camera = z.infer<typeof cameraSchema>
 export type Lighting = z.infer<typeof lightingSchema>
 export type Material = z.infer<typeof materialSchema>
+export type ImageAsset = z.infer<typeof imageAssetSchema>
+export type Mapping = z.infer<typeof mappingSchema>
+export type MapChannel = (typeof mapChannels)[number]
+export type SelectionSet = z.infer<typeof selectionSetSchema>
+export type Pin = z.infer<typeof pinSchema>
 export type Timeline = z.infer<typeof timelineSchema>
 export type SceneNode = z.infer<typeof nodeSchema>
 export type NodeInput = z.input<typeof createNodeSchema>

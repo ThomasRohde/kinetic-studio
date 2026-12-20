@@ -1,0 +1,46 @@
+import { invalid } from '../core/errors'
+import type { ImageAsset } from '../core/schema'
+
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
+export const MAX_ASSETS = 64
+export const MAX_ASSET_BYTES = 8 * 1024 ** 2
+export const MAX_ASSET_EDGE = 4096
+export const MAX_ASSET_PIXELS = MAX_ASSET_EDGE ** 2
+export const MAX_TOTAL_ASSET_BYTES = 48 * 1024 ** 2
+export const MAX_TOTAL_ASSET_PIXELS = 2 * MAX_ASSET_PIXELS
+
+export function assertImageSize(size: number) {
+  if (!Number.isSafeInteger(size) || size < 1) invalid('Choose a non-empty PNG, JPEG or WebP image.')
+  if (size > MAX_ASSET_BYTES) invalid('Image exceeds 8 MiB. Resize or compress it before importing.')
+}
+
+export function assertDimensions(width: number, height: number) {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1)
+    invalid('The image has invalid dimensions. Choose a valid still image.')
+  if (width > MAX_ASSET_EDGE || height > MAX_ASSET_EDGE || width * height > MAX_ASSET_PIXELS)
+    invalid('Image exceeds 4,096 pixels on one side. Resize it before importing.')
+}
+
+/** Check the whole manifest before reading or decoding any binary payloads. */
+export function assertAssetBudget(assets: readonly ImageAsset[] = []) {
+  if (assets.length > MAX_ASSETS)
+    invalid('A project can contain up to 64 images. Remove unused images first.')
+  const ids = new Set<string>()
+  const hashes = new Set<string>()
+  let bytes = 0,
+    pixels = 0
+  for (const asset of assets) {
+    if (ids.has(asset.id)) invalid(`Duplicate asset ID “${asset.id}”.`)
+    if (hashes.has(asset.hash)) invalid(`Duplicate image “${asset.name}”. Reuse its existing asset ID.`)
+    ids.add(asset.id)
+    hashes.add(asset.hash)
+    assertImageSize(asset.size)
+    assertDimensions(asset.width, asset.height)
+    bytes += asset.size
+    pixels += asset.width * asset.height
+  }
+  if (bytes > MAX_TOTAL_ASSET_BYTES)
+    invalid('Project images exceed 48 MiB. Compress them or remove unused images.')
+  if (pixels > MAX_TOTAL_ASSET_PIXELS)
+    invalid('Project images exceed 33,554,432 pixels. Reduce their dimensions or remove unused images.')
+}

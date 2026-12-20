@@ -192,6 +192,17 @@ dialog::backdrop {
 .formats button[aria-pressed='true'] {
   border-color: #6ae4c47f;
 }
+.examples {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (min-width: 620px) and (max-width: 780px) {
+  .examples {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .examples button img {
+    max-height: 150px;
+  }
+}
 .examples button {
   align-items: flex-start;
   text-align: left;

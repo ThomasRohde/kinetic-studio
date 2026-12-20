@@ -1,0 +1,6 @@
+Use case: photorealistic-natural
+Asset type: 1024 by 1024 square seamless tiling PBR base color texture, pure albedo.
+Primary request: A premium slab of dark American black walnut, quarter to rift sawn and satin oil finished, at the real scale of a 240 mm square sample. Fill the image edge to edge with a single uninterrupted field of authentic fine wood fibers running horizontally left to right. Elegant, subtly meandering growth rings, fine medullary flecks and small natural pores. Rich coffee brown, a few dark chocolate and muted warm golden brown grain lines. Moderate contrast. At a distance the wood should still read as natural, dark and luxurious, detailed at close inspection.
+Composition: Exact perpendicular orthographic material scan of the wood face. A seamless tile whose left and right grain and top and bottom colors meet exactly when repeated in both directions. Keep an even distribution across the sample.
+Lighting: Cross polarized diffuse scanning lighting, only inherent pigment, no directional lighting, no shading, no vignette or gradient, no gloss or reflections.
+Avoid: board joints, planks, edges, frame, background, saw cuts, text, watermarks, objects, large knots, burl, very orange hues, strong repeating stripes, drawn patterns or synthetic grain. Only the raw tile.

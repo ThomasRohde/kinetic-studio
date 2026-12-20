@@ -16,9 +16,39 @@ Open Kinetic Studio in a WebMCP-capable browser. Give your agent access to the s
 
 > Inspect the current assembly, then compose a three-quarter view with a graphite background, warm metal highlights and enough space around the moving parts. Show me the complete cycle, check for framing issues and prepare a PNG export for my review. Leave the download to me.
 
+## Two host prompts
+
+### Copper planets in ChatGPT desktop
+
+Open [Atlas](https://thomasrohde.github.io/kinetic-studio/?example=atlas) in the in-app browser. Play it and Shift-click the three **24T · Planet** entries in the scene tree.
+
+> Use this tab's WebMCP handles. Inspect my full selection and its linked geometry. If it contains only the three planet gears, apply the polished copper preset in one edit using the original IDs and selection revision. Leave shafts, bores, pivots, geometry, motion, playback, camera and selection alone. Stop if the selection changes. Verify the three materials, the drive links and an unchanged unselected part. Show a small scene capture if available.
+
+### A stalled marble in Ternlet
+
+Open [Cascade](https://thomasrohde.github.io/kinetic-studio/?example=cascade) in Ternlet. Keep its tab active and grant the intended site access.
+
+> Discover the studio's native site tools through browser_get_page_info and refresh the tool list. Inspect the machine and run a fresh 15-second simulation. Find the Vermilion marble's first contact with the release gate, sample its world pose just before and after the gate rises and check whether it returns. Show a small viewport capture at the contact time. Keep my existing bake intact and report any warnings.
+
+### A generated finish in either host
+
+Choose a single solid, such as **Walnut plinth** in Cascade. The current [image transports](webmcp.md#finishes-and-image-transport) depend on the host. A file-capable client can hand bytes directly to the tool. A chat-only agent can wait for an authorized file import or reuse the original bundled walnut.
+
+> Inspect my selected solid and keep its identity and selection revision. Generate an original dark walnut base-color image with fine, straight grain, no object edges, lighting or labels. Check its seams. If you have a permitted image handoff, transfer the image without pasting binary text. Otherwise open Images and wait while I import the generated file. Check its ID and dimensions. Recheck that my project and selection still match before applying. Start with one tile across the long dimension in mm. Capture, adjust scale and direction, and preserve my view and motion.
+
+For an immediate transfer check without a generator, replace the generation and import instructions with “Use asset_import action walnut and verify the resulting image ID.” That loads the shipped sample. It cannot deliver a new generated image.
+
+## How to change a working scene
+
+1. **Acquire the scope.** Request `scene_inspect` with `detail: "selection"`. Follow `selected.nextOffset`. Keep the project ID, revision, selection revision and exact IDs consistent across all pages. The active component is last. Use `instances` to see which parts share geometry. Use `pins` to locate object-local annotations. Discard an invalidated reference.
+2. **Choose the narrowest edit.** Use `material_apply` with a sparse `patch` for one channel or a full preset for a new finish. Use `selectionSet` for a named scope, then `setId` for repeatable edits. Target solids explicitly. Use `editShared` only if all owners should change. Include the old `selectionRevision` whenever the work depends on a human selection. A conflict calls for a fresh read, never an automatic retry against a new selection.
+3. **Separate drivers and participants.** Ask `studio_describe` for `physics`. Set the world, bodies, proxies and any joints together using `scene_apply`. Keep fixed objects stationary. Mark animated drivers kinematic. Reserve dynamic poses for the solver. Use `simulation_control` with `action: "run"`, then inspect collisions before baking the returned preview ID.
+4. **Diagnose from evidence.** Page contacts for the affected body, compare `scene_inspect` world samples with its initial position, and read the other body's geometry and collider. Toggle the overlay to check visible alignment. Explain which shape obstructs the path, change only that part, then rerun the same interval. Camera, material, selection and unrelated geometry should survive. See the [gate test and correction](../tests/host/phase2.mjs).
+5. **Preserve the accepted take.** A preview is temporary. Bake a reviewed result before preparing an animated export. A saved project reopens with the editable initial conditions. Rerun to regenerate the contact log.
+
 ## A reliable authoring loop
 
-1. **Look first.** Discover the tab's actual tools. Call `studio_describe({})` and `scene_inspect({})`. Names help people find objects. Stable IDs identify what to edit. Read `activeId` before acting on a selection.
+1. **Look first.** Discover the tab's actual tools. Call `studio_describe({})` and `scene_inspect({})`. Names help people find objects. Stable IDs identify what to edit. Read `activeId` and the complete selection before acting on it.
 2. **Plan in visible steps.** Build a small assembly, fit the moving parts, add motion, then refine finishes. Give each batch a useful label such as “Machine the carrier plate”. Avoid hundreds of single-object calls or a single opaque project-sized edit.
 3. **Prove uncertain geometry.** Use `geometry_eval` before committing a complex Boolean or source program. Inspect size, volume, component count and warnings. If changing a linked part, inspect `sourceId` and decide whether the shared definition should change.
 4. **Edit against the current revision.** Send only the changed fields. A geometry edit supplies the whole geometry. A material edit can update one channel. Keep the latest successful project ID and revision. If another edit wins, inspect again and reconcile.

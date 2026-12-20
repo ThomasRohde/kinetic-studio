@@ -1,0 +1,152 @@
+.popover {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+.treeRow[aria-current='true'] {
+  box-shadow: inset 2px 0 var(--mint);
+}
+.treeRow[aria-selected='true'][aria-current='false'] {
+  background: #75adff22;
+}
+.treeRow[aria-selected='true'][aria-current='false'] button.nodeName,
+.treeRow[aria-selected='true'][aria-current='false'] button.nodeName svg {
+  color: #b4d2ff;
+}
+.multiPanel .selectionSummary {
+  padding: 10px 12px 12px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.multiPanel .selectionSummary .row {
+  justify-content: flex-start;
+  gap: 4px;
+}
+.multiPanel .selectionSummary .icon {
+  width: 26px;
+  height: 26px;
+}
+.multiPanel strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.selectionSummary .row > svg,
+.activePart > svg:first-child,
+.savedSelections .row > svg {
+  color: var(--mint);
+}
+button.activePart {
+  background: var(--tile);
+  font-size: 11px;
+  color: var(--muted);
+  justify-content: flex-start;
+  gap: 6px;
+}
+button.activePart strong,
+.scopeList button:first-child,
+.savedSelections .row > button:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  text-align: left;
+  flex: 1;
+}
+button.activePart[aria-expanded='true'] > svg:last-child {
+  transform: rotate(90deg);
+}
+.scopeList {
+  max-height: 125px;
+  min-height: 0;
+}
+.savedSelections {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 68dvh;
+  overflow-y: auto;
+}
+.savedSelections .row {
+  gap: 6px;
+  min-width: 0;
+}
+.savedSelections button svg {
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.savedSelections button.icon svg {
+  margin: 0;
+}
+.savedSelections input[type='text'] {
+  min-width: 0;
+  flex: 1;
+}
+.savedSelections h3 {
+  margin: 8px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.savedSelections p {
+  margin: 2px 0;
+  color: var(--muted);
+}
+.savedSelections .invalidPin {
+  color: var(--danger);
+}
+.selectionSummary small {
+  font-size: 11px;
+}
+.multiPanel .fields > div > small:first-child {
+  display: block;
+  margin-bottom: 5px;
+}
+.marqueeArea {
+  position: fixed;
+  pointer-events: none;
+  border: 1px solid var(--mint);
+  background: rgba(77, 211, 183, 0.12);
+  z-index: 16;
+}
+.pinLayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pinMark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: top left;
+  pointer-events: auto;
+  font:
+    600 11px Inter,
+    sans-serif;
+  cursor: pointer;
+  min-width: 22px;
+  border-radius: 20px 20px 20px 2px;
+  height: 22px;
+  padding: 0 6px;
+  background: #ffca79;
+  color: #40270b;
+  border: 1px solid #fff3dc;
+  box-shadow: 0 1px 5px #000a;
+}
+.pinMark:hover {
+  background: #ffdfaa;
+}
+@media (max-width: 1130px) {
+  .toolsMiddle {
+    gap: 2px;
+  }
+  .toolsMiddle button.icon {
+    width: 26px;
+  }
+}
+@media (max-width: 990px) {
+  .toolsMiddle [aria-label='Place a reference pin (I)'],
+  .toolsMiddle [aria-label='Box select (B)'] {
+    display: none;
+  }
+}

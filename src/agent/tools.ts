@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { importFields, materialFields } from '../surface/author'
+import { simulationFields } from '../simulation'
 import { evaluate } from '../core'
 import { cameraSchema, commandsSchema, idSchema, motionSchema, type SceneDocument } from '../core/schema'
 import { geometrySchema } from '../geometry/schema'
@@ -19,6 +21,11 @@ const revision = z.number().int().nonnegative()
 const target = { projectId: idSchema, revision }
 const commit = {
   ...target,
+  selectionRevision: revision
+    .optional()
+    .describe(
+      'From scene_inspect. Supply for any selection-based change, even if the project revision is unchanged.',
+    ),
   label: z
     .string()
     .trim()
@@ -53,6 +60,18 @@ const command = z.strictObject({
     'lighting',
     'timeline',
     'rename',
+    'finish',
+    'visibility',
+    'selectionSet',
+    'removeSet',
+    'pin',
+    'removePin',
+    'physics',
+    'body',
+    'removeBody',
+    'joint',
+    'removeJoint',
+    'removeAsset',
   ]),
   id: idSchema.optional(),
   node: z
@@ -68,6 +87,13 @@ const command = z.strictObject({
   name: z.string().optional(),
   ids: z.array(idSchema).optional(),
   motion: motion.optional(),
+  set: z.looseObject({}).optional(),
+  pin: z.looseObject({}).optional(),
+  material: z.looseObject({}).nullable().optional(),
+  mode: z.enum(['show', 'hide', 'isolate', 'all']).optional(),
+  targetId: idSchema.optional(),
+  body: z.looseObject({}).optional(),
+  joint: z.looseObject({}).optional(),
 })
 const edit = z.strictObject({ ...commit, commands: z.array(command).min(1).max(1000) })
 function editLabel(batch: z.output<typeof edit>) {
@@ -83,15 +109,35 @@ function editLabel(batch: z.output<typeof edit>) {
 function stamp(doc: SceneDocument) {
   return { projectId: doc.id, revision: doc.revision }
 }
-function affected(data: unknown, doc: SceneDocument) {
+function affected(tool: string, data: unknown, doc: SceneDocument) {
   if (!data || typeof data !== 'object') return
   const names = new Map(doc.nodes.map((n) => [n.id, n.name]))
   const ids = new Set<string>()
+  if (tool === 'material_apply') {
+    const request = data as { setId?: string; ids?: string[]; editShared?: boolean }
+    const targets = request.setId
+      ? (doc.selectionSets?.find((s) => s.id === request.setId)?.ids ?? [])
+      : (request.ids ?? doc.selection)
+    const shares = new Set(
+      doc.nodes
+        .filter((n) => request.editShared && targets.includes(n.id))
+        .map((n) => n.material?.shared)
+        .filter(Boolean),
+    )
+    for (const id of targets) ids.add(id)
+    if (shares.size)
+      for (const n of doc.nodes) if (n.material?.shared && shares.has(n.material.shared)) ids.add(n.id)
+  }
   if ('commands' in data && Array.isArray(data.commands))
     for (const cmd of data.commands as z.infer<typeof command>[]) {
       if (cmd.node) names.set(cmd.node.id, cmd.node.name)
-      const id = cmd.node?.id ?? cmd.motion?.targetId ?? cmd.id
+      for (const target of [cmd.body?.targetId, cmd.joint?.a, cmd.joint?.b, cmd.pin?.targetId])
+        if (typeof target === 'string') ids.add(target)
+      if (Array.isArray(cmd.set?.ids))
+        for (const target of cmd.set.ids) if (typeof target === 'string') ids.add(target)
+      const id = cmd.node?.id ?? cmd.motion?.targetId ?? cmd.targetId ?? cmd.id
       if (id) ids.add(id)
+      for (const id of cmd.ids ?? []) ids.add(id)
     }
   if ('motions' in data && Array.isArray(data.motions))
     for (const m of data.motions as z.infer<typeof motion>[]) ids.add(m.targetId)
@@ -148,12 +194,13 @@ export function tools(ports: AgentPorts): Tool[] {
           objects: undefined as string[] | undefined,
         }
         const before = get()
+        const beforeSelection = store.selectionRevision
         let result: Result
         try {
           signal.throwIfAborted()
           const args = schema.safeParse(input)
           const data = args.success ? args.data : undefined
-          if (!readOnlyHint) base.objects = affected(data, before)
+          if (!readOnlyHint) base.objects = affected(name, data, before)
           if (data && typeof data === 'object') {
             if (args.success && summarize) base.label = summarize(args.data)
             else if ('label' in data && typeof data.label === 'string') base.label = data.label
@@ -200,7 +247,13 @@ export function tools(ports: AgentPorts): Tool[] {
         // Reports must never attach a newer revision to old evidence.
         return Array.isArray(result.content)
           ? result
-          : { ok: true, ...stamp(readOnlyHint && result.ok !== false ? before : get()), ...result }
+          : {
+              ok: true,
+              ...stamp(readOnlyHint && result.ok !== false ? before : get()),
+              selectionRevision:
+                readOnlyHint && result.ok !== false ? beforeSelection : store.selectionRevision,
+              ...result,
+            }
       },
     })
   }
@@ -210,11 +263,22 @@ export function tools(ports: AgentPorts): Tool[] {
       actor: 'agent',
       expectedProjectId: args.projectId,
       expectedRevision: args.revision,
+      expectedSelectionRevision: args.selectionRevision,
       label: editLabel(args),
       signal,
     })
     const changed = commands.flatMap((c) =>
-      c.op === 'create' ? [c.node.id] : c.op === 'motion' ? [c.motion.targetId] : 'id' in c ? [c.id] : [],
+      c.op === 'create'
+        ? [c.node.id]
+        : c.op === 'motion'
+          ? [c.motion.targetId]
+          : c.op === 'body'
+            ? [c.body.targetId]
+            : c.op === 'finish' || c.op === 'visibility'
+              ? c.ids
+              : 'id' in c
+                ? [c.id]
+                : [],
     )
     return {
       ...stamp(doc),
@@ -247,6 +311,13 @@ export function tools(ports: AgentPorts): Tool[] {
               motion: 'Read motion tracks',
               keys: 'Inspect keyframes',
               selection: 'Inspect selection',
+              sets: 'Read named selections',
+              pins: 'Locate surface pins',
+              assets: 'Inspect image assets',
+              materials: 'Inspect finishes',
+              physics: 'Inspect physics',
+              colliders: 'Inspect collision shapes',
+              instances: 'Inspect linked instances',
               nodes: 'Inspect object properties',
               summary: 'Read scene hierarchy',
             } as const
@@ -259,6 +330,51 @@ export function tools(ports: AgentPorts): Tool[] {
     edit,
     apply,
     editLabel,
+  )
+  add(
+    'simulation_control',
+    'Run bounded fixed steps, inspect collisions, reset, bake or discard a recording. See studio_describe topic physics. Use timeline_control for playback.',
+    false,
+    z.strictObject({ ...target, ...simulationFields }),
+    (args, signal) =>
+      ports.simulation?.control(args, {
+        actor: 'agent',
+        signal,
+        expectedProjectId: args.projectId,
+        expectedRevision: args.revision,
+      }) ?? unavailable('Physics'),
+    ({ action }) => 'Simulation · ' + action,
+  )
+  add(
+    'asset_import',
+    'Add local PNG, JPEG or WebP images. See studio_describe topic assets for transport and replacement. Never send a path or URL.',
+    false,
+    z.strictObject({ ...target, ...importFields }),
+    (args, signal) =>
+      ports.workshop?.ingest(args, {
+        actor: 'agent',
+        signal,
+        expectedProjectId: args.projectId,
+        expectedRevision: args.revision,
+      }) ?? unavailable('Images'),
+    ({ action }) => 'Image · ' + action,
+  )
+  add(
+    'material_apply',
+    'Edit solids by ids, setId or the current selection with selectionRevision. See studio_describe topic materials. One undoable change.',
+    false,
+    z.strictObject({ ...commit, ...materialFields }),
+    (args, signal) =>
+      ports.workshop?.apply(args, {
+        actor: 'agent',
+        signal,
+        label: args.label,
+        expectedProjectId: args.projectId,
+        expectedRevision: args.revision,
+        expectedSelectionRevision: args.selectionRevision,
+      }) ?? unavailable('Materials'),
+    ({ label, preset, reset }) =>
+      label ?? (preset ? 'Finish · ' + preset : reset ? 'Restore materials' : 'Edit material'),
   )
   add(
     'geometry_eval',
@@ -376,10 +492,13 @@ export function tools(ports: AgentPorts): Tool[] {
     z.strictObject({
       inline: z.boolean().default(false),
       width: z.int().min(128).max(1024).default(640),
+      time: z.number().min(0).optional().describe('Render this time without moving the playhead.'),
     }),
     async (args, signal) => {
-      const d = get()
-      const time = ports.timeline?.().time ?? 0
+      const d = ports.preview?.() ?? get()
+      const time = args.time ?? ports.timeline?.().time ?? 0
+      if (time > d.timeline.duration)
+        return { ok: false, code: 'invalid', message: 'Capture within the timeline.' }
       const sampledCamera = d.motions.some((m) => m.enabled && m.targetId === '$camera')
         ? evaluate(d, time).camera
         : undefined
@@ -400,7 +519,7 @@ export function tools(ports: AgentPorts): Tool[] {
           preview: false,
           tip: 'Use inline:true for PNG-capable clients or the browser screenshot tool.',
         }
-      const url = await ports.capture(args.width, signal)
+      const url = await ports.capture(args.width, signal, args.time)
       signal.throwIfAborted()
       if (!url.startsWith('data:image/png;base64,') || url.length > 3_800_000)
         return { ...info, preview: false, tip: 'Try a smaller width or take a host screenshot.' }

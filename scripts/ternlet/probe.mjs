@@ -7,6 +7,9 @@ export async function run({ tools, callTool, screenshot }) {
   for (const name of [
     'studio_describe',
     'scene_inspect',
+    'simulation_control',
+    'asset_import',
+    'material_apply',
     'scene_apply',
     'geometry_eval',
     'geometry_inspect',

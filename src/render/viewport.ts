@@ -6,8 +6,69 @@ import type { Assembly } from './assembly'
 import { LightStage } from './lights'
 import { Editing } from './editing'
 import { PlaybackBudget, stillDimensions } from './preview'
+import { collisionLines } from '../physics/debug'
 
 export class Viewport {
+  sample: () => SceneDocument = () => this.store.getSnapshot()
+  showColliders = false
+  selectedColliders = false
+  private wires?: T.LineSegments<T.BufferGeometry, T.LineBasicMaterial>
+  private releaseWires() {
+    if (!this.wires) return
+    this.scene.remove(this.wires)
+    this.wires.geometry.dispose()
+    this.wires.material.dispose()
+    this.wires = undefined
+  }
+  private collisions(d: SceneDocument, frame: ReturnType<typeof evaluate>) {
+    if (!this.showColliders || !d.physics?.bodies.length) {
+      this.releaseWires()
+      return
+    }
+    try {
+      const selected = this.selectedColliders ? new Set(d.selection) : undefined
+      const scoped = selected
+        ? {
+            ...d,
+            physics: { ...d.physics, bodies: d.physics.bodies.filter((b) => selected.has(b.targetId)) },
+          }
+        : d
+      const positions = collisionLines(scoped, frame.transforms, (id) => this.model.parts.get(id)?.solid)
+      if (!positions.length) {
+        this.releaseWires()
+        return
+      }
+      if (this.wires && this.wires.geometry.attributes.position.array.length !== positions.length)
+        this.releaseWires()
+      if (!this.wires) {
+        const geo = new T.BufferGeometry().setAttribute(
+          'position',
+          new T.BufferAttribute(positions, 3).setUsage(T.DynamicDrawUsage),
+        )
+        const mat = new T.LineBasicMaterial({
+          color: '#ffca5c',
+          toneMapped: false,
+          transparent: true,
+          opacity: 0.8,
+          depthTest: false,
+          depthWrite: false,
+        })
+        this.wires = new T.LineSegments(geo, mat)
+        this.wires.frustumCulled = false
+        this.wires.renderOrder = 10
+        this.scene.add(this.wires)
+      } else {
+        const attr = this.wires.geometry.attributes.position
+        attr.array.set(positions)
+        attr.needsUpdate = true
+      }
+      this.wires.visible = true
+    } catch (error) {
+      this.releaseWires()
+      this.showColliders = false
+      this.onError(error)
+    }
+  }
   readonly edit: Editing
   onError: (e: unknown) => void = console.error
   readonly scene = new T.Scene()
@@ -122,10 +183,11 @@ export class Viewport {
     }
   }
   draw() {
-    const doc = this.store.getSnapshot()
+    const doc = this.sample()
     if (doc.timeline.duration < this.time.time) this.control({ time: doc.timeline.duration })
     const frame = evaluate(doc, this.time.time, this.time.explode)
     this.model.pose(frame.transforms, this.edit.dragging)
+    this.collisions(doc, frame)
     if (
       this.lastDoc?.nodes !== doc.nodes ||
       this.lastDoc?.lighting !== doc.lighting ||
@@ -143,7 +205,7 @@ export class Viewport {
     this.edit.render()
     this.dirty = false
   }
-  capture = async (requested: number, signal: AbortSignal) => {
+  capture = async (requested: number, signal: AbortSignal, time?: number) => {
     signal.throwIfAborted()
     this.draw()
     const r = this.renderer
@@ -155,6 +217,12 @@ export class Viewport {
       r.setPixelRatio(1)
       r.setSize(width, height, false)
       this.edit.clean = true
+      if (this.wires) this.wires.visible = false
+      if (time !== undefined) {
+        const sampled = evaluate(this.sample(), time, this.time.explode)
+        this.model.pose(sampled.transforms)
+        this.rig.write(sampled.camera, this.width / this.height, true)
+      }
       this.edit.render()
       return this.canvas.toDataURL('image/png')
     } finally {
@@ -170,6 +238,7 @@ export class Viewport {
     this.resize.disconnect()
     this.unsubscribe()
     this.edit.dispose()
+    this.releaseWires()
     this.rig.dispose()
     this.lights.dispose()
     this.renderer.dispose()

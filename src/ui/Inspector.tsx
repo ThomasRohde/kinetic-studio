@@ -12,7 +12,7 @@ import {
   Orbit,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { type Lighting, type Material, type SceneNode } from '../core'
+import { type Lighting, type SceneNode } from '../core'
 import { humanize, useStudio, usePlayback } from './state'
 import { authored, changePose, type Channel } from '../core/author'
 import { Group, IconButton, Menu, NumberField, Slider, TextField, Vector } from './controls'
@@ -21,16 +21,10 @@ import { MotionPanel } from './Motion'
 import { objectActions } from './Outliner'
 import { insertKeys } from './tracks'
 import { nodeIcon } from './icons'
+import { MultiPanel } from './Selection'
 
-const finishes: [string, string, number, number][] = [
-  ['Silver', '#c3d1db', 0.92, 0.26],
-  ['Brass', '#f1b558', 0.89, 0.245],
-  ['Copper', '#ce744a', 0.9, 0.28],
-  ['Titanium', '#39465b', 0.85, 0.32],
-  ['Enamel', '#16ac99', 0.25, 0.25],
-  ['Cobalt', '#3159bb', 0.54, 0.25],
-  ['Porcelain', '#f1eee8', 0, 0.28],
-]
+import { MultiFinish } from './Surface'
+import { PhysicsPanel } from './Physics'
 function Color({ value, commit, label }: { value: string; label: string; commit: (c: string) => unknown }) {
   const [draft, set] = useState(value)
   useEffect(() => set(value), [value])
@@ -54,45 +48,6 @@ function Color({ value, commit, label }: { value: string; label: string; commit:
         />
       </div>
     </div>
-  )
-}
-function Surface({ node }: { node: SceneNode }) {
-  const s = useStudio()
-  const mat = node.material ?? { color: '#b5bdcc', metalness: 0.55, roughness: 0.32 }
-  const change = (patch: Partial<Material>) =>
-    s.patch(node.id, { material: { ...mat, ...patch } }, 'Edit material')
-  return (
-    <Group
-      title="Material"
-      aside={
-        node.material ? (
-          <button
-            className="smallButton"
-            onClick={() => s.patch(node.id, { material: null }, 'Use source material')}
-          >
-            Use source
-          </button>
-        ) : (
-          <small>From geometry</small>
-        )
-      }
-    >
-      <div className="swatches">
-        {finishes.map(([label, color, metalness, roughness]) => (
-          <button
-            key={label}
-            title={label}
-            aria-label={label}
-            aria-pressed={node.material?.color === color}
-            onClick={() => change({ color, metalness, roughness })}
-            style={{ backgroundColor: color }}
-          />
-        ))}
-      </div>
-      <Color label="Base color" value={mat.color} commit={(color) => change({ color })} />
-      <Slider label="Metalness" value={mat.metalness} commit={(metalness) => change({ metalness })} />
-      <Slider label="Roughness" value={mat.roughness} commit={(roughness) => change({ roughness })} />
-    </Group>
   )
 }
 function AnimatedValue({ node, prop }: { node: SceneNode; prop: Channel }) {
@@ -214,7 +169,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
       </Group>
       {!group && (
         <>
-          <Surface node={n} />
+          <MultiFinish nodes={[n]} />
           <GeometryPanel node={n} />
         </>
       )}
@@ -374,7 +329,7 @@ export function Inspector({ collapse }: { collapse: () => void }) {
   return (
     <aside className="inspector pane">
       <div className="tabs">
-        {(['object', 'motion', 'scene'] as const).map((t) => (
+        {(['object', 'motion', 'physics', 'scene'] as const).map((t) => (
           <button key={t} aria-pressed={s.tab === t} onClick={() => s.inspect(t)}>
             {humanize(t)}
           </button>
@@ -384,8 +339,12 @@ export function Inspector({ collapse }: { collapse: () => void }) {
       <div className="scroll" key={s.tab + (s.selected?.id ?? '') + s.doc.id}>
         {s.tab === 'scene' ? (
           <ScenePanel />
+        ) : s.tab === 'physics' ? (
+          <PhysicsPanel />
         ) : s.tab === 'motion' ? (
           <MotionPanel />
+        ) : s.doc.selection.length > 1 ? (
+          <MultiPanel />
         ) : s.selected ? (
           <ObjectPanel node={s.selected} />
         ) : (

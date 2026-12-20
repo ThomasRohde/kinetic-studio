@@ -1,6 +1,9 @@
 import * as T from 'three'
 import { CAMERA_ID, evaluate, type Camera, type Frame, type SceneDocument, type Vec3 } from '../core'
 import { assignPose, type Assembly } from './assembly'
+import { embedSurfaces } from './surfaces/export'
+import { textureSlots } from './surfaces/material'
+import { textureView } from './surfaces/images'
 
 export interface GlbOptions {
   time: number
@@ -51,6 +54,7 @@ export function cloneAssembly(model: Assembly) {
   const native = new Map<T.BufferGeometry, T.BufferGeometry>()
   const uniform = new Map<T.BufferGeometry, T.BufferGeometry>()
   const materials = new Map<T.Material, T.Material>()
+  const textures = new Map<T.Texture, T.Texture>()
   const anchors = new Map<string, T.Object3D>()
   let bytes = 0,
     visibleMeshes = 0
@@ -58,7 +62,21 @@ export function cloneAssembly(model: Assembly) {
     let m = materials.get(source)
     if (!m) {
       m = source.clone()
-      if (m instanceof T.MeshStandardMaterial) m.wireframe = false
+      if (m instanceof T.MeshStandardMaterial) {
+        m.wireframe = false
+        // Keep UV transforms and WebGL ownership local to the export. A
+        // cloned view shares only the underlying immutable pixel payload.
+        for (const slot of textureSlots) {
+          const texture = m[slot]
+          if (!texture) continue
+          let view = textures.get(texture)
+          if (!view) {
+            view = textureView(texture)
+            textures.set(texture, view)
+          }
+          m[slot] = view
+        }
+      }
       materials.set(source, m)
     }
     return m
@@ -95,7 +113,13 @@ export function cloneAssembly(model: Assembly) {
   basis.rotation.x = -Math.PI / 2
   basis.scale.setScalar(0.001)
   basis.add(root)
-  return { basis, anchors }
+  const dispose = () => {
+    for (const allocation of [native, uniform, materials, textures]) {
+      for (const item of allocation.values()) item.dispose()
+      allocation.clear()
+    }
+  }
+  return { basis, anchors, dispose, bytes }
 }
 
 function uniqueNames(root: T.Scene) {
@@ -174,7 +198,7 @@ export async function exportGlb(doc: SceneDocument, model: Assembly, options: Gl
   signal.throwIfAborted()
   const times = animated ? sampleTimes(doc) : [options.time]
   const first = evaluate(doc, times[0], explode)
-  const { basis, anchors } = cloneAssembly(model)
+  const { basis, anchors, bytes: geometryBytes } = cloneAssembly(model)
   const scene = new T.Scene()
   const camera = makeCamera(first.camera)
   scene.name = doc.name
@@ -193,6 +217,7 @@ export async function exportGlb(doc: SceneDocument, model: Assembly, options: Gl
   const animations: T.AnimationClip[] = []
   if (animated) {
     const sampled = new Set(doc.motions.filter((m) => m.enabled).map((m) => m.targetId))
+    if (doc.physics?.enabled) for (const track of doc.physics.bake?.tracks ?? []) sampled.add(track.targetId)
     const targets: Samples[] = []
     for (const id of sampled) {
       const node = id === CAMERA_ID ? camera : anchors.get(id)
@@ -218,6 +243,7 @@ export async function exportGlb(doc: SceneDocument, model: Assembly, options: Gl
     animations.push(new T.AnimationClip('Kinetic', doc.timeline.duration, tracks))
     pose(first)
   }
+  await embedSurfaces(basis, MAX_GEOMETRY_BYTES - geometryBytes, signal)
   const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
   signal.throwIfAborted()
   const bytes = await new GLTFExporter().parseAsync(scene, {

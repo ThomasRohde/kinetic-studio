@@ -28,10 +28,13 @@ export interface AgentStatus {
 /** All interaction goes through the editor's typed services. No global command bus. */
 export interface AgentPorts {
   store: SceneStore
+  workshop?: import('../surface/author').Workshop
+  simulation?: import('../simulation').Simulation
+  preview?(): import('../core').SceneDocument
   timeline?(): TimelineState
   control?(change: Partial<TimelineState>): void
   frame?(ids: string[]): void
-  capture?(width: number, signal: AbortSignal): Promise<string>
+  capture?(width: number, signal: AbortSignal, time?: number): Promise<string>
   prepareExport?(format: ExportFormat, signal: AbortSignal): void | Promise<void>
   diagnostic?(id: string): GeometryDiagnostics | null | undefined
   evaluateGeometry?(geometry: Geometry, signal: AbortSignal): Promise<GeometryDiagnostics>

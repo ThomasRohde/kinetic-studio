@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { evaluate, worldMatrices } from '../core'
 import { effectiveGeometry } from '../core/graph'
+import { spatialPin } from '../core/selection'
 import { idSchema, MAX_TIME, type SceneDocument } from '../core/schema'
 import { geometrySource } from '../geometry/source'
 import type { GeometryDiagnostics } from '../geometry/protocol'
@@ -11,12 +12,28 @@ const offset = z.int().min(0).max(16_777_216).optional()
 export const inspection = z.strictObject({
   ids: ids.optional().describe('Limit results to these nodes, or to tracks targeting these nodes.'),
   detail: z
-    .enum(['summary', 'selection', 'nodes', 'world', 'motion', 'keys'])
+    .enum([
+      'summary',
+      'selection',
+      'nodes',
+      'world',
+      'motion',
+      'keys',
+      'sets',
+      'pins',
+      'assets',
+      'materials',
+      'physics',
+      'colliders',
+      'instances',
+    ])
     .optional()
     .describe(
       'Default summary. selection pages all selected IDs. nodes includes editable fields. world evaluates without seeking. motion lists relationships. keys pages long tracks by motionId.',
     ),
   motionId: idSchema.optional(),
+  setId: idSchema.optional(),
+  assetId: idSchema.optional(),
   time: z
     .number()
     .min(0)
@@ -92,17 +109,117 @@ export function checkIds(d: SceneDocument, requested?: string[]) {
     }
 }
 export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): Result {
-  const d = ports.store.getSnapshot()
+  const d = ports.preview?.() ?? ports.store.getSnapshot()
   const missing = checkIds(d, args.ids)
   if (missing) return missing
-  const filter = args.ids ? new Set(args.ids) : undefined
+  if (args.ids && args.setId) return { ok: false, code: 'invalid', message: 'Use either ids or setId.' }
+  const set = args.setId ? d.selectionSets?.find((s) => s.id === args.setId) : undefined
+  if (args.setId && !set)
+    return { ok: false, code: 'not_found', message: 'Unknown selection set. Inspect detail sets.' }
+  const filter = set ? new Set(set.ids) : args.ids ? new Set(args.ids) : undefined
   const { offset, limit } = args
   const detail =
     args.detail ??
     (args.motionId ? 'motion' : args.time !== undefined || args.explode !== undefined ? 'world' : 'summary')
-  if (detail === 'selection') {
-    const selected = filter ? d.selection.filter((id) => filter.has(id)) : d.selection
-    return { selected: page(selected, offset, limit), activeId: d.selection.at(-1) ?? null }
+  if (detail === 'sets')
+    return set
+      ? { id: set.id, name: set.name, ids: page(set.ids, offset, limit) }
+      : {
+          sets: page(
+            (d.selectionSets ?? []).map((s) => ({ id: s.id, name: s.name, count: s.ids.length })),
+            offset,
+            limit,
+          ),
+        }
+  if (detail === 'instances') {
+    const sources = filter && new Set(d.nodes.filter((n) => filter.has(n.id)).map((n) => n.sourceId ?? n.id))
+    return {
+      instances: page(
+        d.nodes
+          .filter((n) => n.sourceId && (!sources || sources.has(n.sourceId)))
+          .map((n) => ({ id: n.id, sourceId: n.sourceId, name: n.name })),
+        offset,
+        limit,
+      ),
+    }
+  }
+  if (detail === 'assets' && args.assetId) {
+    const asset = d.assets?.find((a) => a.id === args.assetId)
+    if (!asset) return { ok: false, code: 'not_found', message: 'Unknown asset. Inspect detail assets.' }
+    const uses = d.nodes.flatMap((n) => {
+      if (filter && !filter.has(n.id)) return []
+      const channels = Object.entries(n.material?.maps ?? {})
+        .filter(([, id]) => id === asset.id)
+        .map(([channel]) => channel)
+      return channels.length ? [{ id: n.id, name: n.name, channels }] : []
+    })
+    return { asset, uses: page(uses, offset, limit) }
+  }
+  if (detail === 'assets')
+    return {
+      assets: page(
+        (d.assets ?? []).map((a) => {
+          const uses = d.nodes.filter((n) => Object.values(n.material?.maps ?? {}).includes(a.id))
+          return { ...a, uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
+        }),
+        offset,
+        limit,
+      ),
+    }
+  if (detail === 'materials')
+    return {
+      materials: page(
+        d.nodes
+          .filter((n) => (!filter || filter.has(n.id)) && (n.geometry || n.sourceId))
+          .map((n) => ({ id: n.id, name: n.name, material: n.material })),
+        offset,
+        limit,
+      ),
+    }
+  if (detail === 'colliders') {
+    const bodies = d.physics?.bodies.filter((b) => !filter || filter.has(b.targetId)) ?? []
+    return {
+      colliders: page(
+        bodies.flatMap((b) => b.colliders.map((shape, index) => ({ targetId: b.targetId, index, shape }))),
+        offset,
+        limit,
+      ),
+    }
+  }
+  if (detail === 'physics') {
+    const p = d.physics
+    return {
+      enabled: !!p?.enabled,
+      gravity: p?.gravity,
+      hz: p?.hz,
+      recordedSteps: ports.store.getSnapshot().physics?.bake?.steps ?? 0,
+      simulation: ports.simulation?.inspect({
+        ids: filter ? [...filter] : undefined,
+        limit: Math.min(limit, 12),
+        offset,
+      }),
+      bodies: page(
+        p?.bodies
+          .filter((b) => !filter || filter.has(b.targetId))
+          .map((b) =>
+            b.colliders.length <= 8
+              ? b
+              : {
+                  ...b,
+                  colliders: undefined,
+                  colliderCount: b.colliders.length,
+                  tip: 'Inspect detail colliders with this target in ids.',
+                },
+          ) ?? [],
+        offset,
+        Math.min(limit, 16),
+      ),
+      joints: page(
+        p?.joints.filter((j) => !filter || filter.has(j.a) || filter.has(j.b)) ?? [],
+        offset,
+        limit,
+      ),
+    }
   }
   if (detail === 'motion' || detail === 'keys') {
     const tracks = d.motions.filter(
@@ -137,8 +254,78 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
   const time = args.time ?? timeline.time ?? 0
   if (time > d.timeline.duration)
     return { ok: false, code: 'invalid', message: 'Sample time must be within 0..' + d.timeline.duration }
-  const frame = detail === 'world' ? evaluate(d, time, args.explode ?? timeline.explode) : undefined
+  const frame =
+    detail === 'world' || detail === 'pins' || detail === 'selection'
+      ? evaluate(d, time, args.explode ?? timeline.explode)
+      : undefined
   const matrices = frame ? worldMatrices(d, frame) : undefined
+  if (detail === 'pins' && matrices) {
+    const pins = page(
+      (d.pins ?? []).filter((pin) => !filter || filter.has(pin.targetId)),
+      offset,
+      limit,
+    )
+    return {
+      time,
+      pins: { ...pins, items: pins.items.map((pin) => spatialPin(pin, matrices.get(pin.targetId)!)) },
+    }
+  }
+  if (detail === 'selection' && matrices && frame) {
+    const selected = page(
+      filter ? d.selection.filter((id) => filter.has(id)) : d.selection,
+      offset,
+      Math.min(limit, 16),
+    )
+    const index = new Map(d.nodes.map((n) => [n.id, n]))
+    return {
+      selected,
+      activeId: d.selection.at(-1) ?? null,
+      sampleTime: time,
+      items: selected.items.map((id) => {
+        const n = index.get(id)!,
+          source = n.sourceId ?? id,
+          info = ports.diagnostic?.(source),
+          matrix = matrices.get(id)!.elements
+        const instances = d.nodes.filter((n) => n.sourceId === source)
+        const body = d.physics?.bodies.find((b) => b.targetId === id)
+        const joints = d.physics?.joints.filter((j) => j.a === id || j.b === id).map((j) => j.id)
+        const pins = d.pins?.filter((p) => p.targetId === id).map((p) => p.id)
+        const sets = d.selectionSets?.filter((s) => s.ids.includes(id)).map((s) => s.id)
+        const links = d.motions.filter(
+          (m) =>
+            m.targetId === id ||
+            ('sourceId' in m && m.sourceId === id) ||
+            (m.kind === 'gear' && m.carrierId === id),
+        )
+        return {
+          id,
+          name: n.name,
+          parentId: n.parentId,
+          kind: n.sourceId ? 'instance' : (n.geometry?.kind ?? 'group'),
+          sourceId: n.sourceId,
+          linked: instances.slice(0, 24).map((o) => o.id),
+          linkedCount: instances.length,
+          local: frame.transforms.get(id),
+          worldMatrix: matrix.map((x) => +x.toFixed(7)),
+          estimatedBounds: info ? worldBounds(matrix, info) : undefined,
+          localSize: info?.size,
+          geometry: compact(effectiveGeometry(d, n)),
+          material: n.material,
+          motions: links
+            .slice(0, 12)
+            .map((m) => (m.kind === 'keys' ? { ...m, keys: undefined, keyCount: m.keys.length } : m)),
+          motionCount: links.length,
+          body: body && { type: body.type, colliderCount: body.colliders.length },
+          joints: joints?.slice(0, 12),
+          jointCount: joints?.length,
+          sets: sets?.slice(0, 12),
+          setCount: sets?.length,
+          pins: pins?.slice(0, 12),
+          pinCount: pins?.length,
+        }
+      }),
+    }
+  }
   const p = page(filter ? d.nodes.filter((n) => filter.has(n.id)) : d.nodes, offset, limit)
   const nodes = p.items.map((n) => {
     const { id, name, parentId, visible, geometry, sourceId } = n
@@ -174,6 +361,11 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     camera: frame?.camera ?? d.camera,
     lighting: d.lighting,
     motionCount: d.motions.length,
+    imageCount: d.assets?.length ?? 0,
+    selectionSetCount: d.selectionSets?.length ?? 0,
+    pinCount: d.pins?.length ?? 0,
+    physicsEnabled: !!d.physics?.enabled,
+    bodyCount: d.physics?.bodies.length ?? 0,
     ...(frame && { sampleTime: time, matrixLayout: '4x4 column-major, translation in mm' }),
     nodes,
     total: p.total,
@@ -213,7 +405,7 @@ export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnos
 
 /** Reports local mesh health separately from assembly and timeline checks. */
 export function validate(ports: AgentPorts, requested?: string[]): Result {
-  const d = ports.store.getSnapshot()
+  const d = ports.preview?.() ?? ports.store.getSnapshot()
   const missing = checkIds(d, requested)
   if (missing) return missing
   const ids = requested ? new Set(requested) : undefined
@@ -263,7 +455,30 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
       report(id, 'Non-finite world transform. Check scale and driven motion.')
     }
   }
+  const bodies = d.physics?.bodies.filter((b) => !ids || ids.has(b.targetId)) ?? []
+  const assets = new Set((d.assets ?? []).map((a) => a.id))
+  const used = new Set<string>()
+  for (const n of d.nodes)
+    if (!ids || ids.has(n.id)) {
+      for (const asset of Object.values(n.material?.maps ?? {})) {
+        if (!asset) continue
+        used.add(asset)
+        if (!assets.has(asset)) {
+          invalid++
+          report(n.id, 'Missing image ' + asset)
+        }
+      }
+    }
+  for (const pin of d.pins ?? [])
+    if (pin.invalidated && (!ids || ids.has(pin.targetId))) {
+      warnings++
+      report(pin.targetId, 'Replace invalidated pin ' + pin.id + ' after geometry changes.')
+    }
   return {
+    usedImages: used.size,
+    bodyCount: bodies.length,
+    colliderCount: bodies.reduce((sum, b) => sum + b.colliders.length, 0),
+    sampledSteps: d.physics?.bake?.steps ?? 0,
     valid: !invalid && !unavailable,
     solids,
     triangles,
@@ -272,6 +487,6 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
     warnings,
     issues,
     scope:
-      'Per-solid topology and finite transforms at the current frame. No interference, loading, or fabrication analysis.',
+      'Per-solid topology, image references, pins and finite transforms at the current frame. No interference, loading, or fabrication analysis.',
   }
 }

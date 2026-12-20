@@ -1,27 +1,45 @@
 # Kinetic Studio
 
-**A browser workbench for building and animating mechanisms, together with your agent.**
+**Build, finish and simulate mechanisms in your browser, together with your agent.**
 
 [Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Start blank](https://thomasrohde.github.io/kinetic-studio/?new=1) · [Agent guide](docs/agent-guide.md) · [Validation](docs/validation.md)
 
-![Atlas in Kinetic Studio. The selected sun gear is editable while the linked gear train runs.](docs/images/studio.png)
+[![Cascade at first contact. The gate is selected and the timeline plots five recorded marble trajectories.](docs/images/cascade.png)](https://thomasrohde.github.io/kinetic-studio/?example=cascade)
+
+**[Open Cascade](https://thomasrohde.github.io/kinetic-studio/?example=cascade)** · [Watch the 15-second film with sound](https://thomasrohde.github.io/kinetic-studio/examples/cascade.mp4) · [Download the editable machine](https://thomasrohde.github.io/kinetic-studio/examples/cascade.kinetic) · [What changed in 2.0](docs/release-notes.md)
 
 Kinetic Studio turns a recipe for a solid into a part you can move, finish and animate. Select a gear while the mechanism is running. Change its bore, add a bevel or ask your browser agent to fit a bridge. You can keep orbiting the last valid scene while Sculta evaluates the next edit in a worker.
 
-Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, and a TypeScript motion evaluator computes every frame. In a WebMCP host, your existing agent gets 12 site tools. Manual editing works independently. There is no application server, sign-in or API key.
+Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, a TypeScript motion evaluator runs the timeline and a separate Rapier worker computes optional rigid-body motion. In a WebMCP host, your existing agent gets 15 site tools. Manual editing works independently. There is no application server, sign-in or API key.
 
 ## Take a mechanism apart
 
-| Try a fresh editable copy                                                                        | What to look for                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Atlas · Planetary drive](https://thomasrohde.github.io/kinetic-studio/?example=atlas)           | A brass sun, three silver planets, a fixed internal ring and an open carrier. Drag **Explode** while it runs, then select **Orbit carrier** to inspect the 4:1 reduction. |
-| [Meridian · Astronomical orrery](https://thomasrohde.github.io/kinetic-studio/?example=meridian) | Follow the moon around Earth as its parent circles the sun. The periods are composed for a 24-second loop.                                                                |
-| [Tidal · Wave machine](https://thomasrohde.github.io/kinetic-studio/?example=tidal)              | Scrub through the wave of 45 lacquered vanes. Change a vane's phase, or edit the drive spindle's rotation keys.                                                           |
+| Try a fresh editable copy                                                                        | What to look for                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Cascade · Marble lift](https://thomasrohde.github.io/kinetic-studio/?example=cascade)           | Five marbles, a four-vane lift, a geared crank and a release gate. Choose **Physics → Run**, select **Release gate**, enable **Only selected bodies** and click any contact to see it happen. |
+| [Atlas · Planetary drive](https://thomasrohde.github.io/kinetic-studio/?example=atlas)           | A brass sun, three silver planets, a fixed internal ring and an open carrier. Drag **Explode** while it runs, then select **Orbit carrier** to inspect the 4:1 reduction.                     |
+| [Meridian · Astronomical orrery](https://thomasrohde.github.io/kinetic-studio/?example=meridian) | Follow the moon around Earth as its parent circles the sun. The periods are composed for a 24-second loop.                                                                                    |
+| [Tidal · Wave machine](https://thomasrohde.github.io/kinetic-studio/?example=tidal)              | Scrub through the wave of 45 lacquered vanes. Change a vane's phase, or edit the drive spindle's rotation keys.                                                                               |
 
+[![Atlas](public/examples/atlas.webp)](https://thomasrohde.github.io/kinetic-studio/?example=atlas)
 [![Meridian](public/examples/meridian.webp)](https://thomasrohde.github.io/kinetic-studio/?example=meridian)
 [![Tidal](public/examples/tidal.webp)](https://thomasrohde.github.io/kinetic-studio/?example=tidal)
 
-Each [example](src/examples) is a series of public commands. The gallery starts with the same project document, modeling engine and animation system as a blank file. All three are editable down to the individual solids.
+Each [example](src/examples) is a series of public commands. The gallery starts with the same project document, modeling engine and animation system as a blank file. All four are editable down to the individual solids. Cascade opens a [portable project](docs/assets.md) built using those commands. Press **Space** to play its accepted take immediately. **Run** recalculates the entire physical journey from the starting conditions. The [making of Cascade](docs/cascade.md) includes the drive ratio, simulation checks, camera work and soundtrack.
+
+## Select first, then ask
+
+Shift-click the three planet gears in Atlas, or press **B** and drag over their centers. The last part you picked is active. The inspector shows the scope of each edit. Use the menu next to **Find objects** to include descendants, select similar solids, isolate parts or save the group for later. Press **I** to pin a point on a surface.
+
+> Make just the three selected planet gears polished copper in one edit. Keep the bores, pivots, geometry, motion, camera and my selection. Stop if my selection changes.
+
+![Three selected planets with a copper finish and shared geometry in Atlas](docs/images/selection.png)
+
+Press **M** for the material library. Apply a finish to the selected solids, link their values, or switch to **Images** and import a PNG, JPEG or WebP. The [image guide](docs/assets.md) covers paste, drop and moving work between browsers. [Mapping](docs/mapping.md) covers physical scale, seam handling and GLB export.
+
+![Material library showing eighteen rendered finishes](docs/images/materials.png)
+
+For a generated texture, use your host's authorized file picker or an adapter that can hand the image bytes to the page. A file path alone gives the page no access. The **Black walnut** finish uses the same [original image and prompt](docs/provenance.md) as Cascade.
 
 ## Make your own
 
@@ -59,14 +77,15 @@ See the [agent guide](docs/agent-guide.md), [tool reference](docs/webmcp.md) and
 
 Autosave uses IndexedDB in this browser profile. **Save** records a checkpoint. **Open project** offers the checkpoint and previous autosave as separate recovery copies. **Save as** forks the project. Clearing site data or leaving a temporary profile can erase local work. Download a project file for important work.
 
-| Export           | What travels                                                                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Kinetic JSON** | Editable definitions, linked instances, tracks, pivots, colors, camera, lighting and selection. Local undo history and recovery copies stay in the browser. Import opens a new copy.       |
-| **GLB**          | Visible geometry, hierarchy, material parameters and camera at the playhead. The studio environment and custom surface shading stay in the editor.                                         |
-| **Animated GLB** | The same modeled scene with sampled transform animation. Choose sufficient fps for rapid rotation. Exact constraints, discontinuous steps and procedural definitions require project JSON. |
-| **Sculta-Pipe**  | A static assembly recipe, with material overrides and composed transforms. Use `--scene` in Sculta. See [source limitations](docs/geometry.md#source-export) for multi-part scripts.       |
-| **PNG**          | Viewport image without selection, grid or handles. Up to 4,096 pixels on an axis.                                                                                                          |
-| **Animation**    | Silent MP4 (H.264) or WebM, depending on browser encoding support. One timeline pass at project fps, up to 1,800 frames.                                                                   |
+| Export              | What travels                                                                                                                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Kinetic package** | A portable `.kinetic` file with the scene, original images, mapping, sets, pins, physics inputs and accepted recording. Includes unused images and original metadata.                              |
+| **Kinetic JSON**    | The same editable document for projects without images. Opens original v1 JSON projects and writes v2. Local undo history and recovery copies stay in the browser. Import opens a new copy.        |
+| **GLB**             | Visible geometry, hierarchy, material parameters, mapped images and camera at the playhead. The studio environment and custom surface shading stay in the editor.                                  |
+| **Animated GLB**    | The same modeled scene with sampled transform animation. Choose sufficient fps for rapid rotation. Exact constraints, discontinuous steps and procedural definitions require the editable project. |
+| **Sculta-Pipe**     | A static assembly recipe, with material overrides and composed transforms. Use `--scene` in Sculta. See [source limitations](docs/geometry.md#source-export) for multi-part scripts.               |
+| **PNG**             | Viewport image without selection, grid or handles. Up to 4,096 pixels on an axis.                                                                                                                  |
+| **Animation**       | Silent MP4 (H.264) or WebM, depending on browser encoding support. One timeline pass at project fps, up to 1,800 frames.                                                                           |
 
 ## Development
 
@@ -88,13 +107,14 @@ npm run test:browser
 
 The browser suite starts Vite preview automatically. Set `STUDIO_CHROME=chrome` to use installed Chrome or `STUDIO_URL` to test an existing deployment. Use a disposable browser profile. These tests intentionally create projects, invoke site tools and download exports.
 
+- [Simulation](docs/physics.md) covers body types, collision proxies, constraints, replay and recording.
 - [Architecture](docs/architecture.md) covers transactions, rendering, resource ownership and browser storage.
 - [Project format](docs/format.md) and [geometry guide](docs/geometry.md) document coordinates, constraints and limits.
 - [Development and deployment](docs/development.md) covers the test matrix, Pages setup, source packaging and forks.
 - [Validation and limitations](docs/validation.md) distinguishes kernel and adapter tests from live browser checks.
 
-This is a kinematic modeling tool. Contact forces, tolerances, material strength and fabrication safety require separate engineering analysis.
+Rigid-body playback is for visual design. Check tolerances, load capacity and fabrication safety separately.
 
 ## License
 
-Kinetic Studio is free software under [GPL-3.0-or-later](LICENSE), distributed without warranty. It bundles [Sculta](https://github.com/wrong-nebula/sculta) by wrong-nebula, [Three.js](https://threejs.org/), React, Lucide, Inter, Zod and Mediabunny. See the [complete notices](public/third-party.txt), [source downloads](https://thomasrohde.github.io/kinetic-studio/licenses.html) and [distribution notes](docs/development.md#source-and-licenses).
+Kinetic Studio is free software under [GPL-3.0-or-later](LICENSE), distributed without warranty. It bundles [Sculta](https://github.com/wrong-nebula/sculta) by wrong-nebula, [Rapier](https://rapier.rs/), [Three.js](https://threejs.org/), React, Lucide, Inter, Zod and Mediabunny. See the [complete notices](public/third-party.txt), [source downloads](https://thomasrohde.github.io/kinetic-studio/licenses.html) and [distribution notes](docs/development.md#source-and-licenses).

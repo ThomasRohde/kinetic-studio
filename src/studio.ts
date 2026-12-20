@@ -20,8 +20,11 @@ import {
 import { GeometryClient, defaultGeometry, type Geometry } from './geometry'
 import { Assembly } from './render/assembly'
 import { Viewport } from './render/viewport'
+import { AssetPool, importProject } from './assets'
+import { Workshop } from './surface/author'
+import { Simulation } from './simulation'
 import { Library } from './projects/library'
-import { example } from './examples'
+import { example, packaged } from './examples'
 
 export type ExportChoice = ExportFormat | 'video' | 'animated'
 export type Sheet =
@@ -37,7 +40,9 @@ export type Sheet =
   | 'about'
   | 'examples'
   | 'add'
-export type InspectorTab = 'object' | 'motion' | 'scene'
+  | 'sets'
+  | 'surfaces'
+export type InspectorTab = 'object' | 'motion' | 'physics' | 'scene'
 export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export const uid = (prefix = 'part') => prefix + '-' + crypto.randomUUID().slice(0, 8)
 const activeKey = 'kinetic.active'
@@ -54,10 +59,37 @@ function session(key: string, value?: string | null) {
 
 export class Studio {
   readonly client = new GeometryClient()
-  readonly model = new Assembly(this.client)
-  readonly store = new SceneStore(createDocument(), this.model.prepare)
-  readonly library = new Library()
+  readonly assets = new AssetPool()
+  readonly model = new Assembly(this.client, this.assets.read)
+  readonly store = new SceneStore(createDocument(), (doc, signal) => {
+    this.assets.bind(doc)
+    return this.model.prepare(doc, signal)
+  })
+  readonly library = new Library(this.assets)
+  readonly workshop = new Workshop(
+    this.assets,
+    this.store,
+    () => this.notify(),
+    () => {
+      if (this.sheet) throw Error('An editor dialog is already open. Close it before choosing an image.')
+      this.surfaces('images')
+    },
+  )
+  surfaceTab: 'materials' | 'images' = 'materials'
+  selectedImage?: string
+  surfaceSlot: import('./surface/recipes').Channel = 'baseColor'
+  surfaces(
+    tab: 'images' | 'materials' = 'materials',
+    id?: string,
+    slot: import('./surface/recipes').Channel = 'baseColor',
+  ) {
+    this.surfaceTab = tab
+    this.selectedImage = id
+    this.surfaceSlot = slot
+    this.show('surfaces')
+  }
   readonly view: Viewport
+  readonly simulation: Simulation
   bridge?: AgentBridge
   status: AgentStatus = { status: 'registering', count: 0 }
   events: AgentActivity[] = []
@@ -99,19 +131,26 @@ export class Studio {
   }
   constructor(canvas: HTMLCanvasElement) {
     this.view = new Viewport(canvas, this.store, this.model)
+    this.simulation = new Simulation(
+      this.store,
+      this.view,
+      (id) => this.model.parts.get(id)?.solid,
+      this.notify,
+    )
+    this.view.sample = this.simulation.scene
     this.view.onError = (e) => this.message(errorMessage(e), true)
     let previous = this.doc
     this.store.subscribe(() => {
       if (previous !== this.doc) {
         // A competing edit can win while a replacement is staging geometry.
         // Its autosave must survive even if the project switch then fails.
-        this.schedule()
+        this.schedule(previous.assets !== this.doc.assets)
         if (
           previous.selection !== this.doc.selection &&
           this.doc.selection.join() !== previous.selection.join()
         ) {
           this.motionId = undefined
-          this.tab = this.doc.selection.length ? 'object' : 'scene'
+          if (this.tab !== 'physics') this.tab = this.doc.selection.length ? 'object' : 'scene'
         }
         previous = this.doc
       }
@@ -130,15 +169,19 @@ export class Studio {
           const list = await this.library.list()
           const last = session(activeKey)
           const recent = list.find((p) => p.id === last) ?? list[0]
-          if (recent) doc = await this.library.load(recent.id)
-        } catch {
-          this.message('Local storage unavailable. Download a project file to keep your work.', true)
+          if (recent) doc = await this.library.stage(recent.id)
+        } catch (e) {
+          this.message(
+            'Local storage unavailable. ' + errorMessage(e) + ' Download a project file to keep your work.',
+            true,
+          )
         }
         const interrupted = session(pendingKey)
         if (interrupted) {
           try {
             if (!doc || interrupted !== serializeDocument(doc)) {
               const draft = parseDocument(interrupted)
+              await this.library.hydrate(draft)
               doc = {
                 ...draft,
                 id: crypto.randomUUID(),
@@ -157,7 +200,8 @@ export class Studio {
         url.searchParams.delete('example')
         history.replaceState(null, '', url)
       }
-      await this.open(doc ?? (blank ? createDocument() : example(demo ?? 'atlas')), !doc && !blank)
+      if (doc || blank) await this.open(doc ?? createDocument())
+      else await this.demo(demo ?? 'atlas')
       session(pendingKey, null)
     } catch (e) {
       this.message('Could not restore project. ' + errorMessage(e), true)
@@ -167,6 +211,9 @@ export class Studio {
     }
     this.bridge = connectAgent({
       store: this.store,
+      workshop: this.workshop,
+      simulation: this.simulation,
+      preview: this.simulation.scene,
       timeline: this.view.timeline,
       control: this.view.control,
       frame: this.view.frame,
@@ -196,10 +243,11 @@ export class Studio {
       if (this.storage === 'saving') void this.save(false)
     }
   }
-  private schedule() {
+  private schedule(imagesChanged = false) {
     clearTimeout(this.saveTimer)
     this.storage = 'saving'
-    this.saveTimer = setTimeout(() => void this.save(false), 450)
+    if (imagesChanged) void this.save(false)
+    else this.saveTimer = setTimeout(() => void this.save(false), 450)
   }
   async save(explicit = true) {
     const doc = this.doc
@@ -240,7 +288,10 @@ export class Studio {
           return
         }
       }
-      await this.store.replace(doc)
+      await this.store.replace(doc, { onCommit: () => this.library.accept(doc) })
+      this.workshop.cancel()
+      this.simulation.reset()
+      this.view.showColliders = false
       this.view.reset()
       session(activeKey, this.doc.id)
       this.unsavedSwitch = undefined
@@ -265,9 +316,28 @@ export class Studio {
     await this.open(pending.next, pending.autoplay, true)
     session(pendingKey, null)
   }
+  async demo(id: string, signal?: AbortSignal) {
+    const item = packaged.find((e) => e.id === id)
+    if (!item) return this.open(example(id), true)
+    const current = this.doc
+    const response = await fetch(import.meta.env.BASE_URL + 'examples/' + item.file, {
+      mode: 'same-origin',
+      redirect: 'error',
+      signal,
+    })
+    if (!response.ok)
+      throw Error('Could not download ' + item.name + '. Check your connection and try again.')
+    const doc = await importProject(await response.blob(), this.assets, signal)
+    signal?.throwIfAborted()
+    if (this.doc !== current)
+      throw Error('Project changed while loading the example. Review your edits before switching.')
+    return this.open({ ...doc, id: crypto.randomUUID(), revision: 0 }, true)
+  }
   async importFile(file: File) {
-    if (file.size > 16 * 1024 * 1024) throw Error('Choose a project smaller than 16 MiB.')
-    const doc = parseDocument(await file.text())
+    const current = this.doc
+    const doc = await importProject(file, this.assets)
+    if (this.doc !== current)
+      throw Error('Project changed during import. Review the current project before trying again.')
     await this.open({ ...doc, id: crypto.randomUUID(), revision: 0 })
   }
   show(sheet?: Sheet) {
@@ -400,6 +470,8 @@ export class Studio {
     clearTimeout(this.saveTimer)
     clearTimeout(this.noticeTimer)
     this.bridge?.dispose()
+    this.workshop.cancel()
+    this.simulation.dispose()
     this.store.cancel()
     this.model.dispose()
     this.view.dispose()

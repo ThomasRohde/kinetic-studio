@@ -15,6 +15,7 @@ export type Actor = 'human' | 'agent' | 'system'
 export interface EditOptions {
   expectedProjectId?: string
   expectedRevision?: number
+  expectedSelectionRevision?: number
   actor?: Actor
   label?: string
   signal?: AbortSignal
@@ -43,6 +44,7 @@ export type Prepare = (
 ) => Promise<PreparedEdit | void> | PreparedEdit | void
 export const MAX_HISTORY = 80
 export const MAX_HISTORY_BYTES = 64 * 1024 * 1024
+export const MAX_HISTORY_IMAGES = 128 * 1024 * 1024
 
 function assertRevision(doc: SceneDocument, options: EditOptions) {
   if (
@@ -64,6 +66,9 @@ function keepSelection(ids: readonly string[], doc: SceneDocument) {
   const { nodes } = plan(doc)
   return ids.filter((id) => nodes.has(id))
 }
+function sameSelection(a: readonly string[], b: readonly string[]) {
+  return a.length === b.length && a.every((v, i) => b[i] === v)
+}
 
 /** Optimistic atomic edits. The reducer never touches the renderer. The
  * prepare hook may stage geometry in a worker while the old scene remains live. */
@@ -75,6 +80,20 @@ export class SceneStore {
   private redoStack: Snapshot[] = []
   private pending = new Set<AbortController>()
   private epoch = 0
+  private selectionEpoch = 0
+  get selectionRevision() {
+    return this.selectionEpoch
+  }
+  private checkSelection(options: EditOptions) {
+    if (
+      options.expectedSelectionRevision !== undefined &&
+      options.expectedSelectionRevision !== this.selectionEpoch
+    )
+      throw new SceneError(
+        'selection_changed',
+        'Selection changed. Read scene_inspect with detail selection before editing those parts.',
+      )
+  }
   private lastRevision = new Map<string, number>()
 
   constructor(document: SceneDocument, prepare?: Prepare) {
@@ -110,12 +129,22 @@ export class SceneStore {
   get historyBytes() {
     return [...this.undoStack, ...this.redoStack].reduce((n, item) => n + item.bytes, 0)
   }
+  get historyImageBytes() {
+    const sizes = new Map<string, number>()
+    for (const entry of [...this.undoStack, ...this.redoStack])
+      for (const image of entry.doc.assets ?? []) sizes.set(image.hash, image.size)
+    return Array.from(sizes.values()).reduce((a, b) => a + b, 0)
+  }
 
   private remember(stack: Snapshot[], entry: Snapshot) {
     stack.push(entry)
     let bytes = this.historyBytes
     // Drop the farthest entry, preserving the nearest undo and redo first.
-    while (this.undoStack.length + this.redoStack.length > MAX_HISTORY || bytes > MAX_HISTORY_BYTES) {
+    while (
+      this.undoStack.length + this.redoStack.length > MAX_HISTORY ||
+      bytes > MAX_HISTORY_BYTES ||
+      this.historyImageBytes > MAX_HISTORY_IMAGES
+    ) {
       const longest = this.undoStack.length > this.redoStack.length ? this.undoStack : this.redoStack
       bytes -= longest.shift()!.bytes
     }
@@ -128,9 +157,11 @@ export class SceneStore {
   /** Non-historical view state is safe to change during a slow edit. */
   select(ids: readonly string[]) {
     const selection = Array.from(new Set(ids))
+    if (sameSelection(selection, this.doc.selection)) return
     for (const id of selection)
       if (!plan(this.doc).nodes.has(id)) throw new SceneError('not_found', `Unknown node "${id}".`)
     this.doc = requirePortableSize(freeze({ ...this.doc, selection }))
+    this.selectionEpoch++
     this.emit()
   }
 
@@ -144,6 +175,7 @@ export class SceneStore {
   async apply(commands: readonly Command[], options: EditOptions = {}): Promise<SceneDocument> {
     const previous = this.doc
     assertRevision(previous, options)
+    this.checkSelection(options)
     if (options.signal?.aborted) cancelled()
     const parsed = parse(commandsSchema, commands)
     if (parsed.every((c) => c.op === 'select')) {
@@ -196,7 +228,7 @@ export class SceneStore {
   }
 
   /** Open a validated new or previously saved document. Never reuse undo across projects. */
-  async replace(input: unknown, options: EditOptions = {}) {
+  async replace(input: unknown, options: EditOptions & { onCommit?: () => void } = {}) {
     assertRevision(this.doc, options)
     const candidate = parseDocument(input)
     const previous = this.doc
@@ -212,6 +244,7 @@ export class SceneStore {
         this.lastRevision.set(previous.id, previous.revision)
         this.undoStack = []
         this.redoStack = []
+        options.onCommit?.()
       },
       true,
     )
@@ -237,6 +270,7 @@ export class SceneStore {
           'Another edit committed while modeling. Inspect the new revision and retry.',
         )
       assertRevision(this.doc, options)
+      this.checkSelection(options)
       const current = this.doc
       if (replace && current !== previous)
         throw new SceneError('stale', 'The active view changed while opening a project. Retry the switch.')
@@ -261,6 +295,7 @@ export class SceneStore {
       staging?.commit?.()
       staging = undefined
       finalize()
+      if (replace || !sameSelection(this.doc.selection, next.selection)) this.selectionEpoch++
       this.doc = next
       this.epoch++
       return next

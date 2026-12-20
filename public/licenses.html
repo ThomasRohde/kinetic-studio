@@ -48,6 +48,16 @@
       merchantability or fitness for a particular purpose.
     </p>
     <!-- source-archives -->
+    <h2>Example projects and media</h2>
+    <p>
+      The studio includes original Sculta models, procedural finishes, renders, and an
+      <a href="./textures/walnut.png">AI-generated walnut image</a>. These accompany the studio under its GPL
+      terms to the extent rights apply.
+      <a href="https://github.com/ThomasRohde/kinetic-studio/blob/main/docs/provenance.md"
+        >Media sources and reproduction instructions</a
+      >
+      are included in the repository. Imported assets remain subject to their own terms.
+    </p>
     <h2>Build the studio</h2>
     <p>
       The <a href="https://github.com/ThomasRohde/kinetic-studio">studio repository</a> includes the editable
@@ -66,6 +76,17 @@
           >Rust and JavaScript sources</a
         >
         include the <code>build:wasm</code> script and Cargo lockfile.
+      </li>
+      <li>
+        Rapier 3D from Dimforge uses the Apache License 2.0. The optional solver loads the unmodified
+        <code>@dimforge/rapier3d-compat</code> 0.21.0 WASM payload. Its
+        <a
+          href="https://github.com/dimforge/rapier/tree/b716d375efc0201003f0cd9ef7168eee0b62c177/bindings/typescript"
+          >binding sources and build instructions</a
+        >
+        share a repository with the 0.36.0 Rust engine. The archive uses the published npm package’s
+        <code>gitHead</code>. Upstream omits a Cargo lockfile for this library. The Rust archive also includes
+        the eleven versioned registry crates identified in the shipped physics WASM.
       </li>
       <li>
         Three.js, React, React DOM, Scheduler and Zod use the MIT license. Lucide includes ISC and MIT

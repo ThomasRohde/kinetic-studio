@@ -1,0 +1,329 @@
+import { z } from 'zod'
+import {
+  idSchema,
+  materialSchema,
+  mapChannels,
+  mappingSchema,
+  SceneError,
+  type Material,
+  type Command,
+  type SceneDocument,
+  type ImageAsset,
+  type SceneStore,
+  type EditOptions,
+} from '../core'
+import { invalid } from '../core/errors'
+import { surfacePatch, solidSelection } from '../core/selection'
+import { assertAssetBudget, MAX_ASSET_BYTES, MAX_ASSETS, type AssetPool } from '../assets'
+import { recipes, resolveRecipe, walnut, walnutHash, type Channel } from './recipes'
+
+export const importFields = {
+  action: z.enum(['choose', 'walnut', 'inline', 'begin', 'append', 'finish', 'cancel', 'rename']),
+  name: z.string().trim().min(1).max(128).optional(),
+  replaceId: idSchema.optional(),
+  data: z
+    .string()
+    .max(262144)
+    .optional()
+    .describe(
+      'Raw base64. Inline up to 192 KiB. For binary adapters use begin, append at most 48 KiB per chunk, finish.',
+    ),
+  size: z.int().min(1).max(MAX_ASSET_BYTES).optional(),
+  offset: z.int().min(0).max(MAX_ASSET_BYTES).optional(),
+  transferId: idSchema.optional(),
+}
+export const materialFields = {
+  ids: z.array(idSchema).min(1).max(4000).optional(),
+  setId: idSchema.optional(),
+  preset: z.string().min(1).max(48).optional(),
+  patch: z
+    .looseObject({})
+    .optional()
+    .describe('Partial material including maps and mapping. Null channel clears a map.'),
+  copyFrom: idSchema.optional(),
+  reset: z.boolean().optional(),
+  editShared: z.boolean().optional(),
+  shareAs: idSchema.optional(),
+}
+const input = z.strictObject(importFields)
+const finishInput = z.strictObject(materialFields)
+type ImportRequest = z.output<typeof input>
+export type FinishInput = z.output<typeof finishInput>
+type Transfer = {
+  transferId: string
+  projectId: string
+  revision: number
+  offset: number
+  size: number
+  name: string
+  replaceId?: string
+  parts: Blob[]
+}
+const partial = materialSchema
+  .omit({ shared: true })
+  .partial()
+  .extend({
+    maps: z.partialRecord(z.enum(mapChannels), idSchema.nullable()).optional(),
+    mapping: mappingSchema.partial().optional(),
+  })
+export type SurfaceEdit = z.input<typeof partial>
+function unpack(data: string | undefined, limit: number) {
+  if (!data || data.length > (limit * 4) / 3 || data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
+    invalid('Expected padded raw base64, up to ' + limit + ' decoded bytes.')
+  const binary = atob(data)
+  return new Blob([Uint8Array.from(binary, (ch) => ch.charCodeAt(0))])
+}
+export function uses(d: SceneDocument, id: string) {
+  return d.nodes.filter((n) => Object.values(n.material?.maps ?? {}).includes(id))
+}
+export function targets(doc: SceneDocument, request: FinishInput, options: EditOptions) {
+  if (request.ids && request.setId) invalid('Choose IDs or a set, not both.')
+  if (!request.setId && !request.ids && options.expectedSelectionRevision === undefined)
+    invalid('Selection edits require selectionRevision. Read scene_inspect with detail selection first.')
+  const ids = request.setId
+    ? doc.selectionSets?.find((s) => s.id === request.setId)?.ids
+    : (request.ids ?? doc.selection)
+  if (!ids?.length) invalid('Select some objects or provide existing IDs or a named set.')
+  if (new Set(ids).size !== ids.length || solidSelection(doc, ids).length !== ids.length)
+    invalid('Provide unique solid IDs only. Expand assemblies first.')
+  return ids
+}
+
+export class Workshop {
+  private transfer?: Transfer
+  private expiry?: ReturnType<typeof setTimeout>
+  private work?: AbortController
+  busy = ''
+  constructor(
+    readonly pool: AssetPool,
+    private store: SceneStore,
+    private notify: () => void,
+    private choose: () => void,
+  ) {}
+  get upload() {
+    if (!this.transfer) return
+    const { name, offset, size } = this.transfer
+    return { name, offset, size }
+  }
+  private expire() {
+    clearTimeout(this.expiry)
+    if (this.transfer)
+      this.expiry = setTimeout(() => {
+        this.transfer = undefined
+        this.notify()
+      }, 120000)
+    this.notify()
+  }
+  cancel = () => {
+    this.work?.abort()
+    this.cancelTransfer()
+  }
+  cancelTransfer = () => {
+    if (!this.transfer) return
+    this.transfer = undefined
+    this.expire()
+  }
+  private async task<T>(
+    title: string,
+    original: EditOptions,
+    fn: (options: EditOptions & { signal: AbortSignal }) => Promise<T>,
+  ) {
+    if (this.work)
+      throw new SceneError(
+        'conflict',
+        'A surface edit is already running. Wait for it to finish or cancel it.',
+      )
+    const { id, revision } = this.store.getSnapshot()
+    const control = (this.work = new AbortController())
+    const signal = original.signal ? AbortSignal.any([original.signal, control.signal]) : control.signal
+    try {
+      this.busy = title
+      this.notify()
+      signal.throwIfAborted()
+      return await fn({ expectedProjectId: id, expectedRevision: revision, ...original, signal })
+    } catch (error) {
+      if (signal.aborted) throw new SceneError('cancelled', 'Surface edit cancelled.')
+      throw error
+    } finally {
+      this.busy = ''
+      this.work = undefined
+      this.notify()
+    }
+  }
+
+  // The actual bytes never enter the scene store, browser tool responses or history.
+  importImages(
+    files: { blob: Blob; name: string }[],
+    options: EditOptions = {},
+    replaceId?: string,
+    channel?: { ids: string[]; slot: Channel },
+    trustedWalnut = false,
+  ) {
+    return this.task('Importing images', options, async (opts) => {
+      if (!files.length || files.length > MAX_ASSETS) invalid('Choose 1–64 images.')
+      const doc = this.store.getSnapshot()
+      const current = doc.assets ?? []
+      if (replaceId && (files.length !== 1 || !current.some((a) => a.id === replaceId)))
+        invalid('Choose one file and an existing image to replace.')
+      const added: ImageAsset[] = [],
+        assets: ImageAsset[] = []
+      for (const file of files) {
+        const asset = await this.pool.register(file.blob, file.name, { id: replaceId, signal: opts.signal })
+        if (trustedWalnut && asset.hash !== walnutHash)
+          invalid('Unexpected walnut sample. Reopen the current release.')
+        const known = [...current, ...added].find((a) => a.hash === asset.hash)
+        if (known && replaceId && known.id !== replaceId)
+          invalid('This image is already in your project. Reuse “' + known.name + '” instead.')
+        if (!known) {
+          added.push(asset)
+          assertAssetBudget([...current.filter((a) => a.id !== replaceId), ...added])
+        }
+        assets.push(known ?? asset)
+      }
+      const commands: Command[] = added.map((asset) => ({ op: 'asset', asset }))
+      if (channel) {
+        if (files.length !== 1) invalid('Drop a single image on a channel.')
+        commands.push(...surfacePatch(doc, channel.ids, { maps: { [channel.slot]: assets[0].id } }))
+      }
+      if (commands.length)
+        await this.store.apply(commands, {
+          label: replaceId ? 'Replace image' : 'Import ' + files[0].name,
+          ...opts,
+        })
+      else if (this.store.getSnapshot().id !== doc.id || this.store.getSnapshot().revision !== doc.revision)
+        throw new SceneError('stale', 'Project changed during import.')
+      return { assets, reused: assets.length - added.length }
+    })
+  }
+  ingest = async (args: ImportRequest, options: EditOptions) => {
+    const doc = this.store.getSnapshot()
+    const { action, name, replaceId } = args
+    const signal = options.signal ?? new AbortController().signal
+    signal.throwIfAborted()
+    if (action === 'choose') {
+      if (replaceId) invalid('Use Replace in the image browser to select a replacement.')
+      this.choose()
+      return {
+        pending: true,
+        message: 'Choose an image in the editor, then inspect assets to get its ID and current revision.',
+      }
+    }
+    if (action === 'rename') {
+      const asset = doc.assets?.find((a) => a.id === replaceId)
+      if (!asset || !name) invalid('Provide the existing image as replaceId and a new name.')
+      await this.store.apply([{ op: 'asset', asset: { ...asset, name } }], {
+        label: 'Rename image',
+        ...options,
+      })
+      return { id: asset.id, name }
+    }
+    if (action === 'walnut')
+      return this.importImages(
+        [{ blob: await walnut(signal), name: name ?? 'Black walnut' }],
+        options,
+        replaceId,
+        undefined,
+        true,
+      )
+    if (action === 'inline')
+      return this.importImages(
+        [{ blob: unpack(args.data, 192 * 1024), name: name ?? 'Imported image' }],
+        options,
+        replaceId,
+      )
+    if (action === 'begin') {
+      if (!args.size || !name) invalid('Begin with name and size in bytes.')
+      if (this.transfer)
+        throw new SceneError('conflict', 'An image transfer is active. Finish or cancel it first.')
+      this.transfer = {
+        transferId: crypto.randomUUID(),
+        projectId: doc.id,
+        revision: doc.revision,
+        name,
+        replaceId,
+        offset: 0,
+        size: args.size,
+        parts: [],
+      }
+      this.expire()
+      return { transferId: this.transfer.transferId, offset: 0, maxBytes: 49152 }
+    }
+    const t = this.transfer
+    if (!t || t.transferId !== args.transferId || t.projectId !== doc.id)
+      invalid('Unknown or expired transfer. Start a new import.')
+    if (action === 'cancel') {
+      this.transfer = undefined
+      this.expire()
+      return { cancelled: true }
+    }
+    if (doc.revision !== t.revision)
+      throw new SceneError('stale', 'Project changed. Cancel and restart this transfer.')
+    if (action === 'append') {
+      if (args.offset !== t.offset) invalid('Send the next chunk at byte ' + t.offset + '.')
+      const part = unpack(args.data, 49152)
+      if (t.offset + part.size > t.size || t.parts.length >= 2048)
+        invalid('Transfer exceeds the declared byte count or 2048 chunks.')
+      t.parts.push(part)
+      t.offset += part.size
+      this.expire()
+      return { offset: t.offset, size: t.size }
+    }
+    if (t.offset !== t.size) invalid('Incomplete image. Send the remaining bytes before finish.')
+    this.transfer = undefined
+    this.expire()
+    return this.importImages([{ blob: new Blob(t.parts), name: t.name }], options, t.replaceId)
+  }
+
+  apply = async (request: FinishInput, options: EditOptions = {}) => {
+    const doc = this.store.getSnapshot()
+    const ids = targets(doc, request, options)
+    const { patch, copyFrom, preset, reset, editShared, shareAs } = request
+    if ([!!copyFrom, !!preset, !!reset, !!patch].filter(Boolean).length !== 1)
+      invalid('Choose one of patch, preset, copyFrom or reset.')
+    if ((editShared && !patch) || (shareAs && (patch || reset)))
+      invalid('Use editShared with patch. Use shareAs with a preset or copyFrom.')
+    const commands: Command[] = []
+    return this.task('Preparing finish', options, async (opts) => {
+      let label = 'Edit material'
+      if (patch) {
+        const change = partial.parse(patch)
+        commands.push(...surfacePatch(doc, ids, change, editShared))
+      } else {
+        let material: Material | null = null
+        if (copyFrom) {
+          const source = solidSelection(doc, [copyFrom])[0]
+          if (!source?.material) invalid('Copy from an existing solid with an explicit material.')
+          material = { ...source.material }
+          delete material.shared
+          label = 'Copy finish'
+        } else if (preset) {
+          const recipe = recipes.find((r) => r.id === preset)
+          if (!recipe) invalid('Unknown preset. See studio_describe topic materials.')
+          const { material: finish, added } = await resolveRecipe(
+            recipe,
+            this.pool,
+            doc.assets ?? [],
+            opts.signal,
+          )
+          for (const asset of added) commands.push({ op: 'asset', asset })
+          material = finish
+          label = recipe.name
+        } else label = 'Restore source finishes'
+        commands.push({
+          op: 'finish',
+          ids,
+          material: shareAs && material ? { ...material, shared: shareAs } : material,
+        })
+      }
+      const updated = await this.store.apply(commands, { label: label + ' · ' + ids.length, ...opts })
+      const changed = commands.flatMap((c) => (c.op === 'finish' ? c.ids : []))
+      return {
+        changed: changed.slice(0, 40),
+        count: changed.length,
+        addedImages: commands.filter((c) => c.op === 'asset').map((c) => c.asset.id),
+        revision: updated.revision,
+        projectId: updated.id,
+      }
+    })
+  }
+}

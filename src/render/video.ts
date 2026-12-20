@@ -25,6 +25,7 @@ export async function video(
   signal: AbortSignal,
   progress: (value: number) => void,
 ) {
+  signal.throwIfAborted()
   const { duration, fps } = doc.timeline
   const frames = Math.ceil(duration * fps)
   if (frames > 1800) throw Error('Use a shorter timeline or lower fps to stay within 1,800 frames.')
@@ -33,7 +34,7 @@ export async function video(
   const height = Math.max(2, 2 * Math.round(width / view.rig.aspect / 2))
   if (height > 2160)
     throw Error('Widen your viewport or reduce the export width. Maximum height is 2,160 px.')
-  const { basis, anchors } = cloneAssembly(view.model)
+  const { basis, anchors, dispose } = cloneAssembly(view.model)
   const root = basis.children[0]
   root.traverseVisible((o) => {
     if (o instanceof T.Mesh)
@@ -60,16 +61,17 @@ export async function video(
   const scene = new T.Scene()
   scene.add(root)
   const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
-  renderer.setSize(width, height, false)
-  renderer.toneMapping = view.renderer.toneMapping
-  renderer.toneMappingExposure = view.renderer.toneMappingExposure
-  const camera = new Rig(
-    renderer.domElement,
-    () => {},
-    () => {},
-  )
-  const lights = new LightStage(scene, renderer)
+  let camera: Rig | undefined, lights: LightStage | undefined
   try {
+    renderer.setSize(width, height, false)
+    renderer.toneMapping = view.renderer.toneMapping
+    renderer.toneMappingExposure = view.renderer.toneMappingExposure
+    camera = new Rig(
+      renderer.domElement,
+      () => {},
+      () => {},
+    )
+    lights = new LightStage(scene, renderer)
     const source = new CanvasSource(renderer.domElement, { codec, quality })
     output.addVideoTrack(source, { frameRate: fps })
     await output.start()
@@ -86,21 +88,18 @@ export async function video(
       if (i % 5 === 0) await new Promise((r) => setTimeout(r, 0))
     }
     source.close()
+    signal.throwIfAborted()
     await output.finalize()
+    signal.throwIfAborted()
     const type = mp4 ? 'video/mp4' : 'video/webm'
     return { ext: mp4 ? 'mp4' : 'webm', blob: new Blob([output.target.buffer!], { type }) }
   } catch (e) {
     await output.cancel().catch(() => {})
     throw e
   } finally {
-    root.traverseVisible((o) => {
-      if (o instanceof T.Mesh) {
-        o.geometry.dispose()
-        for (const m of [o.material].flat()) m.dispose()
-      }
-    })
-    camera.dispose()
-    lights.dispose()
+    dispose()
+    camera?.dispose()
+    lights?.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
   }

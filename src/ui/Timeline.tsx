@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   Play,
   Pause,
@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Activity,
   PanelBottomClose,
   DiamondPlus,
   Camera,
@@ -185,16 +186,11 @@ function Lane({ motion: m }: { motion: Motion }) {
     </div>
   )
 }
-function Ruler() {
+function useSeek() {
   const s = useStudio(),
     { duration, fps } = s.doc.timeline
-  const w = useRef<HTMLDivElement>(null)
-  const counts = [
-    0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 2400, 4800, 9600, 19200,
-  ]
-  const unit =
-    counts.find((n) => duration / n <= Math.max(3, (w.current?.clientWidth ?? 760) / 52)) ?? duration / 9
-  const seek = (e: PointerEvent<HTMLDivElement>) => {
+  return (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
     const el = e.currentTarget,
       r = el.getBoundingClientRect()
     const set = (x: number) =>
@@ -206,6 +202,70 @@ function Ruler() {
       el.onpointermove = el.onlostpointercapture = null
     }
   }
+}
+
+// Draw recorded height in the body's local frame. On level tracks prefer
+// the horizontal axis with the largest excursion. Never resample the bake.
+function SampleLane({ values, hz, duration }: { values: number[]; hz: number; duration: number }) {
+  const seek = useSeek()
+  const steps = values.length / 7 - 1
+  const trace = useMemo(() => {
+    const min = [Infinity, Infinity, Infinity],
+      max = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < values.length; i += 7)
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], values[i + k])
+        max[k] = Math.max(max[k], values[i + k])
+      }
+    const span = min.map((v, k) => max[k] - v)
+    const axis = span[2] > 0.01 ? 2 : span[0] > span[1] ? 0 : 1
+    let line = ''
+    const count = Math.min(steps, 500)
+    for (let j = 0; j <= count; j++) {
+      const i = Math.round((j * steps) / count),
+        value = values[7 * i + axis]
+      const y = span[axis] < 0.001 ? 10 : 18 - (16 * (value - min[axis])) / span[axis]
+      line += (j ? 'L' : 'M') + ((1000 * i) / steps).toFixed(2) + ' ' + y.toFixed(2)
+    }
+    return {
+      line,
+      label: 'Local ' + 'XYZ'[axis] + ' · ' + short(min[axis], 2) + ' to ' + short(max[axis], 2) + ' mm',
+    }
+  }, [values, steps])
+  return (
+    <div
+      className="lane simStrip"
+      onPointerDown={seek}
+      title={trace.label + ' · ' + hz + ' Hz · ' + steps + ' steps · Drag to seek'}
+    >
+      <svg
+        viewBox="0 0 1000 20"
+        preserveAspectRatio="none"
+        style={{ width: (100 * steps) / (hz * duration) + '%' }}
+        aria-hidden="true"
+      >
+        <path d={trace.line + 'L1000 20H0Z'} fill="currentColor" fillOpacity=".15" />
+        <path
+          d={trace.line}
+          fill="none"
+          stroke="currentColor"
+          vectorEffect="non-scaling-stroke"
+          strokeWidth="1.35"
+        />
+      </svg>
+    </div>
+  )
+}
+function Ruler() {
+  const s = useStudio(),
+    { duration } = s.doc.timeline
+  const w = useRef<HTMLDivElement>(null)
+  const counts = [
+    0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 2400, 4800, 9600, 19200,
+  ]
+  const unit =
+    counts.find((n) => duration / n <= Math.max(3, (w.current?.clientWidth ?? 760) / 52)) ?? duration / 9
+  const seek = useSeek()
   return (
     <div className="ruler" ref={w} onPointerDown={seek} role="group" aria-label="Seek timeline">
       {Array.from({ length: Math.floor(duration / unit) + 1 }, (_, i) => (
@@ -224,6 +284,9 @@ export function Timeline({ collapse }: { collapse: () => void }) {
     .filter((m) => !only || s.doc.selection.includes(m.targetId))
     .sort((a, b) => Number(a.kind === 'explode') - Number(b.kind === 'explode'))
   const name = new Map(nodes.map((n) => [n.id, n.name]))
+  const colors = new Map(nodes.map((n) => [n.id, n.material?.color]))
+  const recording = s.simulation.scene().physics?.bake
+  const recorded = recording?.tracks.filter((t) => !only || s.doc.selection.includes(t.targetId)) ?? []
   const selected = s.selected
   return (
     <section className="timeline pane">
@@ -269,11 +332,33 @@ export function Timeline({ collapse }: { collapse: () => void }) {
         <div className="trackRows" style={{ minHeight: '100%' }}>
           <div className="trackHeader">
             <button aria-pressed={only} onClick={() => filter(!only)}>
-              {only ? 'Selection' : 'All tracks'} · {rows.length}
+              {only ? 'Selection' : 'All tracks'} · {rows.length + recorded.length}
               <ChevronDown />
             </button>
             <Ruler />
           </div>
+          {recording &&
+            recorded.map((t) => (
+              <div
+                key={'physics-' + t.targetId}
+                className={'trackRow physicsTrack' + (s.doc.selection.includes(t.targetId) ? ' current' : '')}
+                style={{ '--trace': colors.get(t.targetId) ?? '#e6b365' } as React.CSSProperties}
+              >
+                <div className="trackName">
+                  <button
+                    onClick={() => {
+                      s.select(t.targetId)
+                      s.inspect('physics')
+                    }}
+                  >
+                    <Activity />
+                    <span>{name.get(t.targetId)}</span>
+                    <small>{s.simulation.previewing ? 'Preview' : 'Baked'}</small>
+                  </button>
+                </div>
+                <SampleLane values={t.values} hz={recording.hz} duration={s.doc.timeline.duration} />
+              </div>
+            ))}
           {rows.map((m) => {
             const Icon = motions[m.kind]
             return (
@@ -303,12 +388,15 @@ export function Timeline({ collapse }: { collapse: () => void }) {
               </div>
             )
           })}
-          {!rows.length && (
+          {!rows.length && !recorded.length && (
             <div className="empty tracksEmpty">
               {only ? 'No tracks on selection.' : 'Select a solid and add motion, or record camera keys.'}
             </div>
           )}
-          <div className="playArea" style={rows.length ? undefined : { bottom: 'auto', height: 27 }}>
+          <div
+            className="playArea"
+            style={rows.length || recorded.length ? undefined : { bottom: 'auto', height: 27 }}
+          >
             <Playhead />
           </div>
         </div>

@@ -26,6 +26,9 @@ import {
   Box,
   Link2,
   FileUp,
+  SquareDashedMousePointer,
+  MapPin,
+  SwatchBook,
 } from 'lucide-react'
 import { useStudio } from './state'
 import { IconButton, Menu, TextField } from './controls'
@@ -34,6 +37,8 @@ import type { Tool } from '../render/editing'
 
 const transforms = [
   ['select', 'Select (V)', MousePointer2],
+  ['marquee', 'Box select (B)', SquareDashedMousePointer],
+  ['pin', 'Place a reference pin (I)', MapPin],
   ['translate', 'Move (G)', Move3d],
   ['rotate', 'Rotate (R)', Rotate3d],
   ['scale', 'Scale (S)', Scaling],
@@ -77,6 +82,7 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
             { name: 'New project', icon: FilePlus2, key: 'Ctrl Alt N', click: () => s.show('new') },
             { name: 'Open project…', icon: FolderOpen, key: 'Ctrl O', click: () => s.show('library') },
             { name: 'Import project file…', icon: FileUp, click: () => input.current?.click() },
+            { name: 'Materials & images…', icon: SwatchBook, key: 'M', click: () => s.surfaces() },
             { name: 'Examples', icon: Box, click: () => s.show('examples') },
             { name: 'Save', icon: Save, key: 'Ctrl S', separator: true, click: save },
             { name: 'Save as…', icon: Files, key: 'Ctrl Shift S', click: () => s.show('saveAs') },
@@ -179,6 +185,15 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
         </button>
       </div>
       <div className="toolsRight">
+        <button
+          className="materialsButton"
+          aria-label="Materials & images (M)"
+          title="Materials & images (M)"
+          onClick={() => s.surfaces()}
+        >
+          <SwatchBook />
+          <span>Materials</span>
+        </button>
         <button
           aria-label="Manage site tools"
           title={ready ? s.status.count + ' WebMCP tools registered' : 'WebMCP site tools'}

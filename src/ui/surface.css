@@ -1,0 +1,253 @@
+.surfaceActions,
+.tilePair,
+.copyRow,
+.mapRow,
+.tick,
+.assetTop,
+.surfaceCategories {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.surfaceActions button:first-child,
+.assetTop .search,
+.copyRow select,
+.mapRow select {
+  flex: 1;
+  min-width: 0;
+}
+.tick {
+  cursor: pointer;
+  color: var(--mid);
+}
+.tick input {
+  flex: none;
+}
+.surfaceMore {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.surfaceMore summary {
+  cursor: pointer;
+  color: var(--mid);
+  font-weight: 550;
+}
+.surfaceMore summary:hover {
+  color: var(--mint);
+}
+.surfaceMore[open] > * + * {
+  margin-top: 9px;
+}
+.mapRow {
+  gap: 6px;
+  border-radius: 4px;
+}
+.mapRow.dropping {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+.mapRow span {
+  flex: 0 0 70px;
+}
+.mapRow .thumb {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  background-color: var(--base);
+  color: var(--muted);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.mapRow .thumb:hover {
+  color: var(--mint);
+  border-color: var(--mint);
+}
+.thumb img,
+.photo img,
+.imageCard img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.assetTop {
+  gap: 12px;
+}
+.assetTop .seg button {
+  padding: 0 14px;
+}
+.assetTop .search {
+  max-width: 320px;
+  margin-left: auto;
+}
+.surfaceCategories {
+  gap: 4px;
+}
+.surfaceCategories button {
+  height: 25px;
+  padding: 0 12px;
+  border-radius: 20px;
+  font-size: 11.5px;
+}
+.surfaceCategories button[aria-pressed='true'] {
+  color: var(--mint);
+  background: var(--selected);
+}
+.assetMain {
+  display: flex;
+  gap: 17px;
+  min-height: 145px;
+  height: min(455px, calc(92dvh - 245px));
+  overflow: hidden;
+}
+.swatchGrid {
+  display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+  align-content: start;
+  flex: 1;
+  min-width: 0;
+  gap: 9px 8px;
+  padding: 1px;
+}
+.swatchGrid .swatch {
+  flex-direction: column;
+  background: radial-gradient(ellipse at 50% 20%, #2b3038, var(--base));
+  gap: 7px;
+  height: auto;
+  padding: 8px 2px 9px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.swatchGrid .swatch[aria-pressed='true'] {
+  border-color: var(--mint);
+  box-shadow: inset 0 0 0 1px var(--mint);
+  color: var(--mint);
+}
+.swatch > img,
+.swatch > i {
+  width: min(90%, 102px);
+  height: auto;
+  aspect-ratio: 1;
+  display: block;
+  filter: drop-shadow(0 4px 5px #0007);
+}
+.swatch > i {
+  border-radius: 100%;
+  box-shadow:
+    inset -12px -18px 22px #0007,
+    inset 8px 8px 12px #fff3;
+  transform: scale(0.88);
+}
+.swatch > span {
+  display: block;
+  flex: none;
+  line-height: 16px;
+  max-width: 100%;
+  padding: 0 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 11.5px;
+}
+.assetMain .imageCard {
+  padding: 0 0 8px;
+  align-self: start;
+}
+.imageCard img {
+  width: 100%;
+  aspect-ratio: 1.28;
+  max-height: 142px;
+}
+.imageInfo {
+  width: 31%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border-left: 1px solid var(--line);
+  padding: 0 3px 4px 17px;
+}
+.imageInfo > * {
+  flex: none;
+}
+.photo {
+  height: clamp(84px, 24vh, 194px);
+  border-radius: 7px;
+  overflow: hidden;
+  background: repeating-conic-gradient(#2c3037 0 25%, #25292e 0 50%) 0 0/14px 14px;
+}
+.photo img {
+  object-fit: contain;
+}
+.assetFooter > div:first-child {
+  margin-right: auto;
+  min-width: 0;
+}
+.imageInfo .usage {
+  white-space: normal;
+  height: auto;
+  justify-content: start;
+  padding-left: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.noSurfaces {
+  grid-column: 1/-1;
+  color: var(--mid);
+}
+.noSurfaces > button {
+  width: 100%;
+  flex-direction: column;
+  white-space: normal;
+  height: min(40vh, 220px);
+  border: 1px dashed #576370;
+}
+.noSurfaces > button:hover {
+  border-color: var(--mint);
+}
+@media (max-height: 760px) {
+  .swatchGrid .swatch:not(.imageCard) {
+    gap: 5px;
+    padding-block: 6px;
+  }
+  .swatch:not(.imageCard) > img,
+  .swatch > i {
+    width: min(90%, 88px);
+  }
+}
+@media (max-width: 740px) {
+  .assetTop {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .assetTop .seg {
+    flex: 1 0 100%;
+  }
+  .assetMain {
+    min-height: 200px;
+    height: 45vh;
+  }
+  .imageInfo {
+    width: 50%;
+    padding-left: 9px;
+  }
+  .surfaceCategories {
+    overflow: auto;
+  }
+  .surfaceCategories button {
+    flex: none;
+  }
+  .assetMain.hasSidebar {
+    gap: 6px;
+  }
+  .assetFooter {
+    flex-wrap: wrap;
+  }
+  .assetFooter > div:first-child {
+    flex-basis: 100%;
+  }
+  .assetTop .search {
+    margin: 0;
+  }
+}

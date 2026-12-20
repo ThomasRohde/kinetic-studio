@@ -49,7 +49,7 @@ function fixture(overrides: Partial<AgentPorts> = {}) {
 describe('studio tool contracts', () => {
   it('keeps discovery descriptions stable, compact, schema-driven and independent of user labels', () => {
     const f = fixture({ store: new SceneStore(createDocument('UNTRUSTED_LABEL')) })
-    expect(new Set(f.inventory.map((t) => t.name)).size).toBe(12)
+    expect(new Set(f.inventory.map((t) => t.name)).size).toBe(15)
     expect(
       f.inventory
         .filter((t) => t.annotations.readOnlyHint)

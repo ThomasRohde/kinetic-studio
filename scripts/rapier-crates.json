@@ -1,0 +1,57 @@
+[
+  {
+    "name": "dlmalloc",
+    "version": "0.2.13",
+    "sha256": "9f5b01c17f85ee988d832c40e549a64bd89ab2c9f8d8a613bdf5122ae507e294"
+  },
+  {
+    "name": "ena",
+    "version": "0.14.4",
+    "sha256": "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
+  },
+  {
+    "name": "glam",
+    "version": "0.33.10",
+    "sha256": "928452f9c953e142b2f0973e4bd5f34445fcaa8069556ea97a3c9d34d15a4cf8"
+  },
+  {
+    "name": "glamx",
+    "version": "0.3.1",
+    "sha256": "28d74079318e3a077bd3d15faa90fde24fa37bb9f157f92f853e6019a15fd413"
+  },
+  {
+    "name": "hashbrown",
+    "version": "0.17.1",
+    "sha256": "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+  },
+  {
+    "name": "js-sys",
+    "version": "0.3.106",
+    "sha256": "7883d941dae510fb2d978fc3fe018c71c9e2892fd38854de3e8b92c2e5ad9cc5"
+  },
+  {
+    "name": "nalgebra",
+    "version": "0.35.0",
+    "sha256": "adc43a60c217b0c6ff46e47f26911015ad8d2e5a8be1af668c67e370d99a4346"
+  },
+  {
+    "name": "once_cell",
+    "version": "1.21.4",
+    "sha256": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+  },
+  {
+    "name": "parry3d",
+    "version": "0.31.1",
+    "sha256": "7b626edc0b497dba4bdf6e1e0797895294ed9f61dac2bd28cb5d34d37ad2ca7e"
+  },
+  {
+    "name": "smallvec",
+    "version": "1.16.2",
+    "sha256": "f9395f0f0eee849a9b707b2f06bb92a6a422090e2123bb2ef8e87a0e61892a8e"
+  },
+  {
+    "name": "web-time",
+    "version": "1.1.0",
+    "sha256": "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
+  }
+]

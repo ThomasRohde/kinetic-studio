@@ -192,6 +192,7 @@ export function TextField({
 }
 export function NumberField({
   value,
+  mixed = false,
   label,
   commit,
   min = -1e8,
@@ -201,6 +202,7 @@ export function NumberField({
   suffix,
 }: {
   value: number
+  mixed?: boolean
   label: string
   min?: number
   max?: number
@@ -214,7 +216,7 @@ export function NumberField({
   const clamp = (n: number) => Math.max(min, Math.min(max, n))
   const change = (v: string) => {
     const n = Number(v)
-    if (v.trim() && Number.isFinite(n) && Math.abs(value - clamp(n)) > 1e-10) commit(clamp(n))
+    if (v.trim() && Number.isFinite(n) && (mixed || Math.abs(value - clamp(n)) > 1e-10)) commit(clamp(n))
     set(undefined)
   }
   return (
@@ -250,13 +252,14 @@ export function NumberField({
         inputMode="decimal"
         aria-label={label}
         title={label}
-        value={draft ?? String(short(value, 4))}
+        value={draft ?? (mixed ? '' : String(short(value, 4)))}
+        placeholder={mixed ? 'Mixed' : undefined}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur()
           if (e.key === 'Escape') {
-            e.currentTarget.value = String(value)
+            e.currentTarget.value = mixed ? '' : String(value)
             e.currentTarget.blur()
             set(undefined)
           }

@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import { FileJson, Box, Image, Film, Code2, Clapperboard, Download } from 'lucide-react'
-import { serializeDocument } from '../core'
+import { exportProject } from '../assets'
 import { exportSculta } from '../geometry'
 import { errorMessage, type Studio, type ExportChoice } from '../studio'
 import { stillDimensions } from '../render/preview'
@@ -71,10 +71,14 @@ async function generate(
   progress: (p: number) => void,
 ) {
   const { doc } = s
+  if (s.simulation.previewing && format !== 'png')
+    throw Error(
+      'A physics preview is active. Bake it to include the motion, or reset the preview in Physics before exporting.',
+    )
   const { time, explode } = s.view.timeline()
   switch (format) {
     case 'project':
-      return { blob: new Blob([serializeDocument(doc)], { type: 'application/json' }), ext: 'kinetic.json' }
+      return exportProject(doc, s.assets)
     case 'glb':
     case 'animated': {
       const { exportGlb } = await import('../render/glb')
@@ -158,11 +162,28 @@ export function ExportDialog() {
           >
             <Icon />
             <strong>{label}</strong>
-            <small>{ext}</small>
+            <small>{key === 'project' && s.doc.assets?.length ? 'Kinetic package' : ext}</small>
           </button>
         ))}
       </div>
       <p>{formats.find((f) => f[0] === format)![4]}</p>
+      {s.simulation.previewing && format !== 'png' && (
+        <button
+          className="secondary"
+          onClick={() => {
+            s.show()
+            s.inspect('physics')
+          }}
+        >
+          Open Physics to bake or reset the preview
+        </button>
+      )}
+      {format === 'project' && !!s.doc.assets?.length && (
+        <small>
+          The .kinetic file includes all {s.doc.assets.length} original images with any embedded metadata,
+          including location.
+        </small>
+      )}
       {(format === 'png' || format === 'video') && (
         <label className="row">
           Resolution

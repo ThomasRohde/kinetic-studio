@@ -1,4 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
+import { applyBake } from '../physics/playback'
 import { invalid } from './errors'
 import { plan } from './graph'
 import {
@@ -126,6 +127,7 @@ export function evaluate(doc: SceneDocument, time: number, explode?: number): Fr
         for (let i = 0; i < 3; i++) pose.position[i] += m.offset[i] * k
       }
   }
+  if (doc.physics?.enabled && doc.physics.bake) applyBake(doc.physics.bake, time, transforms)
   return { transforms, camera }
 }
 

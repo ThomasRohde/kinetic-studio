@@ -29,10 +29,19 @@ import type { Studio } from '../studio'
 import { useStudio } from './state'
 import { IconButton, Menu, type Action } from './controls'
 import { nodeIcon } from './icons'
+import { SelectionMenu } from './Selection'
+import { descendants } from '../core/selection'
 
 export function objectActions(s: Studio, n: SceneNode): Action[] {
   return [
-    { name: 'Frame selection', icon: Focus, click: () => s.view.frame([n.id]), key: 'F' },
+    {
+      name: 'Frame selection',
+      icon: Focus,
+      click: () => s.view.frame(s.doc.selection.includes(n.id) ? s.doc.selection : [n.id]),
+      key: 'F',
+    },
+    { name: 'Select branch', icon: Layers3, click: () => s.store.select(descendants(s.doc, [n.id])) },
+    ...(n.parentId ? [{ name: 'Select parent', icon: Box, click: () => s.select(n.parentId!) }] : []),
     { name: 'Duplicate', icon: Copy, click: () => s.duplicate(n), key: 'Ctrl D' },
     { name: 'Linked copy', icon: Link2, click: () => s.duplicate(n, true) },
     {
@@ -86,7 +95,7 @@ function SceneTree() {
     }
     set(expanded)
     const frame = requestAnimationFrame(() =>
-      tree.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
+      tree.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }),
     )
     return () => cancelAnimationFrame(frame)
   }, [doc.selection])
@@ -101,6 +110,7 @@ function SceneTree() {
           role="treeitem"
           aria-expanded={hasKids ? expanded : undefined}
           aria-selected={selected}
+          aria-current={sel?.id === n.id}
           className={'treeRow' + (!n.visible || hidden ? ' faded' : '')}
           style={{ paddingLeft: 6 + depth * 14 }}
         >
@@ -132,7 +142,7 @@ function SceneTree() {
             onDoubleClick={() => s.view.frame([n.id])}
             onContextMenu={(e) => {
               e.preventDefault()
-              s.select(n.id)
+              if (!s.doc.selection.includes(n.id)) s.select(n.id)
               e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('[aria-haspopup]')?.click()
             }}
             onClick={(e) => s.select(n.id, e.shiftKey || e.ctrlKey || e.metaKey)}
@@ -173,6 +183,7 @@ function SceneTree() {
             onChange={(e) => filter(e.target.value)}
           />
         </label>
+        <SelectionMenu />
         <IconButton
           icon={folded.size ? ChevronsUpDown : ChevronsDownUp}
           label={folded.size ? 'Expand all' : 'Collapse all'}
@@ -182,6 +193,7 @@ function SceneTree() {
       <div
         className="tree scroll"
         ref={tree}
+        aria-multiselectable="true"
         role="tree"
         aria-label="Scene hierarchy"
         onClick={(e) => {

@@ -21,6 +21,10 @@ import './ui/layout.css'
 import './ui/inspector.css'
 import './ui/timeline.css'
 import './ui/dialogs.css'
+import './ui/selection.css'
+import { listenForImages } from './ui/Surface'
+import './ui/surface.css'
+import './ui/physics.css'
 
 type Side = 'left' | 'right' | 'bottom'
 const noop = () => () => {},
@@ -52,7 +56,10 @@ function shortcuts(s: Studio) {
     }
     if (s.presenting) return
     if (cmd) {
-      if (key === 'z') s.run(() => (e.shiftKey ? s.store.redo() : s.store.undo()))
+      if (key === 'a') s.store.select(s.doc.nodes.map((n) => n.id))
+      else if (key === 'i')
+        s.store.select(s.doc.nodes.filter((n) => !s.doc.selection.includes(n.id)).map((n) => n.id))
+      else if (key === 'z') s.run(() => (e.shiftKey ? s.store.redo() : s.store.undo()))
       else if (key === 'y') s.run(() => s.store.redo())
       else if (key === 'd' && s.selected) s.duplicate(s.selected)
       else if (key === 's') {
@@ -63,6 +70,9 @@ function shortcuts(s: Studio) {
       else return
     } else {
       switch (key) {
+        case 'm':
+          s.surfaces()
+          break
         case '?':
           s.show('shortcuts')
           break
@@ -95,6 +105,19 @@ function shortcuts(s: Studio) {
         case 'v':
           choose(s, 'select')
           break
+        case 'b':
+          choose(s, 'marquee')
+          break
+        case 'i':
+          choose(s, 'pin')
+          break
+        case 'h':
+          if (s.selected || e.shiftKey)
+            void s.edit(
+              [{ op: 'visibility', ids: s.doc.selection, mode: e.shiftKey ? 'all' : 'hide' }],
+              e.shiftKey ? 'Show all' : 'Hide selection',
+            )
+          break
         case 'g':
           choose(s, 'translate')
           break
@@ -111,7 +134,11 @@ function shortcuts(s: Studio) {
     e.preventDefault()
   }
   window.addEventListener('keydown', listener)
-  return () => window.removeEventListener('keydown', listener)
+  const stop = listenForImages(s)
+  return () => {
+    stop()
+    window.removeEventListener('keydown', listener)
+  }
 }
 function App() {
   const ref = useRef<HTMLCanvasElement>(null)

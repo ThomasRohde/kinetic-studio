@@ -7,7 +7,7 @@ test('400 parts, asset reuse and bounded history after 104 geometry changes', as
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   await go(page)
-  await expect.poll(async () => (await page.webmcp.tools()).length).toBe(12)
+  await expect.poll(async () => (await page.webmcp.tools()).length).toBe(15)
   const call = async (name, args = {}) => {
     const value = await page.webmcp.callTool(name, args)
     expect(value.ok, JSON.stringify(value).slice(0, 200)).toBe(true)

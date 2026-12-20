@@ -9,12 +9,13 @@ import {
   Save,
   Activity,
   ExternalLink,
+  Film,
   Box,
   Workflow,
   SquareDashed,
 } from 'lucide-react'
 import { createDocument } from '../core'
-import { examples, example } from '../examples'
+import { gallery } from '../examples'
 import { type Summary } from '../projects/library'
 import { type Studio, errorMessage } from '../studio'
 import { IconButton, Modal } from './controls'
@@ -94,7 +95,7 @@ function Library() {
       const leaving = s.doc
       if (s.storage !== 'saved' && !(await s.save(false)))
         throw Error('Save as a new project to keep your current work.')
-      const project = await s.library.load(id, kind)
+      const project = await s.library.stage(id, kind)
       if (leaving !== s.doc)
         throw Error('The current project changed. Review the latest edit before switching.')
       await s.open(
@@ -188,28 +189,41 @@ function Library() {
 function Examples() {
   const s = useStudio()
   const [error, fail] = useState('')
+  const [request, setRequest] = useState<AbortController>()
+  useEffect(() => () => request?.abort(), [request])
   const start = async (id: string) => {
+    const controller = new AbortController()
+    setRequest(controller)
+    fail('')
     try {
-      await s.open(example(id), true)
+      await s.demo(id, controller.signal)
     } catch (e) {
-      fail(errorMessage(e))
+      if (!controller.signal.aborted) fail(errorMessage(e))
+    } finally {
+      setRequest(undefined)
     }
   }
   return (
     <Modal title="Examples" wide onClose={() => s.show()}>
       <p>Open a fresh, editable project. Each model is built locally from Sculta solids.</p>
       <div className="examples">
-        {examples.map((e) => (
-          <button key={e.id} disabled={s.loading} onClick={() => start(e.id)}>
+        {gallery.map((e) => (
+          <button key={e.id} disabled={s.loading || !!request} onClick={() => start(e.id)}>
             <img alt="" src={import.meta.env.BASE_URL + 'examples/' + e.id + '.webp'} />
             <strong>{e.name}</strong>
             <span>{e.description}</span>
           </button>
         ))}
       </div>
-      {s.loading && <p role="status">Building geometry…</p>}
+      {(s.loading || request) && (
+        <p role="status">{s.loading ? 'Building geometry…' : 'Loading project and images…'}</p>
+      )}
       {error && <pre role="alert">{error}</pre>}
       <div className="actions">
+        <a target="_blank" rel="noreferrer" href={import.meta.env.BASE_URL + 'examples/cascade.mp4'}>
+          <Film />
+          Watch Cascade · 15 s
+        </a>
         <button className="secondary" onClick={() => s.show('new')}>
           <SquareDashed />
           Start blank
@@ -346,7 +360,7 @@ function Tools() {
       </strong>
       <p>
         {message ||
-          'A browser agent with permission can inspect the open scene, read its source and selection, capture renders, edit geometry and motion, and request exports. Downloads require your confirmation.'}
+          'An authorized agent can inspect the scene and selection, capture renders, edit geometry and motion, import images, apply materials and simulate physics. Confirm each requested export before download.'}
       </p>
       <p>
         Allow tools only for an agent you trust. Edits appear in Activity and share your undo history. This
@@ -376,7 +390,12 @@ function Tools() {
     </Modal>
   )
 }
+import { SelectionSets } from './Selection'
 const shortcuts = [
+  ['Box select · Place a pin', 'B   I'],
+  ['Select all · Invert', 'Ctrl A   Ctrl I'],
+  ['Hide selection · Show all', 'H   Shift H'],
+  ['Extend selection', 'Shift + click'],
   ['Select · Move · Rotate · Scale', 'V   G   R   S'],
   ['Add object', 'A'],
   ['Frame selection or scene', 'F'],
@@ -384,7 +403,7 @@ const shortcuts = [
   ['Previous or next frame', '←   →'],
   ['Go to start or end', 'Home   End'],
   ['Present · Exit', 'P   Esc'],
-  ['Multi-select', 'Shift + click'],
+  ['Materials & images', 'M'],
   ['Duplicate', 'Ctrl D'],
   ['Delete selection', 'Del'],
   ['Undo · Redo', 'Ctrl Z   Ctrl Shift Z'],
@@ -403,11 +422,11 @@ function About({ studio: s }: { studio: Studio }) {
     <>
       <div className="about">
         <img src={import.meta.env.BASE_URL + 'kinetic.svg'} alt="" />
-        Kinetic Studio <small>1.0</small>
+        Kinetic Studio <small>2.0.0</small>
       </div>
       <p>
-        Client-side solid modeling and motion with Sculta 0.4.7 and Three.js r187. Projects stay in this
-        browser unless you export them or authorize a browser agent.
+        Local 3D modeling with Sculta 0.4.7, Three.js r187 and Rapier 0.21.0. Projects stay in this browser
+        unless you export them or authorize a browser agent.
       </p>
       <div className="stats">
         {Object.entries({
@@ -422,6 +441,14 @@ function About({ studio: s }: { studio: Studio }) {
           Compiled: stats.completed,
           'Undo entries': s.store.history.length,
           'History bytes': s.store.historyBytes,
+          'History image bytes': s.store.historyImageBytes,
+          'Image bytes': s.doc.assets?.reduce((n, a) => n + a.size, 0) ?? 0,
+          'Image uploads': s.model.surfaceStats().uploads,
+          'Mapped shapes': s.model.surfaceStats().charts,
+          'Mapping bytes': s.model.surfaceStats().chartBytes,
+          'Physics workers': s.simulation.client.stats().workers,
+          'Physics starts': s.simulation.client.stats().workersStarted,
+          'Recorded steps': s.simulation.scene().physics?.bake?.steps ?? 0,
         }).map(([k, v]) => (
           <div className="row" key={k}>
             <span>{k}</span>
@@ -441,9 +468,14 @@ function About({ studio: s }: { studio: Studio }) {
     </>
   )
 }
+import { SurfaceBrowser } from './SurfaceBrowser'
 export function Dialogs() {
   const s = useStudio()
   switch (s.sheet) {
+    case 'sets':
+      return <SelectionSets />
+    case 'surfaces':
+      return <SurfaceBrowser />
     case 'source': {
       const node = s.sheetSelection.at(-1)
       return node?.geometry ? <SourceEditor node={node} /> : null

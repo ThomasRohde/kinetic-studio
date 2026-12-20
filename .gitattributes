@@ -4,3 +4,5 @@
 *.woff2 binary
 *.glb binary
 *.wasm binary
+*.kinetic binary
+*.mp4 binary

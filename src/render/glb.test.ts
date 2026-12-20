@@ -8,6 +8,7 @@ import { compileGeometry } from '../geometry/compile'
 import { Assembly } from './assembly'
 import { cloneAssembly, exportGlb } from './glb'
 import { exportSculta } from '../geometry/export'
+import { installImageFixture, paintFixture } from './surfaces/fixtures'
 
 // Node lacks FileReader. Use the same binary Blob path as the browser exporter.
 class BlobReader {
@@ -18,7 +19,10 @@ class BlobReader {
     this.onloadend?.()
   }
 }
-beforeAll(() => vi.stubGlobal('FileReader', BlobReader))
+beforeAll(() => {
+  vi.stubGlobal('FileReader', BlobReader)
+  installImageFixture()
+})
 afterAll(() => vi.unstubAllGlobals())
 
 const engine = await loadSculta()
@@ -130,6 +134,119 @@ function assertPose(root: T.Object3D, time: number, explode?: number) {
 }
 
 describe('GLB portability', () => {
+  it('round-trips an animated textured part with packed pixels, mirrored wrapping and baked UVs', async () => {
+    const { assets, material, read } = paintFixture()
+    const project = applyCommands(createDocument('Plating', 'plating'), [
+      ...assets.map((asset) => ({ op: 'asset' as const, asset })),
+      {
+        op: 'create',
+        node: { id: 'disc', name: 'Disc', geometry: { kind: 'cylinder', radius: 8, height: 2 }, material },
+      },
+      {
+        op: 'create',
+        node: {
+          id: 'link',
+          name: 'Linked',
+          sourceId: 'disc',
+          position: [24, 0, 0],
+          material: { ...material, mapping: { mode: 'cylindrical', rotation: -35 } },
+        },
+      },
+      { op: 'motion', motion: { kind: 'spin', id: 'spin', targetId: 'disc', speed: 60 } },
+      { op: 'timeline', patch: { duration: 0.5, fps: 12 } },
+    ])
+    const model = new Assembly(new InProcessGeometry(), read)
+    const mesh = (o: T.Object3D) =>
+      o.getObjectByProperty('isMesh', true) as T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial>
+    const rgba = (texture: T.Texture | null) => Array.from((texture!.image as { data: Uint8Array }).data)
+    try {
+      const staged = await model.prepare(project, signal)
+      staged.commit()
+      const live = mesh(model.parts.get('disc')!.solid!)
+      const linked = mesh(model.parts.get('link')!.solid!)
+      expect(live.geometry).toBe(linked.geometry)
+      expect(live.material.map!.source).toBe(linked.material.map!.source)
+      expect(live.material.map!.colorSpace).toBe(T.SRGBColorSpace)
+      expect(live.material.normalMap!.colorSpace).toBe(T.NoColorSpace)
+      const before = live.material.map!.matrix.clone()
+      const snapshot = cloneAssembly(model)
+      const preview = mesh(snapshot.anchors.get('disc')!)
+      expect(preview.material.map).not.toBe(live.material.map)
+      expect(preview.material.map!.source).toBe(live.material.map!.source)
+      expect(preview.material.map!.matrix.equals(before)).toBe(true)
+      snapshot.dispose()
+      expect(read).toHaveBeenCalledTimes(4)
+      for (const animated of [false, true]) {
+        const output = await exportGlb(project, model, { time: 0, animated, signal })
+        const loaded = await new GLTFLoader().parseAsync(await output.arrayBuffer(), '')
+        expect(loaded.animations).toHaveLength(animated ? 1 : 0)
+        const disc = mesh(loaded.scene.getObjectByName('Disc')!)
+        const restored = disc.material
+        expect(restored.transparent).toBe(true)
+        expect(restored.opacity).toBeCloseTo(0.8)
+        expect(restored.clearcoat).toBeCloseTo(0.4)
+        expect(restored.emissiveIntensity).toBeCloseTo(2)
+        expect(restored.aoMapIntensity).toBeCloseTo(0.4)
+        expect(restored.normalScale.toArray()).toEqual([0.6, -0.6])
+        expect(restored.map!.wrapS).toBe(T.MirroredRepeatWrapping)
+        expect(restored.map!.wrapT).toBe(T.MirroredRepeatWrapping)
+        expect(restored.map!.minFilter).toBe(T.LinearMipmapLinearFilter)
+        expect(rgba(restored.map)).toEqual([188, 188, 188, 64, 255, 255, 255, 128])
+        expect(rgba(restored.aoMap)).toEqual([11, 128, 199, 255])
+        expect(rgba(restored.normalMap)).toEqual([128, 191, 255, 255])
+        expect(rgba(restored.emissiveMap)).toEqual([0, 0, 0, 128, 255, 255, 255, 255])
+        expect(rgba(restored.metalnessMap)).toEqual([255, 128, 239, 255])
+        expect(restored.roughnessMap).toBe(restored.metalnessMap)
+        for (const [original, copy] of [
+          [live, disc],
+          [linked, mesh(loaded.scene.getObjectByName('Linked')!)],
+        ]) {
+          const src = original.geometry.getAttribute('uv'),
+            dst = copy.geometry.getAttribute('uv')
+          for (let i = 0; i < src.count; i++) {
+            const expected = new T.Vector2(src.getX(i), src.getY(i)).applyMatrix3(
+              original.material.map!.matrix,
+            )
+            expect(dst.getX(i)).toBeCloseTo(expected.x, 5)
+            expect(dst.getY(i)).toBeCloseTo(expected.y, 5)
+          }
+        }
+      }
+      expect(live.material.map!.matrix.equals(before)).toBe(true)
+      expect(rgba(live.material.map)).toEqual([0, 0, 0, 128, 255, 255, 255, 255])
+    } finally {
+      model.dispose()
+    }
+  })
+
+  it('exports a recorded dynamic body with no conventional motion tracks', async () => {
+    const values = Array.from({ length: 7 }, (_, step) => [2 * step, 0, -step * step, 0, 0, 0, 1]).flat()
+    const project = applyCommands(createDocument('Drop', 'drop'), [
+      {
+        op: 'create',
+        node: { id: 'ball', name: 'Ball', geometry: { kind: 'sphere', radius: 2, segments: 12 } },
+      },
+      { op: 'timeline', patch: { duration: 0.1, fps: 60 } },
+      { op: 'physics', patch: { enabled: true, hz: 60 } },
+      { op: 'body', body: { targetId: 'ball', type: 'dynamic', colliders: [{ kind: 'sphere', radius: 2 }] } },
+      { op: 'bake', bake: { steps: 6, hz: 60, tracks: [{ targetId: 'ball', values }] } },
+    ])
+    const model = await build(project)
+    try {
+      expect(project.motions).toHaveLength(0)
+      const blob = await exportGlb(project, model, { time: 0, animated: true, signal })
+      const loaded = await new GLTFLoader().parseAsync(await blob.arrayBuffer(), '')
+      const mixer = new T.AnimationMixer(loaded.scene)
+      mixer.clipAction(loaded.animations[0]).play()
+      mixer.setTime(0.05)
+      const pose = loaded.scene.getObjectByName('Ball')!.getWorldPosition(new T.Vector3())
+      expect(pose.distanceTo(new T.Vector3(0.006, -0.009, 0))).toBeLessThan(1e-8)
+      mixer.stopAllAction()
+    } finally {
+      model.dispose()
+    }
+  })
+
   it('respects per-instance color overrides and excludes hidden objects from export bounds', async () => {
     const project = applyCommands(createDocument('Vertex finishes', 'test'), [
       {

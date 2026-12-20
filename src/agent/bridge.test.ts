@@ -46,8 +46,8 @@ describe('simulated WebMCP registration', () => {
     Object.assign(window, { toolManager: { registerTool: fallback } })
     const bridge = connectAgent(f.ports)
     await vi.advanceTimersByTimeAsync(0)
-    expect(f.registry.size).toBe(12)
-    expect(f.status.at(-1)).toEqual({ status: 'ready', count: 12 })
+    expect(f.registry.size).toBe(15)
+    expect(f.status.at(-1)).toEqual({ status: 'ready', count: 15 })
     expect(fallback).not.toHaveBeenCalled()
     const captured = f.registry.get('scene_apply')!
     bridge.setEnabled(false)
@@ -70,7 +70,7 @@ describe('simulated WebMCP registration', () => {
     Object.assign(window, { toolManager: { registerTool } })
     const bridge = connectAgent(f.ports)
     await vi.advanceTimersByTimeAsync(0)
-    expect(registerTool).toHaveBeenCalledTimes(12)
+    expect(registerTool).toHaveBeenCalledTimes(15)
     const [tool, opts] = registerTool.mock.calls[0]
     expect(tool).toMatchObject({
       name: 'studio_describe',
@@ -122,7 +122,7 @@ describe('simulated WebMCP registration', () => {
     expect(f.status.at(-1)?.status).toBe('unsupported')
     document.modelContext = { registerTool: f.register }
     await vi.advanceTimersByTimeAsync(350)
-    expect(f.registry.size).toBe(12)
+    expect(f.registry.size).toBe(15)
     bridge.dispose()
   })
   it.each(['invocation', 'registration'])(

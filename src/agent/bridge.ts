@@ -118,12 +118,14 @@ export function connectAgent(ports: AgentPorts): AgentBridge {
       else {
         current?.abort()
         current = undefined
+        ports.workshop?.cancelTransfer()
         ports.status?.({ status: 'off', count: 0 })
       }
     },
     dispose() {
       disposed = true
       current?.abort()
+      ports.workshop?.cancelTransfer()
       timers.forEach((t) => window.clearTimeout(t))
       window.removeEventListener('focus', wake)
       window.removeEventListener('pageshow', wake)

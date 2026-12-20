@@ -5,6 +5,7 @@ import * as T from 'three'
  * screen footprint so highlights do not sparkle as the camera moves. */
 export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMaterial) {
   surface.onBeforeCompile = (shader) => {
+    shader.uniforms.uMapStrength = { value: surface.userData.mapIntensity ?? 1 }
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -15,9 +16,18 @@ export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMat
         '#include <begin_vertex>\nvMetalPoint=position*1000.; vRadius=normalMatrix*vec3(position.x,0.,position.z); vFace=abs(normal.y);',
       )
     shader.fragmentShader = shader.fragmentShader
+      // The sampled albedo is already linear. Only mix RGB, leaving a PNG's
+      // alpha independent of the selected color-map strength.
+      .replace(
+        '#include <map_fragment>',
+        T.ShaderChunk.map_fragment.replace(
+          'diffuseColor *= sampledDiffuseColor;',
+          'diffuseColor *= vec4(mix(vec3(1.),sampledDiffuseColor.rgb,uMapStrength),sampledDiffuseColor.a);',
+        ),
+      )
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vMetalPoint; varying vec3 vRadius; varying float vFace;',
+        '#include <common>\nuniform float uMapStrength; varying vec3 vMetalPoint; varying vec3 vRadius; varying float vFace;',
       )
       .replace(
         '#include <shadowmap_pars_fragment>',
@@ -49,7 +59,7 @@ export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMat
     `,
       )
   }
-  surface.customProgramCacheKey = () => 'kinetic-steel-1'
+  surface.customProgramCacheKey = () => 'kinetic-steel-2'
   return surface
 }
 

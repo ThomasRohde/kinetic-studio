@@ -1,14 +1,17 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { machined } from './finish'
-import { effectiveGeometry, type Material, type SceneDocument, type Transform, type Vec3 } from '../core'
+import { effectiveGeometry, type SceneDocument, type Transform, type Vec3 } from '../core'
 import { geometryKey, type GeometryClient, type GeometryDiagnostics } from '../geometry'
+import { SurfacePool, type SurfaceBinding, type MappingInfo, type ReadImage } from './surfaces'
 
 type Asset = { model: T.Group; diagnostics: GeometryDiagnostics }
 interface Part {
   anchor: T.Group
   origin: T.Group
   asset?: Asset
+  template?: T.Group
+  mapping?: MappingInfo
   solid?: T.Group
   finish?: T.MeshStandardMaterial
 }
@@ -48,38 +51,43 @@ export function assignPose(anchor: T.Object3D, origin: T.Object3D, t: Transform)
   anchor.scale.fromArray(t.scale)
 }
 
-function surface(part: Part, material: Material | null) {
-  if (!part.solid) return
-  if (material) {
-    if (!part.finish) {
-      part.finish = machined(new T.MeshStandardMaterial())
-      part.solid.traverse((o) => {
-        if (o instanceof T.Mesh) o.material = part.finish
-      })
-    }
-    part.finish.color.set(material.color)
-    part.finish.metalness = material.metalness
-    part.finish.roughness = material.roughness
-    part.finish.name = material.color
-  } else if (part.finish && part.asset) {
-    part.finish.dispose()
-    part.finish = undefined
-    part.solid.removeFromParent()
-    part.solid = part.asset.model.clone()
-    part.origin.add(part.solid)
+function surface(part: Part, binding: SurfaceBinding | undefined) {
+  const finish = binding?.finish
+  const fresh = part.template !== binding?.model || Boolean(part.finish && !finish)
+  if (fresh) {
+    part.template = binding?.model
+    part.solid?.removeFromParent()
+    part.solid = binding?.model.clone()
+    if (part.solid) part.origin.add(part.solid)
   }
+  if (finish && (fresh || part.finish !== finish))
+    part.solid?.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        o.material = finish
+        o.castShadow =
+          finish.opacity > 0.05 && (!(finish instanceof T.MeshPhysicalMaterial) || finish.transmission < 0.9)
+      }
+    })
+  part.mapping = binding?.mapping
+  part.finish = finish
 }
 
 export class Assembly {
   readonly root = new T.Group()
   readonly parts = new Map<string, Part>()
   private assets = new Map<string, Asset>()
+  private surfaces = new SurfacePool()
   private loader = new GLTFLoader()
   builds = 0
-  constructor(readonly client: GeometryClient) {
+  constructor(
+    readonly client: GeometryClient,
+    private readImage?: ReadImage,
+  ) {
     this.root.name = 'Kinetic Studio'
   }
   diagnostics = (id: string) => this.parts.get(id)?.asset?.diagnostics
+  mapping = (id: string) => this.parts.get(id)?.mapping
+  surfaceStats = () => this.surfaces.stats()
   get assetCount() {
     return this.assets.size
   }
@@ -94,15 +102,20 @@ export class Assembly {
   /** Compiling is speculative. No changes to the attached scene until every part
    * has evaluated and the document store confirms that the revision still matches. */
   prepare = async (doc: SceneDocument, signal: AbortSignal) => {
+    signal.throwIfAborted()
     const staged = new Map<string, Asset>()
+    const surfaces = new SurfacePool(doc.assets, this.readImage)
+    const bindings = new Map<string, SurfaceBinding>()
     const byId = new Map<string, Asset>()
     const cleanup = () => {
+      if (surfaces !== this.surfaces) surfaces.dispose(this.surfaces)
       for (const asset of staged.values()) disposeAsset(asset)
       staged.clear()
     }
     try {
       let geometryBytes = 0,
         triangles = 0
+      surfaces.preflight(doc.nodes)
       for (const node of doc.nodes) {
         const definition = effectiveGeometry(doc, node)
         if (!definition) continue
@@ -125,6 +138,8 @@ export class Assembly {
         if (triangles > 6_000_000)
           throw Error('This edit exceeds six million triangles. Use fewer segments or instances.')
         byId.set(node.id, asset)
+        bindings.set(node.id, await surfaces.bind(node.id, asset.model, node.material, signal, this.surfaces))
+        signal.throwIfAborted()
       }
     } catch (error) {
       cleanup()
@@ -135,7 +150,10 @@ export class Assembly {
       commit: () => {
         for (const [key, asset] of staged) this.assets.set(key, asset)
         staged.clear()
-        this.reconcile(doc, byId)
+        this.reconcile(doc, byId, bindings)
+        surfaces.adoptSamplers(this.surfaces)
+        this.surfaces.dispose(surfaces)
+        this.surfaces = surfaces
         const used = new Set(byId.values())
         for (const [key, asset] of this.assets)
           if (!used.has(asset)) {
@@ -146,12 +164,11 @@ export class Assembly {
     }
   }
 
-  private reconcile(doc: SceneDocument, assets: Map<string, Asset>) {
+  private reconcile(doc: SceneDocument, assets: Map<string, Asset>, bindings: Map<string, SurfaceBinding>) {
     const ids = new Set(doc.nodes.map((n) => n.id))
     for (const [id, p] of this.parts)
       if (!ids.has(id)) {
         p.anchor.removeFromParent()
-        p.finish?.dispose()
         this.parts.delete(id)
       }
     // Detach changed parents before reattaching so a parent/child swap is safe.
@@ -167,16 +184,8 @@ export class Assembly {
         p.anchor.removeFromParent()
       p.anchor.visible = node.visible
       p.anchor.name = node.name
-      const asset = assets.get(node.id)
-      if (p.asset !== asset) {
-        p.solid?.removeFromParent()
-        p.finish?.dispose()
-        p.finish = undefined
-        p.asset = asset
-        p.solid = asset?.model.clone()
-        if (p.solid) p.origin.add(p.solid)
-      }
-      surface(p, node.material)
+      p.asset = assets.get(node.id)
+      surface(p, bindings.get(node.id))
     }
     for (const n of doc.nodes) {
       const p = this.parts.get(n.id)!
@@ -205,7 +214,7 @@ export class Assembly {
     return bounds
   }
   dispose() {
-    for (const p of this.parts.values()) p.finish?.dispose()
+    this.surfaces.dispose()
     for (const asset of this.assets.values()) disposeAsset(asset)
     this.assets.clear()
     this.root.clear()

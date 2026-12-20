@@ -29,6 +29,7 @@ $env:CHECK_FFMPEG = '1'
 npm run test:browser
 ```
 
+- [Phase two](../tests/browser/phase2.spec.mjs) exercises selection conflicts, actual image transport, clean-profile import, a moving gate, obstruction repair, recording and GLB export. [Manual authoring](../tests/browser/authoring.spec.mjs) disables site tools for pins, marquee, multi-editing, images, bodies and joints. The file-event fixtures are synthetic. [Cascade](../tests/browser/cascade.spec.mjs) opens the package, checks the worker boundary, reruns the physical circuit, scrubs the result and exports animation.
 - [Manual tests](../tests/browser/manual.spec.mjs) disable WebMCP and use visible UI controls, including a two-tab conflict and recovery.
 - [Native WebMCP](../tests/browser/native.spec.mjs) uses Playwright's browser-provided WebMCP client. The [shared journey](../tests/host/journey.mjs) reads only command data from Atlas, starts empty and calls the public tools for modeling and inspection. UI automation handles user selection, camera navigation, save, reopen and download confirmation.
 - [Cobalt](../tests/browser/cobalt.spec.mjs) imports the actual [project file](examples/Cobalt.kinetic.json) authored in ChatGPT's in-app browser. It validates the solids, edits the sun with native browser tools and tests the human-facing activity and undo controls. Running this test does not launch ChatGPT.
@@ -41,6 +42,8 @@ Browser traces, project downloads and disposable profiles are ignored by Git. Ke
 ## Extension points
 
 - To add a parametric primitive, update [geometry/schema.ts](../src/geometry/schema.ts), the source generator, the Object form and the geometry examples exposed by `studio_describe`. Advanced operations can already use the source kind.
+- New finishes belong in [recipes](../src/surface/recipes.ts). Provide provenance and keep each projection consistent between live rendering and GLB. New image transports go through Workshop validation. Never put bytes into the scene document.
+- New physical shapes need schema, budgets, initial preparation, worker, wire diagnostics and inspector tests. Exercise cancellation, cross-field validation and recording invalidation.
 - To add motion, extend the discriminated track union, graph dependency validation, pure evaluator, authoring controls, tool guide and tests. Verify random seek order, nested pivots, animation sampling and JSON round trips.
 - Keep host-specific bindings in [bridge.ts](../src/agent/bridge.ts). Do not expose the store on the window, run agent JavaScript or accept arbitrary file paths. Every new write must check the project ID and revision.
 
@@ -58,13 +61,16 @@ The browser downloads executable JavaScript and a GPL-licensed WASM engine. This
 
 **About & licenses** opens [the source page](https://thomasrohde.github.io/kinetic-studio/licenses.html). The release process copies the GPL, [third-party notices](../public/third-party.txt) and these downloadable archives to the same site.
 
-| Archive                   | Contents                                                                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kinetic-studio.tar.gz`   | The deployed Git commit, including TypeScript, tests, configuration and build scripts.                                                                 |
-| `sculta-0.4.7.tar.gz`     | Rust workspace and build instructions from [the release commit](https://github.com/wrong-nebula/sculta/tree/72f85d57e766fcaab7cf7d23e638c77cd653566a). |
-| `rust-crates.tar.gz`      | The registry crate archives pinned by that workspace's Cargo.lock.                                                                                     |
-| `runtime-packages.tar.gz` | Exact installed runtime packages, including the unmodified WASM, Three.js source, Mediabunny TypeScript, bundled fonts, icons and package licenses.    |
+| Archive                   | Contents                                                                                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kinetic-studio.tar.gz`   | The deployed Git commit, including TypeScript, tests, configuration and build scripts.                                                                                                                       |
+| `sculta-0.4.7.tar.gz`     | Rust workspace and build instructions from [the release commit](https://github.com/wrong-nebula/sculta/tree/72f85d57e766fcaab7cf7d23e638c77cd653566a).                                                       |
+| `rapier-0.21.0.tar.gz`    | [Rapier upstream source](https://github.com/dimforge/rapier/tree/b716d375efc0201003f0cd9ef7168eee0b62c177), including the Rust workspace and TypeScript binding generator for the pinned 0.21.0 npm package. |
+| `rust-crates.tar.gz`      | The registry crate archives pinned by Sculta's Cargo.lock and the additional crates identifiable in the shipped Rapier WASM.                                                                                 |
+| `runtime-packages.tar.gz` | Exact installed runtime packages, including the unmodified WASM, Three.js source, Mediabunny TypeScript, bundled fonts, icons and package licenses.                                                          |
 
 [distribution.mjs](../scripts/distribution.mjs) verifies the upstream archive and registry crate digests, checks the notices and builds these archives without running downloaded source. If an archive changes, verify the upstream contents and regenerate notices before accepting a new digest. Keep the corresponding source accessible for as long as you distribute the binaries. A plain development build does not produce the release archives.
 
-To rebuild the engine separately, see the upstream `package.json` script `build:wasm`. Install the Rust toolchain specified by that workspace and the `wasm32-unknown-unknown` target, then run the upstream script in a POSIX shell. It uses the locked Cargo graph, a WASM-specific release profile and optional Binaryen optimization. The studio uses the published binary without modification.
+The optional physics worker imports the published Apache-2.0 [compat package](https://rapier.rs/docs/user_guides/javascript/getting_started_js/) with embedded WASM. The runtime archive carries the exact distributed files. The upstream checkout includes the generator and build instructions in `bindings/typescript`. It does not publish a lockfile for the full Rust dependency graph used to compile that WASM. See [provenance](provenance.md) for what the release verifies.
+
+To rebuild the Sculta engine separately, see the upstream `package.json` script `build:wasm`. Install the Rust toolchain specified by that workspace and the `wasm32-unknown-unknown` target, then run the upstream script in a POSIX shell. It uses the locked Cargo graph, a WASM-specific release profile and optional Binaryen optimization. The studio uses the published binary without modification.

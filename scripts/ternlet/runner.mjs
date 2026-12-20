@@ -62,7 +62,8 @@ createInterface({ input: proc.stdout, crlfDelay: Infinity }).on('line', (line) =
   if (msg.error) call.reject(new Error(String(msg.error.message).slice(0, 800)))
   else call.resolve(msg.result)
 })
-const isSiteTool = (name) => /^(studio_|scene_|geometry_|motion_|timeline_|camera_|project_)/.test(name)
+const isSiteTool = (name) =>
+  /^(studio_|scene_|geometry_|motion_|timeline_|camera_|project_|asset_|material_|simulation_)/.test(name)
 async function tools() {
   const { tools } = await request('tools/list')
   return tools.filter((tool) => isSiteTool(tool.name))
@@ -100,7 +101,7 @@ try {
   const hello = await request('initialize', {
     protocolVersion: '2025-11-25',
     capabilities: {},
-    clientInfo: { name: 'kinetic-studio-journey', version: '1.0.0' },
+    clientInfo: { name: 'kinetic-studio-journey', version: '2.0.0' },
   })
   console.log('Ternlet MCP server', hello.serverInfo, hello.protocolVersion)
   assert(hello.capabilities?.tools)

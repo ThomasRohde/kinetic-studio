@@ -1,4 +1,5 @@
-export type SceneErrorCode = 'invalid' | 'stale' | 'cancelled' | 'not_found' | 'conflict' | 'history'
+export type SceneErrorCode =
+  'invalid' | 'stale' | 'selection_changed' | 'cancelled' | 'not_found' | 'conflict' | 'history'
 
 export class SceneError extends Error {
   constructor(

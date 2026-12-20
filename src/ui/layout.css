@@ -633,6 +633,15 @@ canvas {
   bottom: 12px;
   right: 12px;
 }
+@media (max-width: 1280px) {
+  .materialsButton span {
+    display: none;
+  }
+  .toolsRight .materialsButton {
+    width: 30px;
+    padding: 0;
+  }
+}
 @media (max-width: 1150px) {
   .toolbar .brand span,
   .toolsRight .siteTools span,

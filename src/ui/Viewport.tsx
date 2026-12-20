@@ -160,7 +160,18 @@ function Feedback({ openActivity, logVisible }: { openActivity: () => void; logV
           )}
         </button>
       )}
-      {s.store.busy && (
+      {(s.workshop.busy || s.workshop.upload) && (
+        <button className="toast" onClick={s.workshop.cancel}>
+          <LoaderCircle className="spin" />
+          {s.workshop.busy ||
+            'Receiving image · ' +
+              Math.round((100 * s.workshop.upload!.offset) / s.workshop.upload!.size) +
+              '%'}{' '}
+          · Cancel
+          <X />
+        </button>
+      )}
+      {s.store.busy && !s.workshop.busy && (
         <button className="toast" onClick={() => s.store.cancel()}>
           <LoaderCircle className="spin" />
           Modeling · Cancel
@@ -249,6 +260,28 @@ export function Overlay({ panels }: { panels: PanelControls }) {
             />
           )}
           {axes && <Compass />}
+          {s.doc.pins?.length ? (
+            <div className="pinLayer">
+              {s.doc.pins.map((pin, i) => (
+                <button
+                  type="button"
+                  className="pinMark"
+                  key={pin.id}
+                  aria-label={pin.name}
+                  title={pin.name + ' · ' + pin.targetId}
+                  onClick={() => s.show('sets')}
+                  ref={(el) => {
+                    if (el) {
+                      edit.pinLabels.set(pin.id, el)
+                      s.view.invalidate()
+                    } else edit.pinLabels.delete(pin.id)
+                  }}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {!panels.bottom && (
             <IconButton
               icon={PanelBottomOpen}
@@ -298,11 +331,16 @@ export function StatusBar({ panels }: { panels: PanelControls }) {
       <i className="sep" />
       <span className="orbitHint">
         <Orbit />
-        Drag to orbit · Right-drag to pan · Scroll to zoom
+        {s.view.edit.tool === 'pin'
+          ? 'Click a surface to place a pin · Esc to leave'
+          : s.view.edit.tool === 'marquee'
+            ? 'Drag across part centers · Shift to add · Esc to leave'
+            : 'Drag to orbit · Shift-click to add · Scroll to zoom'}
       </span>
       {s.selected && (
         <span className="statusSelection">
           <MousePointer2 />
+          {s.doc.selection.length > 1 ? s.doc.selection.length + ' selected · ' : ''}
           {s.selected.name}
         </span>
       )}
