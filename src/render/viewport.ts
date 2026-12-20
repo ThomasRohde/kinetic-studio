@@ -5,6 +5,7 @@ import { Rig, type presets } from './rig'
 import type { Assembly } from './assembly'
 import { LightStage } from './lights'
 import { Editing } from './editing'
+import { PlaybackBudget, stillDimensions } from './preview'
 
 export class Viewport {
   readonly edit: Editing
@@ -18,6 +19,8 @@ export class Viewport {
   private lastDoc?: SceneDocument
   private lastExplode?: number
   private last = performance.now()
+  private budget = new PlaybackBudget()
+  private previewLevel = 0
   private time: TimelineState = { playing: false, time: 0, speed: 1 }
   private listeners = new Set<() => void>()
   private unsubscribe: () => void
@@ -110,7 +113,13 @@ export class Viewport {
       this.emit()
       this.dirty = true
     }
-    if (this.dirty) this.draw()
+    if (this.dirty) {
+      this.previewLevel = this.budget.sample(dt, this.time.playing, !document.hidden)
+      const ratio = Math.min(2, window.devicePixelRatio) * [1, 0.75, 0.5][this.previewLevel]
+      if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio)
+      this.lights.preview(this.previewLevel)
+      this.draw()
+    }
   }
   draw() {
     const doc = this.store.getSnapshot()
@@ -134,14 +143,15 @@ export class Viewport {
     this.edit.render()
     this.dirty = false
   }
-  capture = async (width: number, signal: AbortSignal) => {
+  capture = async (requested: number, signal: AbortSignal) => {
     signal.throwIfAborted()
     this.draw()
     const r = this.renderer
     const dpr = r.getPixelRatio()
-    const height = Math.max(1, Math.min(4096, Math.round((width * this.height) / this.width)))
+    const { width, height } = stillDimensions(requested, this.width / this.height)
     const wasClean = this.edit.clean
     try {
+      this.lights.preview(0)
       r.setPixelRatio(1)
       r.setSize(width, height, false)
       this.edit.clean = true
@@ -149,6 +159,7 @@ export class Viewport {
       return this.canvas.toDataURL('image/png')
     } finally {
       this.edit.clean = wasClean
+      this.lights.preview(this.previewLevel)
       r.setPixelRatio(dpr)
       this.resizeToCanvas()
       this.draw()

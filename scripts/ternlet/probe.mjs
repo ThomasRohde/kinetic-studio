@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // Scope this probe to registration and read-only capture. Never print image bytes.
-export async function run({ tools, callTool }) {
+export async function run({ tools, callTool, screenshot }) {
   const inventory = await tools()
   const names = new Set(inventory.map((tool) => tool.name))
   for (const name of [
@@ -35,6 +35,14 @@ export async function run({ tools, callTool }) {
   assert.equal(summary.revision, description.revision)
   assert.equal(summary.preview, false)
   const capture = await callTool('scene_capture', { inline: true, width: 256 })
+  const tabCapture = await screenshot?.()
+  const nativeImage = tabCapture?.content?.find((b) => b.type === 'image' && b.mimeType === 'image/png')
+  console.log('Native tab screenshot blocks', tabCapture?.content?.map((b) => b.type) ?? 'unavailable')
+  if (nativeImage) {
+    const png = Buffer.from(nativeImage.data, 'base64')
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    console.log('Native tab PNG', png.readUInt32BE(16), 'x', png.readUInt32BE(20), 'bytes', png.byteLength)
+  }
   const blocks = capture.content ?? []
   const image = blocks.find((b) => b.type === 'image' && b.mimeType === 'image/png')
   const wrapped = blocks

@@ -56,6 +56,15 @@ export class LightStage {
     renderer.shadowMap.type = T.VSMShadowMap
     this.scene.add(key, key.target, this.rim, this.floor)
   }
+  preview(level: number) {
+    const shadow = this.key.shadow
+    const size = [1024, 640, 384][level]
+    if (size === shadow.mapSize.x) return
+    shadow.mapSize.set(size, size)
+    shadow.map?.setSize(size, size)
+    shadow.radius = 4 * (size / 1024)
+    shadow.blurSamples = [8, 6, 4][level]
+  }
   update(light: Lighting, box: T.Box3) {
     const { center, radius } = box.getBoundingSphere(new T.Sphere())
     const r = radius > 0 ? radius : 45

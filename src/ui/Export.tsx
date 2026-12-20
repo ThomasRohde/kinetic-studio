@@ -3,6 +3,7 @@ import { FileJson, Box, Image, Film, Code2, Clapperboard, Download } from 'lucid
 import { serializeDocument } from '../core'
 import { exportSculta } from '../geometry'
 import { errorMessage, type Studio, type ExportChoice } from '../studio'
+import { stillDimensions } from '../render/preview'
 import { Modal } from './controls'
 import { useStudio } from './state'
 
@@ -107,7 +108,7 @@ export function ExportDialog() {
   const s = useStudio()
   const [format, pick] = useState<ExportChoice>(s.exportRequest)
   const [error, fail] = useState('')
-  const [width, resolution] = useState(1920)
+  const [width, resolution] = useState(format === 'video' ? 1280 : 1920)
   const [selection, limit] = useState(false)
   const [progress, set] = useState<number>()
   const control = useRef<AbortController | null>(null)
@@ -164,11 +165,15 @@ export function ExportDialog() {
       <p>{formats.find((f) => f[0] === format)![4]}</p>
       {(format === 'png' || format === 'video') && (
         <label className="row">
-          Image width
+          Resolution
           <select disabled={busy} value={width} onChange={(e) => resolution(+e.target.value)}>
             {(format === 'png' ? [960, 1280, 1920, 2560, 3840, 4096] : [640, 960, 1280, 1920]).map((w) => (
               <option key={w} value={w}>
-                {w} px
+                {format === 'png'
+                  ? stillDimensions(w, s.view.rig.aspect).width +
+                    ' × ' +
+                    stillDimensions(w, s.view.rig.aspect).height
+                  : w + ' × ' + Math.max(2, 2 * Math.round(w / s.view.rig.aspect / 2))}
               </option>
             ))}
           </select>

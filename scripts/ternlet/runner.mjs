@@ -132,7 +132,15 @@ try {
     inventory.map((t) => t.name),
   )
   assert(inventory.some((t) => t.name === 'studio_describe'))
-  await run({ tools, callTool, page, out })
+  // Only the visual probe opts into this separate native observation. The
+  // modeling journey still makes agent edits exclusively through site tools.
+  const screenshot = async () => {
+    const inventory = await request('tools/list')
+    if (!inventory.tools.some((t) => t.name === 'browser_capture_screenshot')) return
+    assert(matches(page.url()), 'Studio navigation changed before capture.')
+    return raw('browser_capture_screenshot')
+  }
+  await run({ tools, callTool, page, out, screenshot })
 } finally {
   proc.stdin.end()
   const hardStop = setTimeout(() => proc.kill(), 2500)
