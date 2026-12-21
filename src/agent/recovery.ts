@@ -57,6 +57,9 @@ function suggestion(bad: unknown, choices: string[]) {
   return match
 }
 export function topicFor(tool: string, path = '') {
+  // Capture takes a complete lighting rig. Its background is unrelated to
+  // a validation ground plane, and its materials view is an inspection mode.
+  if (tool === 'scene_capture') return 'perception'
   if (/weather|procedural|shading|regions?|clearcoat/i.test(path)) return 'surfaces'
   if (/profiles?|parameter|expression/.test(path) && !/sound/.test(tool)) return 'profiles'
   if (/shot|bookmark/.test(path)) return 'shots'
@@ -69,11 +72,10 @@ export function topicFor(tool: string, path = '') {
   if (/geometry|operations/.test(tool + path)) return 'geometry'
   if (/motion|keys|interpolation|pingPong/.test(tool + path)) return 'motion'
   if (/body|collider|joint|simulation|physics/.test(tool + path)) return 'physics'
+  if (/lighting|bloom|exposure|elevation|envIntensity|background/.test(tool + path)) return 'lighting'
   if (/validate|spatial|interference|ground/.test(tool + path)) return 'spatial'
   if (/capture|camera/.test(tool + path)) return 'perception'
-  if (/lighting|bloom|exposure|elevation|envIntensity/.test(tool + path)) return 'lighting'
   if (/selection/.test(tool + path)) return 'selection'
-  if (/lighting/.test(path)) return 'lighting'
   return 'editing'
 }
 export function recovery(error: z.ZodError, tool: string, input: unknown, schema: Schema, prefix = '') {

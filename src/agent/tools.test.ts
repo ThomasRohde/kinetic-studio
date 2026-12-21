@@ -230,6 +230,16 @@ describe('studio tool contracts', () => {
       ok: false,
       issues: [{ topic: 'lighting' }],
     })
+    expect(await f.apply({ op: 'lighting', patch: { background: 'bleu' } })).toMatchObject({
+      ok: false,
+      issues: [{ topic: 'lighting' }],
+    })
+    expect(
+      await f.call('scene_capture', { lighting: { intensity: 1, azimuth: 70, shadows: true } }),
+    ).toMatchObject({
+      ok: false,
+      issues: [{ topic: 'perception', path: 'lighting.background' }],
+    })
     const result = await f.apply({ ...create, node: { ...create.node, materialID: 'green' } })
     expect(result).toMatchObject({
       ok: false,

@@ -205,7 +205,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
     case 'perception':
       return {
         replayInputs:
-          'cameras is 1–12 exact lenses. Each has position and target XYZ in mm, projection perspective or orthographic and fov 5–150. stage uses min and max XYZ. lighting requires intensity 0–20, azimuth in degrees, background hex and shadows boolean. Copy scene_inspect lighting to retain optional environment and quality fields. explode 0–1 overrides the live amount. null evaluates authored tracks. Omit to use the current setting.',
+          'cameras is 1–12 exact lenses. Each has position and target XYZ in mm, projection perspective or orthographic and fov 5–150. stage uses min and max XYZ. For a lighting override copy scene_inspect lighting and replace the fields of interest. Supply the entire rig including intensity 0–20, azimuth in degrees, background hex and shadows boolean. explode 0–1 overrides the live amount. null evaluates authored tracks. Omit to use the current setting.',
         inspection:
           'Optional inspection selects a temporary render mode. ids is an array of solid or group IDs, or "selection". Omit for all visible solids. scope nodes is literal. subtrees (default) includes children. linked also includes source and variants, driven follows enabled downstream drivers, mechanism includes their inputs. Hidden branches stay hidden. context hide, ghost or show. ghostOpacity 0.015 to 0.65.',
         modes:
