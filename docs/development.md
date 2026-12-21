@@ -65,6 +65,19 @@ For a fork, set **Settings → Pages → Source → GitHub Actions**. Update `ba
 
 Verify a clean visit, the worker and WASM responses, a model edit, a save and reload, a real export, site-tool availability and the source archive links on the deployed subpath. See [GitHub's Pages workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
+### Check a local release
+
+Build from a clean commit, run `npm run bundle:source` once on that build, then run `node scripts/verify-distribution.mjs`. The [distribution check](../scripts/verify-distribution.mjs) compares the app archive against the complete path list and byte stream from the current Git commit, using the same Git and compressor. It checks all eleven archive digests, license links and included runtime material. The build job runs it before staging Pages. The 40-minute total budget allows for browser installation, serial software rendering and packaging. Individual test timeouts are independent of this budget.
+
+Kinetic Studio uses a [preview middleware](../vite.config.ts) to keep archive bytes intact. The files ending in `.tar.gz` contain compressed data. Serve them as `application/gzip` attachments. Sending an [HTTP content encoding](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Encoding) of `gzip` would instruct the browser to unpack the archives before saving. With default preview handling the 10,339-byte JSON Builder package expanded to 71,680 bytes on receipt and failed its checksum. Test the links on any new static host as well.
+
+For an end-to-end loopback check, start `npm run preview -- --port 4173 --strictPort` and run the following in a second terminal. Every response under the base path must match its local file, including large movies and archives. A fallback HTML response in place of a missing file fails this comparison. The optional `--browser` check clicks all eleven archive links in the license page and hashes the actual downloads with [Playwright](https://playwright.dev/docs/api/class-download#download-create-read-stream). Without `STUDIO_CHROME` it uses the matching Playwright browser.
+
+```powershell
+$env:STUDIO_URL = 'http://127.0.0.1:4173/kinetic-studio/'
+node scripts/verify-distribution.mjs --served --browser
+```
+
 ## Source and licenses
 
 The browser downloads executable JavaScript and a GPL-licensed WASM engine. This project treats the distribution as a combined work under **GPL-3.0-or-later**, the license of [Sculta 0.4.7](https://github.com/wrong-nebula/sculta/blob/v0.4.7/LICENSE). The source offer follows the network-distribution approach of [GPLv3 §6(d)](https://www.gnu.org/licenses/gpl-3.0.html#section6). [MPL 2.0 §3](https://www.mozilla.org/en-US/MPL/2.0/#responsibilities) applies to the unmodified Mediabunny files. Their source and license accompany the distribution. Individual dependencies retain their copyright, permission and warranty notices.
