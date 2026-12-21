@@ -29,6 +29,9 @@ import { shapes } from './icons'
 import { errorMessage } from '../studio'
 import { Shading } from './Regions'
 import { parametricVariant } from '../geometry/patches'
+import type { GeometryIssue } from '../geometry/protocol'
+import { SourceAnalysis, SourceHelp, reportedIssues } from './SourceAnalysis'
+import { editWork } from '../production/edits'
 
 const dimensions: Record<Primitive['kind'], string[]> = {
   box: ['width', 'depth', 'height'],
@@ -470,6 +473,22 @@ export function SourceEditor({ node }: { node: SceneNode }) {
   const [text, set] = useState(g.kind === 'source' ? g.source : geometrySource(g))
   const [scene, multi] = useState(g.kind === 'source' && !!g.scene)
   const editor = useRef<HTMLTextAreaElement>(null)
+  const lines = useRef<HTMLDivElement>(null)
+  const [doc] = useState(s.doc)
+  const gutter = useMemo(
+    () => Array.from({ length: text.split('\n').length }, (_, i) => i + 1).join('\n'),
+    [text],
+  )
+  const [kernel, diagnose] = useState<GeometryIssue[]>([])
+  const reveal = ({ line, offset, end }: { line: number; offset: number; end: number }) => {
+    const el = editor.current
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(offset, Math.max(offset + 1, end))
+    el.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(el).lineHeight))
+    const column = offset - (text.lastIndexOf('\n', offset - 1) + 1)
+    el.scrollLeft = Math.max(0, (column - 5) * 7.2)
+  }
   const [report, showReport] = useState('')
   const names = useMemo(() => sourceIndex(text), [text])
   const commands = useMemo<Command[]>(() => {
@@ -509,9 +528,53 @@ export function SourceEditor({ node }: { node: SceneNode }) {
   const [error, fail] = useState('')
   const [stamp] = useState(s.stamp)
   const [busy, working] = useState(false)
+  function clear() {
+    showReport('')
+    fail('')
+    diagnose([])
+  }
+  function problem(error: unknown) {
+    const faults = reportedIssues(error)
+    diagnose(faults)
+    fail(errorMessage(error))
+    if (faults.length) reveal(faults[0])
+  }
+  function estimate() {
+    clear()
+    try {
+      const after = s.store.planEdit(commands, stamp)
+      const r = editWork(s.doc, after, commands.length, (id) => s.model.diagnostics(id))
+      const bytes = (value: number) => +(value / 1048576).toFixed(2) + ' MiB'
+      const count = r.measuredTriangles + r.knownTriangles + r.approximateTriangles
+      const summary =
+        r.nodes.toLocaleString() +
+        ' objects · ' +
+        r.newDefinitions +
+        ' to compile · ' +
+        (r.approximateTriangles ? '≈ ' : '') +
+        count.toLocaleString() +
+        ' triangles' +
+        (r.unknownSolids ? ' + ' + r.unknownSolids + ' unmeasured' : '') +
+        ' · ' +
+        bytes(r.estimatedBytes) +
+        ' project · ' +
+        bytes(r.workingBytes) +
+        ' estimated working data'
+      if (r.blockers.length) fail(r.blockers.join('\n'))
+      else
+        showReport(
+          summary +
+            '. ' +
+            (r.unknownSolids ? 'Validate to model the remaining solids. ' : '') +
+            r.warnings.filter((w) => !w.includes('dryRun')).join(' '),
+        )
+    } catch (error) {
+      problem(error)
+    }
+  }
   async function save(test = false) {
     working(true)
-    fail('')
+    clear()
     try {
       if (test) {
         await s.store.preview(commands, stamp)
@@ -521,7 +584,7 @@ export function SourceEditor({ node }: { node: SceneNode }) {
       await s.store.apply(commands, { ...stamp, label: 'Edit Sculta source' })
       s.show()
     } catch (e) {
-      fail(errorMessage(e))
+      problem(e)
     } finally {
       working(false)
     }
@@ -534,22 +597,20 @@ export function SourceEditor({ node }: { node: SceneNode }) {
         if (!busy) s.show()
       }}
     >
-      <p>
-        Write a self-contained solid in millimetres.{' '}
-        {g.kind !== 'source' && 'Applying replaces the parameter form with editable source.'}
-      </p>
+      <div className="sourceTools">
+        <p>
+          Model in millimetres.{' '}
+          {g.kind !== 'source' ? 'Apply to replace the parameter form.' : 'Ctrl + Enter applies this edit.'}
+        </p>
+        <SourceHelp doc={doc} />
+      </div>
       {!!names.length && (
         <div className="row sourceFind">
           <select
             aria-label="Go to definition"
             value=""
             onChange={(e) => {
-              const item = names[+e.target.value],
-                el = editor.current
-              if (!item || !el) return
-              el.focus()
-              el.setSelectionRange(item.offset, item.end)
-              el.scrollTop = Math.max(0, (item.line - 3) * parseFloat(getComputedStyle(el).lineHeight))
+              if (e.target.value) reveal(names[+e.target.value])
             }}
           >
             <option value="">Go to definition…</option>
@@ -566,37 +627,52 @@ export function SourceEditor({ node }: { node: SceneNode }) {
           </small>
         </div>
       )}
-      <textarea
-        ref={editor}
-        className="code"
-        autoFocus
-        aria-label="Sculta source"
-        value={text}
-        spellCheck={false}
-        onChange={(e) => {
-          set(e.target.value)
-          showReport('')
-        }}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) save()
-        }}
-      />
+      <div className="sourceEntry">
+        <div className="sourceLines" aria-hidden="true" ref={lines}>
+          {gutter}
+        </div>
+        <textarea
+          ref={editor}
+          className="code"
+          autoFocus
+          aria-label="Sculta source"
+          value={text}
+          readOnly={busy}
+          spellCheck={false}
+          wrap="off"
+          onScroll={(e) => {
+            if (lines.current) lines.current.scrollTop = e.currentTarget.scrollTop
+          }}
+          onChange={(e) => {
+            set(e.target.value)
+            clear()
+          }}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) save()
+          }}
+        />
+      </div>
+      <SourceAnalysis doc={doc} text={text} scene={scene} kernel={kernel} jump={reveal} />
       <label>
         <input
           type="checkbox"
           checked={scene}
+          disabled={busy}
           onChange={(e) => {
             multi(e.target.checked)
-            showReport('')
+            clear()
           }}
         />{' '}
         Include all named parts
       </label>
       {resolvedMaterial(s.doc, node) && (
-        <p>The object material overrides source colors. Choose Use source in Material to show them.</p>
+        <p>
+          The object finish overrides source colors. Region assignments take priority. Choose Use source in
+          Material to show inline finishes.
+        </p>
       )}
       {report && !error && <p role="status">{report}</p>}
-      {error && <pre role="alert">{error}</pre>}
+      {error && !kernel.length && <pre role="alert">{error}</pre>}
       <div className="actions">
         <a
           href="https://github.com/wrong-nebula/sculta/blob/v0.4.7/llms.txt"
@@ -609,6 +685,9 @@ export function SourceEditor({ node }: { node: SceneNode }) {
           <button onClick={() => s.store.cancel()}>Cancel modeling</button>
         ) : (
           <>
+            <button className="secondary" onClick={estimate}>
+              Estimate scene
+            </button>
             <button className="secondary" onClick={() => save(true)}>
               Validate
             </button>

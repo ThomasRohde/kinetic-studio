@@ -145,11 +145,18 @@ function App() {
   const [s, set] = useState<Studio>()
   const [error, fail] = useState('')
   const [screen, size] = useState({ w: innerWidth, h: innerHeight })
-  const [shown, show] = useState({
-    left: innerWidth >= 830,
-    right: innerWidth >= 680,
-    bottom: innerHeight >= 490,
+  // Keep the user's choices per available layout. Opening a narrow browser
+  // panel or rotating the device must not forget a desktop inspector.
+  const [panes, show] = useState({
+    desktop: { left: true, right: true },
+    compact: { left: false, right: true },
+    mobile: { left: false, right: false },
+    tall: true,
+    short: false,
   })
+  const layout = screen.w < 680 ? 'mobile' : screen.w < 830 ? 'compact' : 'desktop'
+  const heightBand = screen.h < 490 ? 'short' : 'tall'
+  const shown = { ...panes[layout], bottom: panes[heightBand] }
   const [widths, resize] = useState({
     left: Math.min(278, Math.max(216, innerWidth * 0.174)),
     right: Math.min(316, Math.max(278, innerWidth * 0.211)),
@@ -159,12 +166,6 @@ function App() {
   useEffect(() => {
     function update() {
       size({ w: innerWidth, h: innerHeight })
-      if (innerWidth < 820 || innerHeight < 480)
-        show((old) => ({
-          left: false,
-          right: innerWidth >= 680 && old.right,
-          bottom: innerHeight >= 480 && old.bottom,
-        }))
     }
     window.addEventListener('resize', update)
     try {
@@ -183,11 +184,17 @@ function App() {
     }
   }, [])
   const toggle = (side: Side) =>
-    show((old) => ({
-      ...old,
-      ...(screen.w < 820 && side !== 'bottom' ? { left: false, right: false } : {}),
-      [side]: !old[side],
-    }))
+    show((old) =>
+      side === 'bottom'
+        ? { ...old, [heightBand]: !old[heightBand] }
+        : {
+            ...old,
+            [layout]: {
+              ...(layout === 'desktop' ? old[layout] : { left: false, right: false }),
+              [side]: !old[layout][side],
+            },
+          },
+    )
   const panels = { ...shown, toggle }
   const w = screen.w,
     h = screen.h
