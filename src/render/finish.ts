@@ -1,11 +1,12 @@
 import * as T from 'three'
+import { applyContact, contactVariant } from './lighting/receiver'
 import type { Lighting } from '../core/schema'
 
 /** PBR is still driven by the document's color, roughness and metalness.
  * Modulate the metal lobe in local mesh space. Filter the grooves against the
  * screen footprint so highlights do not sparkle as the camera moves. */
 export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMaterial) {
-  surface.onBeforeCompile = (shader) => {
+  surface.onBeforeCompile = (shader, renderer) => {
     shader.uniforms.uMapStrength = { value: surface.userData.mapIntensity ?? 1 }
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -67,14 +68,20 @@ export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMat
       reflectedLight.indirectSpecular*=mix(1.,.52+glint*.93,face);
     `,
       )
+    if (contactVariant(surface)) applyContact(shader, renderer)
   }
-  surface.customProgramCacheKey = () => 'kinetic-steel-3'
+  surface.customProgramCacheKey = () =>
+    contactVariant(surface) ? 'kinetic-steel-contact-1' : 'kinetic-steel-3'
   return surface
 }
 
 /** A local photographic studio with graded softboxes. The six light cards are
  * convolved once at start-up. Their reflections respond to orbit and azimuth. */
-export function makeStudio(renderer: T.WebGLRenderer, environment: Lighting['environment'] = 'studio') {
+export function makeStudio(
+  renderer: T.WebGLRenderer,
+  environment: Lighting['environment'] = 'studio',
+  detail = 0,
+) {
   const pmrem = new T.PMREMGenerator(renderer)
   const room = new T.Scene()
   room.background = new T.Color(0.17, 0.18, 0.21)
@@ -91,14 +98,25 @@ export function makeStudio(renderer: T.WebGLRenderer, environment: Lighting['env
     roll = 0,
   ) => {
     const material = new T.ShaderMaterial({
-      uniforms: { radiance: { value: new T.Color(color).multiplyScalar(intensity) } },
+      uniforms: {
+        radiance: { value: new T.Color(color).multiplyScalar(intensity) },
+        detail: { value: detail },
+      },
       vertexShader:
         'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `uniform vec3 radiance;varying vec2 v;
+      fragmentShader: `uniform vec3 radiance; uniform float detail; varying vec2 v;
     void main(){
       vec2 p=abs(2.*v-1.);
       float edge=(1.-smoothstep(.88,1.,p.x))*(1.-smoothstep(.89,1.,p.y));
       gl_FragColor=vec4(radiance*edge*(.23+1.15*v.x),1.);
+      // A black flag alongside a narrow luminous strip reveals small changes
+      // in normal on turned edges. Offset the bright band with negative fill.
+      if(detail > 0.) {
+        float strip = (v.x-.747)/.073;
+        float flag = (v.x-.59)/.069;
+        float profile = .84 + 1.25*exp(-strip*strip) - .56*exp(-flag*flag);
+        gl_FragColor.rgb *= mix(1.,profile,detail);
+      }
     }`,
     })
     materials.push(material)
@@ -146,7 +164,7 @@ export function makeStudio(renderer: T.WebGLRenderer, environment: Lighting['env
     card(1, 9, 1, 7, 3, 7, '#c8dfff', 0.1)
     card(8, -5, -1, 6, 9, 2.4, '#fff1dc', 0.1)
   }
-  const env = pmrem.fromScene(room, environment === 'darkRim' ? 0.028 : 0.05)
+  const env = pmrem.fromScene(room, (environment === 'darkRim' ? 0.028 : 0.05) * (1 - detail * 0.23))
   for (const m of materials) m.dispose()
   panel.dispose()
   pmrem.dispose()

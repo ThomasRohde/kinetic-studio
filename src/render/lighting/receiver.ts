@@ -1,0 +1,77 @@
+import * as T from 'three'
+import { resolveFragment } from './contactShader'
+
+export class Receiver {
+  readonly image = { value: null as T.Texture | null }
+  readonly field = { value: new T.Vector4(0, 0, 0, 0) }
+  readonly depth = { value: new T.Vector4() }
+  clear() {
+    this.image.value = null
+    this.field.value.set(0, 0, 0, 0)
+  }
+}
+
+// Mesh catalogs can outlive a quality switch. Keep all uniforms local to
+// their GL context and compile the contact variant only on first opt-in.
+// Opening an existing project pays no shader / sampler cost.
+const active = new WeakSet<T.Material>()
+const bindings = new WeakMap<T.WebGLRenderer, Receiver>()
+export function receiver(renderer: T.WebGLRenderer) {
+  let state = bindings.get(renderer)
+  if (!state) {
+    state = new Receiver()
+    bindings.set(renderer, state)
+  }
+  return state
+}
+
+export function contactVariant(m: T.Material) {
+  return active.has(m)
+}
+
+export function enableContact(m: T.Material) {
+  if (!active.has(m)) {
+    active.add(m)
+    m.needsUpdate = true
+  }
+}
+
+export function applyContact(shader: T.WebGLProgramParametersWithUniforms, renderer: T.WebGLRenderer) {
+  const state = receiver(renderer)
+  shader.uniforms.uContactField = state.image
+  shader.uniforms.uField = state.field
+  shader.uniforms.uReceiver = state.depth
+  shader.vertexShader =
+    'varying vec4 vFieldClip;\n' +
+    shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n vFieldClip = gl_Position;',
+    )
+  // Three unrolls this loop after include resolution. Our sole shadow-casting
+  // directional light is first. Leave the edge light and emission untouched.
+  const key = 'getDirectionalLightInfo( directionalLight, directLight );'
+  const lights = T.ShaderChunk.lights_fragment_begin.replace(
+    key,
+    key +
+      `
+    #if defined(USE_SHADOWMAP) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+      if(receiveShadow) directLight.color *= 1. - localContact.y;
+    #endif
+  `,
+  )
+  shader.fragmentShader =
+    resolveFragment +
+    shader.fragmentShader
+      .replace(
+        '#include <lights_fragment_begin>',
+        'vec2 localContact = surfaceContact(vViewPosition.z);\n' + lights,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `
+      #include <aomap_fragment>
+      reflectedLight.indirectDiffuse *= 1. - localContact.x;
+      reflectedLight.indirectSpecular *= 1. - localContact.x * (.48 + .42 * roughnessFactor);
+    `,
+      )
+}

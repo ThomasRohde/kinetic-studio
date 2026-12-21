@@ -67,7 +67,14 @@ export class Photographer {
       worker.postMessage(request)
     })
   }
-  async take(plan: ShotPlan, d: SceneDocument, source: AbortSignal, inline: boolean, explode?: number) {
+  async take(
+    plan: ShotPlan,
+    d: SceneDocument,
+    source: AbortSignal,
+    inline: boolean,
+    explode?: number,
+    quality?: Exposure['quality'],
+  ) {
     source.throwIfAborted()
     if (this.closed) throw Error('The studio has closed.')
     if (this.active)
@@ -92,6 +99,7 @@ export class Photographer {
         plan,
         model,
         lighting: d.lighting,
+        quality,
         stage: box.isEmpty() ? undefined : { min: box.min.toArray(), max: box.max.toArray() },
       }
       // Creating a second WebGL context can stall the shared GPU even in a

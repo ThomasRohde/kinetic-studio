@@ -2,11 +2,30 @@ import * as T from 'three'
 import { Glow } from './glow'
 import { ContactMatte } from './matte'
 import { makeStudio } from './finish'
+import { SurfaceContacts } from './lighting/contacts'
+import { SectionShadows } from './lighting/sections'
+import { Transparency } from './lighting/transparency'
+import { defaults, planContacts, previewQuality, type Rendering } from './lighting/settings'
 import type { Lighting } from '../core'
 
 /** One shared reflection map, one shadow map. Background and floor are editor
  * infrastructure and never leak into an exported GLB. */
 export class LightStage {
+  private level = 0
+  private settings?: Rendering
+  private report = previewQuality(undefined, 0)
+  private detail = 0
+  private radius = 45
+  private field?: SurfaceContacts
+  private failedGate = ''
+  private size = new T.Vector2()
+  private transparency = new Transparency()
+  private sections = new SectionShadows()
+  private floorContact = { value: 1 }
+  private fallback?: T.HemisphereLight
+  get quality() {
+    return this.report
+  }
   private env?: T.WebGLRenderTarget
   private environment?: Lighting['environment']
   private glow?: Glow
@@ -46,16 +65,19 @@ export class LightStage {
     this.floor.material.onBeforeCompile = (shader) => {
       shader.uniforms.contactMap = this.contact
       shader.uniforms.contactOn = this.contactOn
+      shader.uniforms.floorContact = this.floorContact
       shader.vertexShader =
-        'varying vec2 vContact;\n' +
+        'varying vec2 vContact;\n#include <clipping_planes_pars_vertex>\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           '#include <begin_vertex>\n vContact=.5+(uv-.5)*vec2(1.,-1.)*(7./2.7);',
         )
       shader.fragmentShader =
         `
+        #include <clipping_planes_pars_fragment>
         varying vec2 vContact;
         uniform bool contactOn;
+        uniform float floorContact;
         uniform sampler2D contactMap;
         vec3 softField(vec2 p,float l){
           float r=.45*exp2(l)/512.;
@@ -67,14 +89,20 @@ export class LightStage {
       shader.vertexShader = shader.vertexShader.replace(
         '#include <shadowmap_vertex>',
         `
+        #include <clipping_planes_vertex>
         #include <shadowmap_vertex>
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
          vDirectionalShadowCoord[0].z -= .0017;
         #endif`,
       )
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <tonemapping_fragment>',
-        `
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <logdepthbuf_fragment>',
+          '#include <clipping_planes_fragment>\n#include <logdepthbuf_fragment>',
+        )
+        .replace(
+          '#include <tonemapping_fragment>',
+          `
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
          vec3 sc = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
          vec2 edge = abs(sc.xy*2.-1.);
@@ -83,41 +111,91 @@ export class LightStage {
         if (contactOn && all(lessThan(abs(vContact-.5),vec2(.5)))) {
           float falloff=1.-smoothstep(.405,.498,max(abs(vContact.x-.5),abs(vContact.y-.5)));
           float ao=.65*softField(vContact,1.3).r+.49*softField(vContact,3.55).g+.31*softField(vContact,5.).b;
-          gl_FragColor.a=1.-(1.-gl_FragColor.a)*(1.-falloff*min(.87,ao));
+          gl_FragColor.a=1.-(1.-gl_FragColor.a)*(1.-falloff*min(.87,ao)*floorContact);
         }
         #include <tonemapping_fragment>`,
-      )
+        )
     }
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = T.VSMShadowMap
+    const half = this.supportsBloom || renderer.extensions.has('EXT_color_buffer_half_float')
+    renderer.shadowMap.type = half ? T.VSMShadowMap : T.PCFShadowMap
+    if (!half) {
+      this.fallback = new T.HemisphereLight('#e1eeff', '#adb2bd', 1)
+      this.fallback.position.set(0, 0, 1)
+      scene.add(this.fallback)
+    }
     this.scene.add(key, key.target, this.rim, this.floor)
   }
   preview(level: number) {
+    const next = level >= 2 ? 2 : level >= 1 ? 1 : 0
+    if (this.level === next) return false
+    this.level = next
+    this.syncQuality()
+    return true
+  }
+  private syncQuality() {
+    this.report = previewQuality(this.settings, this.level)
+    const size = Math.min(this.renderer.capabilities.maxTextureSize, this.report.shadowSize)
+    this.report.shadowSize = size
     const shadow = this.key.shadow
-    const size = [1024, 640, 384][level]
-    if (size === shadow.mapSize.x) return false
     shadow.mapSize.set(size, size)
     shadow.map?.setSize(size, size)
-    shadow.radius = 4 * (size / 1024)
-    shadow.blurSamples = [8, 6, 4][level]
-    return true
+    shadow.radius = Math.min(6, 4 * (size / 1024))
+    shadow.blurSamples = size >= 2048 ? 12 : size >= 1024 ? 8 : size >= 640 ? 6 : 4
+    this.renderer.shadowMap.needsUpdate = true
+    const contacts = this.report.effective === 'high' || this.report.effective === 'standard'
+    const ground = this.settings?.contactShadows ?? defaults.contactShadows
+    this.floorContact.value = !this.settings
+      ? 1
+      : this.environment === 'studio'
+        ? ground * 0.74
+        : Math.sqrt(ground)
+    this.contactOn.value =
+      this.floor.visible && (this.settings ? contacts && ground > 0 : this.environment !== 'studio')
+    if (this.contactOn.value) {
+      this.matte ??= new ContactMatte()
+      this.matte.locate(
+        this.key.target.position,
+        this.floor.position.z + this.radius * 0.003,
+        this.radius,
+        Boolean(this.settings),
+      )
+    } else if (this.matte) {
+      this.matte.dispose()
+      this.matte = undefined
+      this.contact.value = null
+    }
+    if (!contacts) this.releaseField()
+  }
+  private releaseField() {
+    this.field?.dispose()
+    this.field = undefined
   }
   update(light: Lighting, box: T.Box3) {
     const { center, radius } = box.getBoundingSphere(new T.Sphere())
     const r = radius > 0 ? radius : 45
     const angle = T.MathUtils.degToRad(light.azimuth)
     const environment = light.environment ?? 'studio'
-    if (!this.env || this.environment !== environment) {
-      const next = makeStudio(this.renderer, environment)
+    this.radius = r
+    if (this.settings?.quality !== light.rendering?.quality) this.failedGate = ''
+    this.settings = light.rendering
+    const detail = this.settings ? (this.settings.reflection ?? defaults.reflection) : 0
+    if (this.fallback) {
+      this.fallback.intensity = (light.envIntensity ?? light.intensity * 0.94) * 1.65
+    } else if (!this.env || this.environment !== environment || this.detail !== detail) {
+      const next = makeStudio(this.renderer, environment, detail)
       this.scene.environment = next.texture
       this.env?.dispose()
       this.env = next
-      this.environment = environment
+      this.detail = detail
     }
+    this.environment = environment
     const dark = environment === 'darkRim',
       warm = environment === 'warm',
       showroom = environment === 'showroom'
     this.renderer.toneMappingExposure = light.exposure ?? 1.02
+    this.renderer.toneMapping =
+      this.settings?.toneMapping === 'neutral' ? T.NeutralToneMapping : T.ACESFilmicToneMapping
     this.bloom = light.bloom
     if (!this.bloom?.enabled || this.bloom.strength === 0) {
       this.glow?.dispose()
@@ -151,19 +229,10 @@ export class LightStage {
     })
     cam.updateProjectionMatrix()
     this.floor.visible = light.shadows && !box.isEmpty()
-    if (environment !== 'studio' && this.floor.visible) {
-      this.matte ??= new ContactMatte()
-      this.matte.locate(center, box.min.z, r)
-      this.contactOn.value = true
-      this.renderer.shadowMap.needsUpdate = true
-    } else if (this.matte) {
-      this.matte.dispose()
-      this.matte = undefined
-      this.contact.value = null
-      this.contactOn.value = false
-    }
+    this.floor.renderOrder = this.settings ? -1 : 0
     this.floor.position.set(center.x, center.y, box.isEmpty() ? 0 : box.min.z - r * 0.003)
     this.floor.scale.setScalar(r * 7)
+    this.syncQuality()
     if (this.last === light.background) return
     this.last = light.background
     const el = this.sky.image as HTMLCanvasElement
@@ -179,16 +248,74 @@ export class LightStage {
     this.sky.needsUpdate = true
   }
   render(camera: T.Camera) {
+    // Auxiliary passes and the beauty pass use one immutable pose. Avoid
+    // recomputing the full hierarchy once per depth buffer.
+    const auto = this.scene.matrixWorldAutoUpdate
+    if (auto && (this.settings || this.matte)) {
+      this.scene.updateMatrixWorld()
+      this.scene.matrixWorldAutoUpdate = false
+    }
+    try {
+      this.sections.paint(this.scene, this.renderer, () => {
+        if (this.settings)
+          this.transparency.paint(this.scene, this.renderer, camera, () => this.paint(camera))
+        else this.paint(camera)
+      })
+    } finally {
+      this.scene.matrixWorldAutoUpdate = auto
+    }
+  }
+  private paint(camera: T.Camera) {
+    const settings = this.settings
+    const report = (this.report = previewQuality(settings, this.level))
+    if (this.fallback) report.reasons.push('No half-float targets. Hemisphere fill and PCF shadows')
+    if (report.shadowSize !== this.key.shadow.mapSize.x) {
+      report.shadowSize = this.key.shadow.mapSize.x
+      report.reasons.push('Shadow texture size cap')
+    }
+    const dim = this.renderer.getDrawingBufferSize(this.size)
+    if (settings && report.effective !== 'draft') {
+      const occlusion = settings.occlusion ?? defaults.occlusion
+      const contact = this.key.castShadow ? (settings.contactShadows ?? defaults.contactShadows) : 0
+      const radius = settings.radiusMm ?? this.radius * 0.105
+      if (occlusion > 0 || contact > 0) {
+        planContacts(report, dim.x, dim.y, this.renderer.capabilities.maxTextureSize)
+        const gate = report.fieldWidth + 'x' + report.fieldHeight
+        if (report.fieldWidth && gate !== this.failedGate) {
+          this.field ??= new SurfaceContacts(this.renderer)
+          if (!this.field.write(this.scene, camera, this.key, { radius, occlusion, contact }, report)) {
+            this.failedGate = gate
+          }
+        }
+        if (!report.fieldWidth || gate === this.failedGate) {
+          this.releaseField()
+          report.fieldWidth = report.fieldHeight = 0
+          report.reasons.push('Contact field unavailable')
+        }
+      } else this.releaseField()
+    }
     if (this.matte && (this.renderer.shadowMap.autoUpdate || this.renderer.shadowMap.needsUpdate)) {
       this.matte.write(this.scene, this.renderer)
       this.contact.value = this.matte.map.value
     }
-    if (this.bloom?.enabled && this.bloom.strength !== 0 && this.supportsBloom) {
-      this.glow ??= new Glow(this.renderer)
-      this.glow.render(this.scene, camera, this.bloom)
-    } else this.renderer.render(this.scene, camera)
+    if (this.bloom?.enabled && this.bloom.strength !== 0) {
+      if (this.supportsBloom && dim.x * dim.y <= 8400000) {
+        this.glow ??= new Glow(this.renderer)
+        this.glow.render(this.scene, camera, this.bloom, this.settings ? this.sky : undefined)
+        return
+      }
+      this.glow?.dispose()
+      this.glow = undefined
+      report.reasons.push(this.supportsBloom ? 'Bloom resolution cap' : 'No HDR bloom target')
+    }
+    this.renderer.render(this.scene, camera)
   }
   dispose() {
+    this.releaseField()
+    this.fallback?.removeFromParent()
+    this.scene.remove(this.key, this.key.target, this.rim, this.floor)
+    if (this.scene.background === this.sky) this.scene.background = null
+    if (this.scene.environment === this.env?.texture) this.scene.environment = null
     this.matte?.dispose()
     this.glow?.dispose()
     this.sky.dispose()

@@ -1,0 +1,10 @@
+.inspector .renderQuality .slider {
+  grid-template-columns: minmax(100px, 42%) minmax(0, 1fr) 32px;
+  gap: 7px;
+}
+.inspector .renderQuality .slider input {
+  min-width: 0;
+}
+.inspector .renderQuality small {
+  line-height: 1.5;
+}

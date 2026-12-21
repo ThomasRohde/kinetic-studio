@@ -11,6 +11,7 @@ export interface Exposure {
   model?: Snapshot
   stage?: Bounds
   lighting: Lighting
+  quality?: 'draft' | 'standard' | 'high'
 }
 export type Reply = { image: Blob } | { error: string; unavailable?: boolean }
 type Canvas = HTMLCanvasElement | OffscreenCanvas
@@ -68,7 +69,7 @@ export class PhotoStudio {
     this.renderer.toneMappingExposure = 1.02
     this.renderer.shadowMap.autoUpdate = false
   }
-  async expose({ plan, model, lighting, stage }: Exposure, signal?: AbortSignal) {
+  async expose({ plan, model, lighting, stage, quality }: Exposure, signal?: AbortSignal) {
     const { cellWidth: w, cellHeight: h } = plan
     if (model) {
       this.model?.dispose()
@@ -77,6 +78,7 @@ export class PhotoStudio {
     }
     if (!this.model) throw Error('Missing capture model. Retry the picture.')
     if (this.canvas.width !== w || this.canvas.height !== h) this.renderer.setSize(w, h, false)
+    this.lights.preview(quality === 'draft' ? 2 : quality === 'standard' ? 1 : 0)
     this.lights.update(lighting, stage ? boxOf(stage) : new T.Box3())
     // Keep GPU readback separate from PNG compression. Blink's direct
     // WebGL OffscreenCanvas.convertToBlob can wait several extra frames.

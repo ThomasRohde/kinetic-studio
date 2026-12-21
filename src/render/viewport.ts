@@ -282,17 +282,15 @@ export class Viewport {
     },
   ) => {
     const original = options?.doc ?? this.sample()
-    const d =
-      options?.background || options?.quality === 'draft'
-        ? {
-            ...original,
-            lighting: {
-              ...original.lighting,
-              background: options?.background ?? original.lighting.background,
-              shadows: options?.quality === 'draft' ? false : original.lighting.shadows,
-            },
-          }
-        : original
+    const d = options?.background
+      ? {
+          ...original,
+          lighting: {
+            ...original.lighting,
+            background: options?.background ?? original.lighting.background,
+          },
+        }
+      : original
     const timeline = options ?? this.time
     const plan = planShots(
       d,
@@ -303,7 +301,7 @@ export class Viewport {
       true,
     )
     const camera = options?.thumbnail ? this.thumbnails : this.photographer
-    return (await camera.take(plan, d, signal, false, timeline.explode)).image
+    return (await camera.take(plan, d, signal, false, timeline.explode, options?.quality)).image
   }
   dispose() {
     this.photographer.dispose()

@@ -68,8 +68,8 @@ test('Environment, lamp and glow agree on the canvas, worker still and decoded f
     { op: 'motion', motion: { id: 'turn', kind: 'spin', targetId: 'base', axis: 'z', speed: 2 } },
     { op: 'timeline', patch: { duration: 1, fps: 5 } },
   ])
-  const capture = async (width = 640) => {
-    const r = await call('scene_capture', { inline: true, width, time: 0 })
+  const capture = async (width = 640, height) => {
+    const r = await call('scene_capture', { inline: true, width, ...(height ? { height } : {}), time: 0 })
     expect(r.content, JSON.stringify(r).slice(0, 180)).toBeDefined()
     return Buffer.from(r.content.find((v) => v.type === 'image').data, 'base64')
   }
@@ -99,7 +99,16 @@ test('Environment, lamp and glow agree on the canvas, worker still and decoded f
   await writeFile(info.outputPath('visible.png'), live)
   expect(error(target, signature(live)), 'live vs worker').toBeLessThan(8)
   const still = await download(page, info, /Still image/, 1920)
-  expect(error(signature(await capture(1920)), signature(still.bytes)), 'worker vs still').toBeLessThan(1)
+  // Width alone continues to match the live gate. Production presets lock
+  // both dimensions, independent of the window. Compare like-for-like.
+  const viewer = PNG.sync.read(await capture(1920)),
+    screen = PNG.sync.read(live)
+  expect(viewer.width).toBe(1920)
+  expect(Math.abs(viewer.height - (1920 * screen.height) / screen.width)).toBeLessThanOrEqual(2)
+  expect(PNG.sync.read(still.bytes)).toMatchObject({ width: 1920, height: 1080 })
+  const master = await capture(1920, 1080)
+  expect(error(signature(master), signature(still.bytes)), 'worker vs still').toBeLessThan(1)
+  const sample = await capture(640, 360)
   const { dest } = await download(page, info, /Animation MP4/, 640)
   if (process.env.CHECK_FFMPEG) {
     const frame = execFileSync('ffmpeg', [
@@ -115,7 +124,8 @@ test('Environment, lamp and glow agree on the canvas, worker still and decoded f
       'image2pipe',
       '-',
     ])
-    expect(error(target, signature(frame)), 'worker vs MP4').toBeLessThan(7)
+    expect(PNG.sync.read(frame)).toMatchObject({ width: 640, height: 360 })
+    expect(error(signature(sample), signature(frame)), 'worker vs MP4').toBeLessThan(7)
   }
   expect(errors).toEqual([])
 })

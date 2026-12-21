@@ -455,6 +455,7 @@ const shortcuts = [
 ]
 function About({ studio: s }: { studio: Studio }) {
   const stats = s.client.stats(),
+    quality = s.view.lights.quality,
     gpu = s.view.renderer.info.memory
   return (
     <>
@@ -471,6 +472,11 @@ function About({ studio: s }: { studio: Studio }) {
           'Scene nodes': s.doc.nodes.length,
           'Distinct assets': s.model.assetCount,
           Triangles: s.model.triangles,
+          'Project quality': quality.requested,
+          'Viewport quality': quality.effective,
+          'Contact field': quality.fieldWidth ? quality.fieldWidth + ' × ' + quality.fieldHeight : 'Off',
+          'Shadow map': s.doc.lighting.shadows ? quality.shadowSize + ' px' : 'Off',
+          ...(quality.reasons.length ? { 'Quality limits': quality.reasons.join(', ') } : {}),
           'GPU geometries': gpu.geometries,
           'GPU textures': gpu.textures,
           'Texture uploads': s.model.surfaceStats().uploads,
@@ -490,9 +496,7 @@ function About({ studio: s }: { studio: Studio }) {
           'History asset bytes': s.store.historyImageBytes,
           'Image bytes': s.doc.assets?.reduce((n, a) => n + ('width' in a ? a.size : 0), 0) ?? 0,
           'Sample bytes': s.doc.assets?.reduce((n, a) => n + ('duration' in a ? a.size : 0), 0) ?? 0,
-          'Image uploads': s.model.surfaceStats().uploads,
           'Mapped shapes': s.model.surfaceStats().charts,
-          'Mapping bytes': s.model.surfaceStats().chartBytes,
           'Physics workers': s.simulation.client.stats().workers,
           'Physics starts': s.simulation.client.stats().workersStarted,
           'Recorded steps': s.simulation.scene().physics?.bake?.steps ?? 0,
