@@ -2,6 +2,7 @@ import { NodeChoice } from './NodeChoice'
 import { useState, useMemo } from 'react'
 import { ArrowUpRight, Boxes, Link2, Unlink, RotateCcw, FlipHorizontal2 } from 'lucide-react'
 import { assemblyOwner, masterOf } from '../core/assemblies'
+import { plan } from '../core/graph'
 import { impact, type Edge } from '../core/impact'
 import { type Axis, type Command, type Occurrence, type SceneNode, effectiveGeometry, palette } from '../core'
 import { sourceIndex } from '../geometry/patches'
@@ -209,15 +210,34 @@ export function AssemblyPanel({ node: n }: { node: SceneNode }) {
     o = assemblyOwner(d, n.id)
   const copies = d.occurrences?.filter((o) => o.definitionId === master?.id) ?? []
   if (!o && !master) {
-    if (n.sourceId || n.geometry) return null
-    return (
-      <Group title="Reusable assembly" folded>
-        <button className="secondary" onClick={() => s.defineAssembly(n)}>
+    const first = d.occurrences?.find((occurrence) => plan(d).nodes.has(occurrence.id + ':' + n.id))
+    const shared = first && (
+      <div className="block fields">
+        <button
+          className="masterPath"
+          onClick={() => s.select(first.id + ':' + n.id)}
+          title="Inspect a linked use"
+        >
           <Boxes />
-          Make master
+          <span>Master part</span>
+          <small>View a copy</small>
+          <ArrowUpRight />
         </button>
-        <small>Reuse this branch with its motion, attachments and rig.</small>
-      </Group>
+        <small>Changes here update linked occurrences. See Dependencies for all uses.</small>
+      </div>
+    )
+    if (n.sourceId || n.geometry) return shared ?? null
+    return (
+      <>
+        {shared}
+        <Group title="Reusable assembly" folded>
+          <button className="secondary" onClick={() => s.defineAssembly(n)}>
+            <Boxes />
+            Make master
+          </button>
+          <small>Reuse this branch with its motion, attachments and rig.</small>
+        </Group>
+      </>
     )
   }
   if (master)
@@ -313,7 +333,9 @@ export function AssemblyPanel({ node: n }: { node: SceneNode }) {
           <small>Select a child to override its finish or dimensions.</small>
           <button
             className="secondary"
-            onClick={() => change({ materials: {}, parameters: {}, visibility: {}, drivers: {}, phase: 0 })}
+            onClick={() =>
+              change({ materials: {}, regions: {}, parameters: {}, visibility: {}, drivers: {}, phase: 0 })
+            }
           >
             <RotateCcw />
             Reset overrides

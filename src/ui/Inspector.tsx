@@ -116,8 +116,22 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
             empty="Scene root"
             value={n.parentId ?? ''}
             accept={(o) => o.id !== n.id}
-            change={(value) => s.patch(n.id, { parentId: value || null }, 'Change parent')}
+            change={(value) => s.reparent(n.id, value || null)}
           />
+        </label>
+        <label
+          className="tick"
+          title="Applies to parent changes here and in the tree. Keyframes and motion stay local to the new parent."
+        >
+          <input
+            type="checkbox"
+            checked={s.keepRestPose}
+            onChange={(e) => {
+              s.keepRestPose = e.target.checked
+              s.notify()
+            }}
+          />
+          Keep world rest pose
         </label>
         {s.doc.selection.length > 1 && (
           <small>Editing the last of {s.doc.selection.length} selected objects.</small>

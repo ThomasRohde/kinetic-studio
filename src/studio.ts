@@ -125,6 +125,7 @@ export class Studio {
   version = 0
   exportRequest: ExportChoice = 'project'
   shotGuides = defaultGuides()
+  keepRestPose = true
   sheet?: Sheet
   sheetSelection: SceneNode[] = []
   tab: InspectorTab = 'scene'
@@ -376,6 +377,7 @@ export class Studio {
       this.view.showColliders = false
       this.view.reset()
       this.shotGuides = defaultGuides()
+      this.keepRestPose = true
       this.production.review = undefined
       void this.production.recover()
       session(activeKey, this.doc.id)
@@ -497,6 +499,11 @@ export class Studio {
   }
   patch(id: string, patch: NodePatch, label = 'Edit object') {
     return this.edit([{ op: 'update', id, patch }], label)
+  }
+  reparent(id: string, parentId: string | null) {
+    return this.keepRestPose
+      ? this.edit([{ op: 'reparent', id, parentId }], 'Reparent in place')
+      : this.patch(id, { parentId }, 'Change parent')
   }
   async motion(motion: MotionInput) {
     if (await this.edit([{ op: 'motion', motion }], 'Edit ' + motion.kind)) {

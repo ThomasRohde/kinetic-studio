@@ -80,6 +80,7 @@ const command = z.looseObject({
   op: z.enum([
     'create',
     'update',
+    'reparent',
     'remove',
     'motion',
     'removeMotion',
@@ -129,6 +130,11 @@ const command = z.looseObject({
       'Create with id, name, optional parentId, geometry, sourceId, material or materialId, mirror (x/y/z), position, rotation, scale, pivot.',
     ),
   replace: z.boolean().optional(),
+  parentId: idSchema
+    .nullish()
+    .describe(
+      'Reparent keeps world rest pose. Set parentId to null for scene root. Use update.patch.parentId to keep local coordinates.',
+    ),
   patch: z.looseObject({}).nullish().describe('Changed fields only. Geometry replaces its whole definition.'),
   name: z.string().optional(),
   ids: z.array(idSchema).optional(),

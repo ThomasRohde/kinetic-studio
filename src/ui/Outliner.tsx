@@ -192,7 +192,7 @@ function SceneTree() {
             onDrop={(e) => {
               e.preventDefault()
               const id = e.dataTransfer.getData('application/x-kinetic')
-              if (id && id !== n.id) s.patch(id, { parentId: n.id }, 'Reparent part')
+              if (id && id !== n.id) void s.reparent(id, n.id)
             }}
             onDoubleClick={() => s.view.frame([n.id])}
             onContextMenu={(e) => {

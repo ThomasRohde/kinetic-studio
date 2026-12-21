@@ -385,6 +385,7 @@ export const commandSchema = z.discriminatedUnion('op', [
   ...soundCommands,
   z.strictObject({ op: z.literal('create'), node: createNodeSchema }),
   z.strictObject({ op: z.literal('update'), id: idSchema, patch: patchNodeSchema }),
+  z.strictObject({ op: z.literal('reparent'), id: idSchema, parentId: idSchema.nullable() }),
   z.strictObject({ op: z.literal('remove'), id: idSchema, propagate: z.boolean().optional() }),
   z.strictObject({
     op: z.literal('material'),

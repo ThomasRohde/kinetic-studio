@@ -3,7 +3,7 @@ import { keyRange, validateKeys } from './keys'
 import { mechanicalPlan } from '../mechanics/graph'
 import { CAMERA_ID, type Motion, type SceneDocument, type SceneNode } from './schema'
 
-const MAX_DEPTH = 64
+export const MAX_DEPTH = 64
 
 // Bound depth so renderer traversal and dependency evaluation are safe for
 // imported documents, even when nodes arrive in reverse order.

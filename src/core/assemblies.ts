@@ -69,6 +69,7 @@ export function guardAssemblyEdit(d: SceneDocument, cmd: ParsedCommand, nodes: N
       break
     case 'patchSource':
     case 'region':
+    case 'reparent':
     case 'update':
     case 'remove':
     case 'removeAttachment':

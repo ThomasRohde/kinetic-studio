@@ -6,6 +6,7 @@ import { editMechanics, checkMechanicalShapes, maskDisabledCables } from '../mec
 import { checkShots } from '../production/shots'
 import { editAssembly, expandAssemblies, guardAssemblyEdit, instanceVisibility } from './assemblies'
 import { changeVisible } from './selection'
+import { reparent } from './reparent'
 import {
   createdNode,
   DraftMaterials,
@@ -377,6 +378,9 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
         nodes.set(cmd.id, updated(node, cmd.patch, library))
         break
       }
+      case 'reparent':
+        reparent(nodes, cmd.id, cmd.parentId)
+        break
       case 'visibility':
         changeVisible(nodes, cmd.ids, cmd.mode)
         instanceVisibility(candidate, nodes, cmd.ids, cmd.mode)

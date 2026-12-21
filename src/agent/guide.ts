@@ -488,6 +488,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'editing':
       return {
+        hierarchy:
+          'Use {op:"reparent",id,parentId} to keep the world rest pose, including the pivot and subtree. Use null for scene root. Create both parents first. Shear fails atomically. Keys and motion stay in local coordinates and follow the new parent. Use update.patch.parentId for a local move. Check dependencies before changing a shared branch.',
         planning:
           'Use scene_apply estimate:true for costs without workers or mutations. dryRun:true compiles, checks region names and stages textures. Omit both to commit. Use current stamps on every request. See assemblies for patchSource and dependencies. See production for long jobs.',
         note: 'One scene_apply commits one undoable batch. Selection-only calls are view changes. Input is {projectId,revision,label?,commands:[...]}. Unspecified fields survive patches. Replace the whole geometry when changing dimensions. Names can change. IDs cannot.',
