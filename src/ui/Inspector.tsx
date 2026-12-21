@@ -27,6 +27,7 @@ import { nodeIcon } from './icons'
 import { MultiPanel } from './Selection'
 
 import { MultiFinish } from './Surface'
+import { Regions } from './Regions'
 import { PhysicsPanel } from './Physics'
 import { assemblyOwner } from '../core/assemblies'
 import { AssemblyPanel, Dependencies } from './Assemblies'
@@ -89,6 +90,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
           <small className="identifier">{n.id}</small>
         </div>
         <AssemblyPanel node={n} />
+        {!group && <Regions key={n.id} node={n} />}
         <Dependencies id={n.id} />
       </>
     )
@@ -191,6 +193,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
       </Group>
       {!group && (
         <>
+          <Regions key={n.id} node={n} />
           <MultiFinish nodes={[n]} />
           <GeometryPanel node={n} />
         </>
@@ -214,7 +217,7 @@ function ScenePanel() {
   const s = useStudio(),
     { camera: c, lighting: l, timeline: t } = s.doc
   const light = (patch: Partial<Lighting>) => s.edit([{ op: 'lighting', patch }], 'Adjust lighting')
-  const set = (patch: Partial<typeof c>) => s.run(async () => s.store.setCamera({ ...c, ...patch }))
+  const set = (patch: Partial<typeof c>) => s.edit([{ op: 'camera', patch }], 'Edit camera')
   return (
     <>
       <Group

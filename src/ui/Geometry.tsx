@@ -27,6 +27,8 @@ import { Group, NumberField, Vector, IconButton, Menu, Modal } from './controls'
 import { useStudio, humanize, short } from './state'
 import { shapes } from './icons'
 import { errorMessage } from '../studio'
+import { Shading } from './Regions'
+import { parametricVariant } from '../geometry/patches'
 
 const dimensions: Record<Primitive['kind'], string[]> = {
   box: ['width', 'depth', 'height'],
@@ -290,6 +292,7 @@ export function GeometryPanel({ node }: { node: SceneNode }) {
             ))}
           </select>
         </label>
+        <Shading node={node} />
         {original ? (
           <>
             <button className="secondary" onClick={() => s.select(original.id)}>
@@ -305,10 +308,36 @@ export function GeometryPanel({ node }: { node: SceneNode }) {
             </button>
           </>
         ) : g.kind === 'source' ? (
-          <button className="sourceLine" onClick={() => s.show('source')}>
-            <Braces />
-            Sculta-Pipe <small>{g.source.split('\n').length} lines</small>
-          </button>
+          <>
+            <button className="sourceLine" onClick={() => s.show('source')}>
+              <Braces />
+              Sculta-Pipe <small>{g.source.split('\n').length} lines</small>
+            </button>
+            {diag?.parameters
+              ?.filter((p) => p.editable)
+              .slice(0, 12)
+              .map((p) => (
+                <div className="pair" key={p.name}>
+                  <span className="ellipsis" title={p.name}>
+                    {p.name}
+                  </span>
+                  <NumberField
+                    label={'Parameter ' + p.name}
+                    value={p.value}
+                    step={0.1}
+                    commit={(v) =>
+                      s.run(async () => {
+                        const definition = parametricVariant(g, { [p.name]: v })
+                        await s.store.apply(
+                          [{ op: 'update', id: node.id, patch: { geometry: definition } }],
+                          { ...s.stamp, label: 'Set ' + p.name },
+                        )
+                      })
+                    }
+                  />
+                </div>
+              ))}
+          </>
         ) : (
           <>
             <label className="pair">
@@ -400,7 +429,32 @@ export function GeometryPanel({ node }: { node: SceneNode }) {
             <span>Volume</span>
             {short(diag.volume)} mm³
           </div>
-          {diag.warnings.map((w, i) => (
+          {diag.precision && (
+            <>
+              <div className="row">
+                <span>Suggested tolerance</span>
+                {+diag.precision.toleranceMm.toPrecision(3)} mm
+              </div>
+              {diag.precision.recommendedBevelMm !== null && (
+                <div className="row">
+                  <span>Bevel guide</span>
+                  {+diag.precision.recommendedBevelMm.toPrecision(3)} mm
+                </div>
+              )}
+              <small>Local estimates. Test the final bevel against the solid.</small>
+            </>
+          )}
+          {diag.profiles?.slice(0, 8).map((p) => (
+            <div key={p.name} className="row">
+              <span className="ellipsis" title={p.name}>
+                {p.name}
+              </span>
+              <small>
+                {p.points} points · {p.validation}
+              </small>
+            </div>
+          ))}
+          {diag.warnings.slice(0, 12).map((w, i) => (
             <small key={i} className="warn">
               {w}
             </small>

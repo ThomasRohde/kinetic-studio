@@ -14,7 +14,7 @@ import {
   type SceneStore,
   type EditOptions,
 } from '../core'
-import { resolvedMaterial, usedMaps } from '../core/materials'
+import { usedMaterials, usedMaps } from '../core/materials'
 import { proceduralSchema } from '../finishes/schema'
 import { invalid } from '../core/errors'
 import { surfacePatch, solidSelection } from '../core/selection'
@@ -386,7 +386,7 @@ export class Workshop {
       for (const n of updated.nodes)
         if (
           (n.inheritMaterial && n.sourceId && users.has(n.sourceId)) ||
-          named.has(resolvedMaterial(updated, n)?.shared ?? '')
+          (named.size && [...usedMaterials(updated, n)].some((id) => named.has(id)))
         )
           users.add(n.id)
       const changed = [...users]

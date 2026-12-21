@@ -90,7 +90,7 @@ function Library() {
   useEffect(() => {
     refresh().catch((e) => fail(errorMessage(e)))
   }, [])
-  async function open(id: string, kind: 'text' | 'backup' | 'checkpoint' = 'text') {
+  async function open(id: string, kind: 'text' | 'backup' | 'checkpoint' | 'original' = 'text') {
     busy(true)
     fail('')
     try {
@@ -128,8 +128,8 @@ function Library() {
   return (
     <Modal title="Open project" onClose={() => s.show()}>
       <p>
-        Stored in this browser. Restore a checkpoint or the previous autosave as a new copy. Export a project
-        file to keep a portable backup.
+        Restore a checkpoint, previous autosave or original before migration as a new copy. Export a project
+        file for a portable backup.
       </p>
       <div className="library scroll">
         {!list.length && <div className="empty small">No projects saved here yet.</div>}
@@ -162,6 +162,11 @@ function Library() {
                   <button disabled={loading} onClick={() => open(project.id, 'backup')}>
                     <History />
                     Previous
+                  </button>
+                )}
+                {project.original && (
+                  <button disabled={loading} onClick={() => open(project.id, 'original')}>
+                    <History /> Original
                   </button>
                 )}
                 {project.id !== s.doc.id && (
@@ -468,6 +473,10 @@ function About({ studio: s }: { studio: Studio }) {
           Triangles: s.model.triangles,
           'GPU geometries': gpu.geometries,
           'GPU textures': gpu.textures,
+          'Texture uploads': s.model.surfaceStats().uploads,
+          'Texture pixels': s.model.surfaceStats().texturePixels,
+          'Chart and normal bytes': s.model.surfaceStats().chartBytes,
+          'Crease variants': s.model.surfaceStats().shaded,
           'Geometry workers': stats.workers,
           'Worker starts': stats.workersStarted,
           'Queued jobs': stats.queued,
@@ -507,6 +516,8 @@ function About({ studio: s }: { studio: Studio }) {
   )
 }
 import { SurfaceBrowser } from './SurfaceBrowser'
+import { lazy, Suspense } from 'react'
+const FinishLab = lazy(() => import('./FinishLab'))
 export function Dialogs() {
   const s = useStudio()
   switch (s.sheet) {
@@ -514,6 +525,18 @@ export function Dialogs() {
       return <SelectionSets />
     case 'surfaces':
       return <SurfaceBrowser />
+    case 'lab':
+      return (
+        <Suspense
+          fallback={
+            <Modal title="Surface lab" onClose={() => s.show()}>
+              Preparing preview…
+            </Modal>
+          }
+        >
+          <FinishLab />
+        </Suspense>
+      )
     case 'source': {
       const node = s.sheetSelection.at(-1)
       return node?.geometry ? <SourceEditor node={node} /> : null

@@ -50,6 +50,7 @@ export type Sheet =
   | 'add'
   | 'sets'
   | 'surfaces'
+  | 'lab'
 export type InspectorTab = 'object' | 'motion' | 'physics' | 'sound' | 'scene'
 export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export const uid = (prefix = 'part') => prefix + '-' + crypto.randomUUID().slice(0, 8)
@@ -95,6 +96,11 @@ export class Studio {
     },
   )
   surfaceTab: 'materials' | 'images' = 'materials'
+  regionTarget?: import('./surface/lab').RegionTarget
+  lab(region?: import('./surface/lab').RegionTarget) {
+    this.regionTarget = region
+    this.show('lab')
+  }
   selectedImage?: string
   surfaceSlot: import('./surface/recipes').Channel = 'baseColor'
   surfaces(
@@ -128,6 +134,9 @@ export class Studio {
   storage: 'saving' | 'saved' | 'issue' | 'unsaved' = 'unsaved'
   notice?: { text: string; error: boolean }
   private saveTimer?: ReturnType<typeof setTimeout>
+  private acceptedWorkingCopy = false
+  private viewingSaved?: { id: string; revision: number }
+  private pendingRecovery?: { id: string; text: string }
   private noticeTimer?: ReturnType<typeof setTimeout>
   private listeners = new Set<() => void>()
   subscribe = (cb: () => void) => {
@@ -172,7 +181,17 @@ export class Studio {
         this.production.jobs.invalidate()
         // A competing edit can win while a replacement is staging geometry.
         // Its autosave must survive even if the project switch then fails.
-        this.schedule(previous.assets !== this.doc.assets)
+        if (this.acceptedWorkingCopy) {
+          // Only the successful replacement gets this exception. A staged
+          // but abandoned switch cannot suppress the outgoing autosave.
+          this.acceptedWorkingCopy = false
+          clearTimeout(this.saveTimer)
+          this.viewingSaved = { id: this.doc.id, revision: this.doc.revision }
+          this.storage = 'saved'
+        } else if (!this.isSavedView(this.doc)) {
+          this.viewingSaved = undefined
+          this.schedule(previous.assets !== this.doc.assets)
+        }
         if (
           previous.selection !== this.doc.selection &&
           this.doc.selection.join() !== previous.selection.join()
@@ -202,15 +221,19 @@ export class Studio {
           if (recent) doc = await this.library.stage(recent.id)
         } catch (e) {
           this.message(
-            'Local storage unavailable. ' + errorMessage(e) + ' Download a project file to keep your work.',
+            'Could not open the last local project. ' +
+              errorMessage(e) +
+              ' Check the recovery copies in Open project or import a portable file.',
             true,
           )
         }
         const interrupted = session(pendingKey)
         if (interrupted) {
           try {
-            if (!doc || interrupted !== serializeDocument(doc)) {
-              const draft = parseDocument(interrupted)
+            // Older sessions used the writer's insertion order. Compare
+            // parsed snapshots to avoid a spurious recovery on upgrade.
+            const draft = parseDocument(interrupted)
+            if (!doc || serializeDocument(draft) !== serializeDocument(doc)) {
               await this.library.hydrate(draft)
               doc = {
                 ...draft,
@@ -218,10 +241,14 @@ export class Studio {
                 name: draft.name.slice(0, 112) + ' · Recovered',
                 revision: 0,
               }
+              this.pendingRecovery = { id: doc.id, text: interrupted }
               this.message('Recovered an interrupted autosave in a separate project.')
-            }
-          } catch {
-            this.message('Could not read the interrupted save. Check the local recovery copies.', true)
+            } else session(pendingKey, null)
+          } catch (e) {
+            this.message(
+              'Could not read the interrupted save. ' + errorMessage(e) + ' Check the local recovery copies.',
+              true,
+            )
           }
         }
       }
@@ -232,7 +259,6 @@ export class Studio {
       }
       if (doc || blank) await this.open(doc ?? createDocument())
       else await this.demo(demo ?? 'atlas')
-      session(pendingKey, null)
     } catch (e) {
       this.message('Could not restore project. ' + errorMessage(e), true)
     } finally {
@@ -275,9 +301,16 @@ export class Studio {
     if (this.storage === 'saving' || this.storage === 'issue') {
       // pagehide may be the last synchronous opportunity before navigation.
       // The last committed IDB version remains intact if the browser exits.
-      session(pendingKey, serializeDocument(this.doc))
+      const text = serializeDocument(this.doc)
+      session(pendingKey, text)
+      this.pendingRecovery = { id: this.doc.id, text }
       if (this.storage === 'saving') void this.save(false)
     }
+  }
+  // Selecting and navigating a previously stored project change its view
+  // without incrementing its authoring revision. A checkpoint is explicit.
+  private isSavedView(doc: SceneDocument) {
+    return this.viewingSaved?.id === doc.id && this.viewingSaved.revision === doc.revision
   }
   private schedule(imagesChanged = false) {
     clearTimeout(this.saveTimer)
@@ -292,14 +325,19 @@ export class Studio {
     this.notify()
     try {
       await this.library.save(doc, explicit)
-      if (doc === this.doc) {
+      if (doc === this.doc || this.isSavedView(doc)) {
         this.storage = 'saved'
-        if (session(pendingKey)) session(pendingKey, null)
+        // A failed hydration or a different project opening must never
+        // discard the last synchronous recovery draft.
+        if (this.pendingRecovery?.id === doc.id && session(pendingKey) === this.pendingRecovery.text) {
+          session(pendingKey, null)
+          this.pendingRecovery = undefined
+        }
       }
       if (explicit) this.message('Saved a local checkpoint')
       return true
     } catch (e) {
-      if (doc === this.doc) this.storage = 'issue'
+      if (doc === this.doc || this.isSavedView(doc)) this.storage = 'issue'
       this.message('Save failed. ' + errorMessage(e) + ' Download a project file for safekeeping.', true)
       return false
     } finally {
@@ -324,7 +362,12 @@ export class Studio {
           return
         }
       }
-      await this.store.replace(doc, { onCommit: () => this.library.accept(doc) })
+      await this.store.replace(doc, {
+        onCommit: () => {
+          this.acceptedWorkingCopy = this.library.accept(doc)
+          if (!this.acceptedWorkingCopy) this.viewingSaved = undefined
+        },
+      })
       this.workshop.cancel()
       this.simulation.reset()
       this.view.showColliders = false

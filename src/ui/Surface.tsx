@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, ImagePlus, Link2, Unlink, Copy, Images } from 'lucide-react'
+import { BookOpen, ImagePlus, Link2, Unlink, Copy, Images, SlidersHorizontal } from 'lucide-react'
+import { paletteCounts } from '../surface/lab'
+import { finishes as generated } from '../finishes/schema'
+import { normalizedSurface } from '../render/surfaces/procedural'
 import { isImage, type Material, type SceneNode, type ImageAsset } from '../core'
 import { palette, localCopy, resolvedNode, resolvedMaterial } from '../core/materials'
 import { standardSurface } from '../core/selection'
@@ -324,9 +327,9 @@ export function MultiFinish({ nodes: parts }: { nodes: SceneNode[] }) {
   const catalog = palette(doc)
   const [name, setName] = useState('')
   const [unused, setUnused] = useState('')
-  const inUse = new Set(doc.nodes.map((n) => resolvedMaterial(doc, n)?.shared))
+  const inUse = paletteCounts(doc)
   const spare = [...catalog.keys()].filter((id) => !inUse.has(id))
-  const sharing = shared ? doc.nodes.filter((n) => resolvedMaterial(doc, n)?.shared === shared).length : 0
+  const sharing = shared ? (inUse.get(shared) ?? 0) : 0
   const choices = nodes.map((n) =>
     n.inheritMaterial ? '$follow' : (n.material?.shared ?? (n.material ? '$local' : '$native')),
   )
@@ -404,6 +407,7 @@ export function MultiFinish({ nodes: parts }: { nodes: SceneNode[] }) {
       | 'aoIntensity'
       | 'emissiveIntensity'
       | 'clearcoat'
+      | 'clearcoatRoughness'
       | 'opacity'
       | 'transmission'
       | 'ior',
@@ -430,6 +434,10 @@ export function MultiFinish({ nodes: parts }: { nodes: SceneNode[] }) {
     )
   }
   const used = nodes.some((n) => Object.keys(n.material?.maps ?? {}).length > 0)
+  const procedural = nodes.some((n) => !!n.material?.procedural)
+  const mappingNodes = procedural
+    ? nodes.map((n) => (n.material?.procedural ? { ...n, material: normalizedSurface(n.material) } : n))
+    : nodes
   const mixed = by(nodes, (m) => m.color).mixed
   const original = doc.nodes.find((n) => n.id === copy)
   const source = original && resolvedNode(doc, original)
@@ -497,6 +505,10 @@ export function MultiFinish({ nodes: parts }: { nodes: SceneNode[] }) {
             )}
           </select>
         </label>
+        <button className="secondary labShortcut" onClick={() => s.lab()}>
+          <SlidersHorizontal /> <span>Surface lab</span>
+          <small>{m.procedural ? generated[m.procedural.kind].name : 'Textures & wear'}</small>
+        </button>
         {shared && (
           <label className="tick">
             <input type="checkbox" checked={sharedEdit} onChange={(e) => setShared(e.target.checked)} />
@@ -509,6 +521,7 @@ export function MultiFinish({ nodes: parts }: { nodes: SceneNode[] }) {
         <details className="surfaceMore">
           <summary>Coat, glass &amp; emission</summary>
           {scalar('clearcoat', 'Clearcoat', 0)}
+          {scalar('clearcoatRoughness', 'Coat roughness', m.roughness * 0.5)}
           {scalar('opacity', 'Opacity')}
           {scalar('transmission', 'Transmission', 0)}
           {scalar('ior', 'IOR', 1.5, 2.333, 1)}
@@ -628,9 +641,15 @@ export function MultiFinish({ nodes: parts }: { nodes: SceneNode[] }) {
         {nodes.some((n) => n.material?.maps?.normal) && scalar('normalScale', 'Relief', 1, 4)}
         {nodes.some((n) => n.material?.maps?.ao) && scalar('aoIntensity', 'AO strength')}
       </Group>
-      {used && (
+      {(used || procedural) && (
         <Group title="Mapping">
-          <MappingFields nodes={nodes} patch={patch} />
+          {mappingNodes.some((n) => n.material?.mapping?.reliefMask) ? (
+            <button className="secondary" onClick={() => s.lab()}>
+              Edit projected wear in Surface lab
+            </button>
+          ) : (
+            <MappingFields nodes={mappingNodes} patch={patch} />
+          )}
         </Group>
       )}
     </>

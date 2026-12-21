@@ -84,6 +84,7 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
             { name: 'Open project…', icon: FolderOpen, key: 'Ctrl O', click: () => s.show('library') },
             { name: 'Import project file…', icon: FileUp, click: () => input.current?.click() },
             { name: 'Materials & images…', icon: SwatchBook, key: 'M', click: () => s.surfaces() },
+            { name: 'Surface lab…', icon: SwatchBook, click: () => s.lab() },
             { name: 'Shot editor…', icon: Clapperboard, click: () => s.show('shots') },
             { name: 'Examples', icon: Box, click: () => s.show('examples') },
             { name: 'Save', icon: Save, key: 'Ctrl S', separator: true, click: save },

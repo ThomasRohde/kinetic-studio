@@ -2,12 +2,18 @@ import { z } from 'zod'
 import { SceneError, invalid, issueMessage } from './errors'
 import { dependencies, plan } from './graph'
 import { usesProfiles } from '../geometry/profiles'
-import { geometryRegions } from '../geometry/regions'
 import { editMechanics, checkMechanicalShapes, maskDisabledCables } from '../mechanics/author'
 import { checkShots } from '../production/shots'
 import { editAssembly, expandAssemblies, guardAssemblyEdit, instanceVisibility } from './assemblies'
 import { changeVisible } from './selection'
-import { createdNode, DraftMaterials, localFinish, localCopy, singleAssignment } from './materials'
+import {
+  createdNode,
+  DraftMaterials,
+  localFinish,
+  localCopy,
+  singleAssignment,
+  nodeRegions,
+} from './materials'
 import { assignFinish, checkExtensions, editExtension, removeReferences, resync } from './extensions'
 import {
   MAX_DOCUMENT_BYTES,
@@ -141,8 +147,7 @@ function requiresV4(d: SceneDocument) {
         n.regions ||
         n.shading ||
         productionMaterial(n.material) ||
-        (n.geometry?.kind === 'source' &&
-          (usesProfiles(n.geometry.source) || geometryRegions(n.geometry).length)),
+        (n.geometry?.kind === 'source' && (usesProfiles(n.geometry.source) || nodeRegions(n).length)),
     ) ||
     d.sound?.sources.some((s) => s.bindings?.some((b) => String(b.kind) === 'friction'))
   )
@@ -175,6 +180,17 @@ export function parseDocument(input: unknown): SceneDocument {
       invalid('This is not a JSON project. Open a Kinetic Studio project file.')
     }
   }
+  if (input && typeof input === 'object' && 'version' in input) {
+    const version = input.version
+    if (typeof version !== 'number' || !Number.isInteger(version))
+      invalid('The Kinetic project format version must be an integer.')
+    if (version < 1 || version > 4)
+      invalid(
+        'Unsupported Kinetic project version ' +
+          version +
+          '. This editor reads versions 1 through 4. Open the original in a compatible editor.',
+      )
+  }
   if (input && typeof input === 'object' && 'version' in input && input.version === 1) {
     if (
       'assets' in input ||
@@ -192,8 +208,41 @@ export function parseDocument(input: unknown): SceneDocument {
   return checked(parsed)
 }
 
+// A patch can append fields in a different order than the schema reader.
+// Order object keys before saving so that reopening an unchanged scene
+// produces identical bytes, including nested user-keyed records. Preserve
+// every array order. Keep numeric arrays shared (large physics recordings)
+// and reuse frozen branches across successive edits and their undo history.
+const ordered = new WeakMap<object, object>()
+function portableOrder(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value
+  const cached = ordered.get(value)
+  if (cached) return cached
+  let output: object
+  if (Array.isArray(value)) {
+    let rows = value
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i]
+      if (item === null || typeof item !== 'object') continue
+      const sorted = portableOrder(item)
+      if (sorted !== item) {
+        if (rows === value) rows = value.slice()
+        rows[i] = sorted
+      }
+    }
+    output = rows
+  } else {
+    const record = value as Record<string, unknown>
+    const sorted: Record<string, unknown> = Object.create(null)
+    for (const key of Object.keys(record).sort()) sorted[key] = portableOrder(record[key])
+    output = sorted
+  }
+  if (Object.isFrozen(value)) ordered.set(value, output)
+  return output
+}
+
 export function serializeDocument(doc: SceneDocument): string {
-  return JSON.stringify(doc)
+  return JSON.stringify(portableOrder(doc))
 }
 
 export function createDocument(name = 'Untitled', id: string = crypto.randomUUID()): SceneDocument {

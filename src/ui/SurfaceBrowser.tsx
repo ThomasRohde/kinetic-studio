@@ -136,6 +136,9 @@ export function SurfaceBrowser() {
             <SwatchBook />
             Materials
           </button>
+          <button disabled={busy} onClick={() => s.lab()}>
+            Procedural
+          </button>
           <button aria-pressed={!isLibrary} onClick={() => changeTab('images')}>
             <Images />
             Images · {list.length}

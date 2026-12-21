@@ -6,17 +6,23 @@ interface RecordEntry {
   name: string
   updated: number
   text: string
+  // Absent before Studio 2.3. Keep the first pre-migration working copy
+  // byte-for-byte, independent of the rotating autosave and checkpoint.
+  format?: SceneDocument['version']
+  original?: string
   checkpoint?: string
   backup?: string
   token: string
   // Absent on the original JSON-only records. The union is indexed across
   // projects, while individual lists follow their respective recovery copies.
-  refs?: { text: string[]; checkpoint?: string[]; backup?: string[] }
+  refs?: { text: string[]; checkpoint?: string[]; backup?: string[]; original?: string[] }
   hashes?: string[]
 }
+type Copy = 'text' | 'checkpoint' | 'backup' | 'original'
 export type Summary = Pick<RecordEntry, 'id' | 'name' | 'updated' | 'token'> & {
   saved: boolean
   recovery: boolean
+  original: boolean
 }
 
 function complete(tx: IDBTransaction) {
@@ -53,7 +59,7 @@ export class Library {
   private db?: Promise<IDBDatabase>
   // Each save captures the current write session at enqueue time. A delayed
   // outgoing write cannot borrow the credentials of a newly opened session.
-  private sessions = new Map<string, { token?: string }>()
+  private sessions = new Map<string, { token?: string; loaded?: WeakRef<SceneDocument> }>()
   private staged = new WeakMap<SceneDocument, string>()
   private serial: Promise<unknown> = Promise.resolve()
 
@@ -73,8 +79,9 @@ export class Library {
             : db.createObjectStore('projects', { keyPath: 'id' })
           if (!store.indexNames.contains('byTime')) store.createIndex('byTime', 'updated')
           // Retain the v2 names for the hash index and blob store shared by images and audio.
-          store.createIndex('byImage', 'hashes', { multiEntry: true })
-          db.createObjectStore('images')
+          if (!store.indexNames.contains('byImage'))
+            store.createIndex('byImage', 'hashes', { multiEntry: true })
+          if (!db.objectStoreNames.contains('images')) db.createObjectStore('images')
         }
         req.onblocked = () => {
           blocked = true
@@ -131,25 +138,42 @@ export class Library {
   }
 
   async list(): Promise<Summary[]> {
-    const records = await this.transaction('readonly', (store) =>
-      result<RecordEntry[]>(store.index('byTime').getAll()),
+    // Drop each potentially large set of snapshots as soon as its summary
+    // is ready, rather than materializing the whole library with getAll().
+    return this.transaction(
+      'readonly',
+      (store) =>
+        new Promise<Summary[]>((resolve, reject) => {
+          const request = store.index('byTime').openCursor(null, 'prev')
+          const rows: Summary[] = []
+          request.onerror = () => reject(request.error)
+          request.onsuccess = () => {
+            const cursor = request.result
+            if (!cursor) return resolve(rows)
+            const { id, name, updated, token, checkpoint, backup, original } = cursor.value as RecordEntry
+            rows.push({
+              id,
+              name,
+              updated,
+              token,
+              saved: !!checkpoint,
+              recovery: !!backup,
+              original: !!original,
+            })
+            cursor.continue()
+          }
+        }),
     )
-    return records.reverse().map(({ id, name, token, updated, checkpoint, backup }) => ({
-      id,
-      name,
-      token,
-      updated,
-      saved: !!checkpoint,
-      recovery: !!backup,
-    }))
   }
 
-  async stage(id: string, kind: 'text' | 'checkpoint' | 'backup' = 'text', signal?: AbortSignal) {
+  async stage(id: string, kind: Copy = 'text', signal?: AbortSignal) {
     signal?.throwIfAborted()
     const previousToken = this.sessions.get(id)?.token
     const { doc, token, blobs } = await this.transaction('readonly', async (projects, payloads) => {
       const rec = await result<RecordEntry | undefined>(projects.get(id))
       if (!rec?.[kind]) throw Error('This local copy is no longer available.')
+      if (kind === 'text' && !rec.token)
+        throw Error('This working copy has no save token. Open a recovery copy.')
       const doc = parseDocument(rec[kind])
       if (doc.id !== id)
         throw Error('The saved project identity is inconsistent. Open another recovery copy.')
@@ -174,12 +198,13 @@ export class Library {
    * can autosave. Cancelled or stale switches never advance the active token. */
   accept(doc: SceneDocument) {
     const token = this.staged.get(doc)
-    if (token === undefined) return
+    if (token === undefined) return false
     this.staged.delete(doc)
-    this.sessions.set(doc.id, { token })
+    this.sessions.set(doc.id, { token, loaded: new WeakRef(doc) })
+    return true
   }
 
-  async load(id: string, kind: 'text' | 'checkpoint' | 'backup' = 'text', signal?: AbortSignal) {
+  async load(id: string, kind: Copy = 'text', signal?: AbortSignal) {
     const doc = await this.stage(id, kind, signal)
     this.accept(doc)
     return doc
@@ -198,25 +223,43 @@ export class Library {
     this.sessions.set(doc.id, session)
     return this.enqueue(async () => {
       const { id, name } = doc
+      // Reading v1 as v2, adding defaults or normalizing JSON formatting
+      // must not by itself replace any part of the stored record.
+      if (!explicit && session.loaded?.deref() === doc) return
+      this.pool.bind(doc)
       const text = serializeDocument(doc)
       const assets = doc.assets ?? []
       const token = await this.transaction('readwrite', async (projects, payloads) => {
         const old = await result<RecordEntry | undefined>(projects.get(id))
-        if (session.token !== old?.token)
+        if (session.token !== old?.token || (old && !session.token))
           throw Error('A different tab saved this project. Save as a new project to keep your edits.')
         if (!explicit && old?.text === text) return old.token
+        const preserve = old && !old.original && (old.format === undefined || old.format < doc.version)
+        const original = preserve ? old.text : old?.original
+        const priorRefs = old?.refs?.text ?? old?.hashes
+        const current = assets.map((asset) => asset.hash)
         const refs = {
-          text: assets.map((asset) => asset.hash),
-          checkpoint: explicit ? assets.map((asset) => asset.hash) : old?.refs?.checkpoint,
-          backup: old?.text === text ? old.refs?.backup : old?.refs?.text,
+          text: current,
+          checkpoint: explicit ? current : old?.refs?.checkpoint,
+          backup: old?.text === text ? old.refs?.backup : priorRefs,
+          original: preserve ? priorRefs : old?.refs?.original,
         }
-        const hashes = [...new Set([...refs.text, ...(refs.checkpoint ?? []), ...(refs.backup ?? [])])]
+        const hashes = [
+          ...new Set([
+            ...refs.text,
+            ...(refs.checkpoint ?? []),
+            ...(refs.backup ?? []),
+            ...(refs.original ?? []),
+          ]),
+        ]
         const rec: RecordEntry = {
           id,
           name,
           token: crypto.randomUUID(),
           updated: Date.now(),
           text,
+          format: doc.version,
+          original,
           checkpoint: explicit ? text : old?.checkpoint,
           backup: old?.text === text ? old.backup : old?.text,
           refs,
@@ -226,9 +269,14 @@ export class Library {
         // moving the camera or saving a checkpoint never rewrites the payloads.
         // A newly imported verified package can repair a previously damaged
         // entry under the same hash. Each digest still occupies a single row.
-        for (const asset of assets) {
-          if (!old?.hashes?.includes(asset.hash)) payloads.put(this.pool.blob(asset), asset.hash)
-        }
+        await Promise.all(
+          assets.map(async (asset) => {
+            // A missing blob may have been lost since opening. A verified
+            // in-memory version can repair it in this same transaction.
+            if (!old?.hashes?.includes(asset.hash) || !(await result(payloads.getKey(asset.hash))))
+              payloads.put(this.pool.blob(asset), asset.hash)
+          }),
+        )
         projects.put(rec)
         await releaseUnused(
           projects,
@@ -238,6 +286,7 @@ export class Library {
         return rec.token
       })
       session.token = token
+      session.loaded = undefined
     })
   }
 

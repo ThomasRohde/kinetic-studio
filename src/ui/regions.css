@@ -1,0 +1,74 @@
+.shadingFields {
+  display: grid;
+  gap: 8px;
+}
+.regionList {
+  max-height: 147px;
+  display: grid;
+  gap: 3px;
+  margin: 0 -3px;
+}
+.regionList button {
+  padding: 0 6px;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 8px;
+  text-align: left;
+  justify-content: stretch;
+  height: 27px;
+  font-size: 11.5px;
+}
+.regionList button[aria-pressed='true'] {
+  background: #263b3b;
+  color: var(--mint);
+}
+.regionList button > i {
+  height: 12px;
+  width: 12px;
+  box-shadow: inset 0 0 0 1px #ffffff18;
+  border-radius: 3px;
+}
+.regionList button > span,
+.regionList button > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.regionList button > small {
+  color: var(--muted);
+  text-align: right;
+}
+.regionControl,
+.labShortcut {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.regionControl select,
+.labShortcut > span {
+  flex: 1;
+  min-width: 0;
+}
+.regionControl .icon {
+  flex: none;
+}
+.regionInfo {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.labShortcut > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.labShortcut > small {
+  color: var(--muted);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 54%;
+}
