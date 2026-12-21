@@ -103,7 +103,7 @@ The photo worker retired after 45.0 s idle and the next capture returned an imag
 
 **Sound profiling.** During development a controlled local comparison on the same early 22 s showcase score isolated a long tail of near-silent SDT surface voices. Synthesis took 24.93 s before and 6.42 s after the numerical change, including 19.09 → 2.54 s in the surface pass. Both mixed PCM channels matched sample for sample. This diagnostic observation used a development score and a local timing harness. Use the [repeatable end-to-end sound test](sound-performance.md) below for the finished project.
 
-On the finished continuous-camera gallery project, the packaged audio test in Chrome 159 on a Core Ultra 9 185H rendered 1,056,000 stereo frames in 2.52 s with 27 peak voices, 371 triggers, 17 continuous sources and zero dropped events. Gesture to ready took 2.83 s. Muting released the audio worker and its 8,448,000-byte playback buffer. The WAV from a fresh file import matched a fresh WebMCP construction byte for byte. The nine-shot movie has its own moving listener and a different mix.
+On the finished continuous-camera gallery project, the packaged audio test in Chrome 159 on a Core Ultra 9 185H rendered 1,056,000 stereo frames in 3.62 s with 20 continuous motor voices, no triggered sounds and no dropped events. Gesture to ready took 3.66 s. Muting released the audio worker and its 8,448,000-byte playback buffer. The WAV from a fresh file import matched a fresh WebMCP construction byte for byte. The nine-shot movie has its own moving listener and a different mix.
 
 ## Reproduction
 

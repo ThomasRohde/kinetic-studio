@@ -325,7 +325,7 @@ try {
   if (options.has('--travel')) await inspectTravel(call, save, options.has('--full'))
   if (options.has('--survey')) await survey(call, save, options.has('--full'))
   if (film || gallery || shots || options.has('--sound') || options.has('--cover')) {
-    await batch('Couple motors, rack teeth, jaws and radio checks', score(design))
+    await batch('Couple the motors to their moving parts', score())
     await batch('Trace the arc of the lift', camera())
     const box = await page.locator('canvas').first().boundingBox(),
       size = page.viewportSize()

@@ -6,7 +6,7 @@
 
 Follow the orange wheel arches. On the way up, the front arches spread to form the outside of the feet. The rear arches end up on the shoulders. The low white running lights split with the feet, and the same narrow line reappears in the survey head. Inside the parked rover the sampling tools lie along the sills.
 
-In Kinetic Studio 2.2 open **Examples → Metamorphosis**. Each visit creates an editable copy. Choose **Enable sound** and play from the beginning. Orbit to see the linkage from below. Pause at 5.47 s for the knee and hip transfer, or at 10.7 s for the sampling hand. The gallery camera follows the entire sweep. The nine-shot movie moves closer to the jack, sensor, jaws and closing deck. Both use the same mechanism, event timing and mix settings.
+In Kinetic Studio 2.2 open **Examples → Metamorphosis**. Each visit creates an editable copy. Choose **Enable sound** and play from the beginning. Orbit to see the linkage from below. Pause at 5.47 s for the knee and hip transfer, or at 10.7 s for the sampling hand. The gallery camera follows the entire sweep. The nine-shot movie moves closer to the jack, sensor, jaws and closing deck. Both use the same mechanism, motor timing and mix settings.
 
 ## How it stands
 
@@ -23,7 +23,9 @@ In Kinetic Studio 2.2 open **Examples → Metamorphosis**. Each visit creates an
 
 The [assembly](../scripts/metamorphosis/assembly.mjs) uses 404 nodes, 52 of them groups. There are 187 recipe owners and 165 copies. Of these copies, 163 follow their owner's finish. The scene uses 154 local reflections, 13 named finishes and the [multi-material turbine wheel](geometry.md#a-turbine-wheel-and-its-opposite). It contains 129,354 triangles and no external media. The two camera tracks and 44 mechanical tracks include 34 vector key tracks, 10 scalar overrides and two links. All 42 mechanical key tracks reverse by their timing definition. No scale animation is used.
 
-The [score](../scripts/metamorphosis/score.mjs) connects 24 sources to the moving assembly. Five profiles distinguish iron motors, short steel rail chatter, rubber stops, aluminum shell transients and glass-like sensor calls. Travel and motor bindings follow motion. Crossings, ticks, gear teeth and pulses mark 371 events alongside 17 continuous streams. The stereo field follows the shot. Listen for the hand closing after the main lift comes to rest.
+The [score](../scripts/metamorphosis/score.mjs) uses only the electric motors. Twenty drives follow the speed of their own axes. Listen for the jacks at 0.63 s, the low axle motor as the chassis rises and the much smaller scan and gripper motors around 10 s. The drives wind down at rest. The score has no triggered sounds. In `sound_inspect` use the sustained source counts in `activity` and inspect the drives with `bindings`. Use `sound_render` for actual energy.
+
+The stereo field follows the camera. The encoded film measured −16.56 LUFS integrated with a true peak of −2.89 dBTP. The continuous camera WAV measured −17.15 LUFS. To repeat the measurement, run `ffmpeg -hide_banner -nostats -i metamorphosis.mp4 -vn -filter:a loudnorm=print_format=json -f null -` from the film directory and read `input_i` and `input_tp`.
 
 The lighting uses `darkRim` at 64° azimuth and 44° elevation. A reflection level of 1.12 outlines the tires and metal. The bright lamps and specular highlights feed a bloom threshold of 2.6 with strength 0.27. Compare the same wheel, glass, paint and light under all four rigs with the lighting study below.
 
@@ -69,7 +71,7 @@ $env:STUDIO_URL = 'http://127.0.0.1:4173/kinetic-studio/'
 $env:STUDIO_OUT = '.preview/kestrel-review'
 node scripts/metamorphosis.mjs --study --detail --travel --survey --full
 $env:STUDIO_OUT = '.preview/kestrel-film'
-node scripts/metamorphosis.mjs --gallery --shots --film
+node scripts/metamorphosis.mjs --gallery --shots --sound --film
 node scripts/metamorphosis/framing.mjs
 node scripts/verify-films.mjs --project "$env:STUDIO_OUT/metamorphosis-film.kinetic" --wav "$env:STUDIO_OUT/metamorphosis-film.wav" --movie "$env:STUDIO_OUT/metamorphosis.mp4" --size 1920x1080 --driven --json "$env:STUDIO_OUT/audit.json"
 ```
@@ -78,7 +80,7 @@ Each authoring run starts a new disposable project. The script discovers the 18 
 
 - The review directory contains separate junction studies, timed ground reports, the full survey and individual pair measurements. The film directory contains `hero.png`, `vehicle.png`, `angles.png`, `transformation.png`, the editable gallery and film projects, animated GLB, WAV, MP4, camera metadata and audit reports.
 - For a faster gallery run, use `--gallery` alone. For a wheel or finish study, use a fresh output directory and run `node scripts/metamorphosis.mjs --wheel` or `node scripts/metamorphosis.mjs --light` separately. Use `--sound` for the continuous-camera WAV.
-- Kinetic Studio renders and encodes the film and soundtrack. Independent decoding checked 1,320 1920×1080 AVC frames at 60 fps, 48 kHz stereo AAC, 768 trailing padding samples and no clipped samples. The 371 WAV and decoded movie timing windows had zero maximum measured lag and channel skew. Files can vary with codecs and the GPU. Review the pictures and listen to the mix as well as running the checks.
+- Kinetic Studio renders and encodes the film and soundtrack. Independent decoding checked 1,320 1920×1080 AVC frames at 60 fps, 48 kHz stereo AAC, 768 trailing padding samples and no clipped samples. For a motor-only film the verifier samples motion every 100 ms while any drive exceeds 5% of its reference speed. At 195 such instants the WAV and decoded stereo had zero measured lag and channel skew. Files can vary with codecs and the GPU. Review the pictures and listen to the mix as well as running the checks.
 
 The repository carries one gallery project, poster, movie and reduced documentation pictures. Full-resolution sheets, film project, independent renders and logs belong in local output directories.
 

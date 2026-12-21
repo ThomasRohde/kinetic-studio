@@ -6,7 +6,7 @@
 
 ## Follow the wheels
 
-Open **Examples → Metamorphosis** in 2.2. Switch on sound, then press **Home** and **Space** if paused. The jacks take the load, the front wheels move apart and the rear wheels rise to the shoulders. Drag to orbit during the lift. Pause at 11 seconds to inspect the grippers. The editable camera follows the whole assembly. The [22-second film](../public/examples/metamorphosis.mp4) cuts closer to the mechanisms.
+Open **Examples → Metamorphosis** in 2.2. Switch on sound, then press **Home** and **Space** if paused. Twenty electric motors follow the moving parts. The jacks take the load, the front wheels move apart and the rear wheels rise to the shoulders. Drag to orbit during the lift. Pause at 11 seconds to inspect the grippers. The editable camera follows the whole assembly. The [22-second film](../public/examples/metamorphosis.mp4) cuts closer to the mechanisms.
 
 ## Build a pair, animate once
 

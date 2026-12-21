@@ -1,4 +1,4 @@
-// Development-only audit. The project supplies event times, the studio WAV
+// Development-only audit. The project supplies cue times, the studio WAV
 // supplies the reference waveform, and ffprobe / FFmpeg decode the movie.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -84,7 +84,22 @@ async function readProject() {
       if (!groups.has(tick)) groups.set(tick, { tick, sources: [] })
       for (const strike of hit.strikes) groups.get(tick).sources.push(strike.sourceId)
     }
-    assert(groups.size >= 3, 'Expected at least three distinct trigger times.')
+    // A motor-only take has no attacks. Sample the planner's regular
+    // 120 Hz grid every 100 ms while shafts turn. Ignore near-zero
+    // speeds to avoid correlating silence or a residual reverb tail.
+    const motors = !score.hits.length && score.streams.every((s) => s.kind === 'motor')
+    if (motors) {
+      for (const stream of score.streams) {
+        for (const { time, speed } of stream.points) {
+          const tick = Math.round(time * rate)
+          if (tick % (rate / 10) !== 0 || speed < 0.05 || time + 0.028 > doc.timeline.duration) continue
+          if (!groups.has(tick)) groups.set(tick, { tick, sources: [] })
+          const { sources } = groups.get(tick)
+          if (!sources.includes(stream.sourceId)) sources.push(stream.sourceId)
+        }
+      }
+    }
+    assert(groups.size >= 3, 'Expected at least three distinct triggers or active motor samples.')
     return {
       project: {
         name: doc.name,
@@ -92,6 +107,7 @@ async function readProject() {
         duration: doc.timeline.duration,
         authoredFps: doc.timeline.fps,
         triggerRate: rate,
+        timing: motors ? 'active motors at 100 ms intervals' : 'triggers',
         events: score.hits.length,
         streams: score.streams.length,
         distinctTimes: groups.size,
@@ -320,7 +336,7 @@ function edge(samples, n) {
 }
 
 // Per-channel normalized cross-correlation over 32 ms of sound, including
-// 4 ms before the contact. Search ±50 ms at reduced resolution, then refine.
+// 4 ms before the sampled point. Search ±50 ms at reduced resolution, then refine.
 function match(wav, aac, n, ch) {
   let best = -1,
     shift = 0

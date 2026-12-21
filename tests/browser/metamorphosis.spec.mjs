@@ -33,7 +33,7 @@ test('Metamorphosis • open a fresh copy, inspect the return, change linked lam
   await modal.getByRole('button', { name: /Metamorphosis/ }).click()
   await expect(modal).toHaveCount(0, { timeout: 45000 })
   const first = await inspect('tree', { time: 0 })
-  expect(first).toMatchObject({ total: 404, nextOffset: 300, tracks: 46, sources: 24, revision: 0 })
+  expect(first).toMatchObject({ total: 404, nextOffset: 300, tracks: 46, sources: 20, revision: 0 })
   const second = await inspect('tree', { offset: first.nextOffset, time: 10.73 })
   expect(new Set([...first.items, ...second.items].map((r) => r[0])).size).toBe(404)
   expect(second.estimatedBounds.size[2]).toBeGreaterThan(first.estimatedBounds.size[2] * 2.7)
@@ -78,10 +78,11 @@ test('Metamorphosis • open a fresh copy, inspect the return, change linked lam
   expect(timed.cameraSource).toBe('track')
   expect(timed.actualCamera).not.toEqual(framed.camera)
   expect((await inspect('summary')).camera).toEqual(framed.camera)
-  expect(sonic.events.reduce((a, b) => a + b, 0)).toEqual(371)
+  expect(sonic.events.reduce((a, b) => a + b, 0)).toEqual(0)
+  expect(Math.max(...sonic.sustainedSources)).toBeGreaterThan(0)
   expect(await call('sound_inspect', { detail: 'bindings', limit: 40 })).toMatchObject({
     reviewCount: 0,
-    total: 24,
+    total: 20,
     nextOffset: null,
   })
   const lamps = () => inspect('palette', { materialId: 'frost' })

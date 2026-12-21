@@ -47,14 +47,13 @@ export async function run(host) {
   const { motions: m } = await inspect('motionSummary', { limit: 100 })
   assert.equal(m.total, 46)
   const b = await call('sound_inspect', { detail: 'bindings', limit: 40 })
-  assert.equal(b.items.length, 24)
+  assert.equal(b.items.length, 20)
+  assert(b.items.every((item) => item.bindings.length === 1 && item.bindings[0].kind === 'motor'))
   assert.equal(b.nextOffset, null)
   assert.equal(b.reviewCount, 0)
   const levels = await call('sound_inspect', { detail: 'activity' })
-  assert.equal(
-    levels.events.reduce((s, n) => s + n, 0),
-    371,
-  )
+  assert(levels.events.every((n) => n === 0))
+  assert(levels.sustainedSources.some((n) => n > 0))
   const z = await call('scene_validate', {
     times: [0, 1.9, 5.47, 11, 16.53, 22],
     ground: { ids: ['front_R', 'sole_R', 'stabilizer'] },

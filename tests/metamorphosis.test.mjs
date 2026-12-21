@@ -20,7 +20,7 @@ const wire = (data) => JSON.parse(JSON.stringify(data))
 
 test('The portable Metamorphosis example matches the public recipe and round-trips with no external assets', () => {
   const rig = kestrel(wheel)
-  const batches = [...rig.map((batch) => batch.commands), score(rig), camera()]
+  const batches = [...rig.map((batch) => batch.commands), score(), camera()]
   const scene = batches.reduce((d, commands) => applyCommands(d, wire(commands)), createDocument())
   expect(doc.version).toBe(3)
   expect(doc.revision).toBe(batches.length)
@@ -33,7 +33,7 @@ test('The portable Metamorphosis example matches the public recipe and round-tri
   }
   expect(parseDocument(serializeDocument(doc))).toEqual(doc)
 })
-test('Every joint and actuator retraces its path, both camera edits loop, and the same 371 triggers survive the cut', () => {
+test('Every joint and actuator retraces its path, both camera edits loop, and the motor curves survive the cut', () => {
   const film = applyCommands(doc, camera(true))
   for (const t of [0, 0.517, 1.71, 2.1, 3.98, 5.47, 6.11, 6.7, 7.56, 8.48, 9.86, 10.717]) {
     const a = worldMatrices(doc, evaluate(doc, t)),
@@ -46,14 +46,19 @@ test('Every joint and actuator retraces its path, both camera edits loop, and th
     expect(error).toBeLessThan(1e-8)
   }
   for (const d of [doc, film]) expect(evaluate(d, 22).camera).toEqual(evaluate(d, 0).camera)
-  const stamps = (d) => {
+  const motors = (d) => {
     Object.freeze(d.nodes)
     Object.freeze(d.motions)
     const s = planSound(d)
     expect(s.dropped).toBe(0)
-    expect(s.streams).toHaveLength(17)
-    expect(s.hits).toHaveLength(371)
-    return s.hits.map((h) => [h.time, h.strikes.map((v) => v.sourceId)])
+    expect(s.hits).toHaveLength(0)
+    expect(s.streams).toHaveLength(20)
+    for (const stream of s.streams) {
+      expect(stream.kind).toBe('motor')
+      expect(stream.points.some((p) => p.speed > 0.05)).toBe(true)
+      expect(stream.points.every((p) => (p.time > 0.6 && p.time < 21.4) || !p.speed)).toBe(true)
+    }
+    return s.streams.map(({ sourceId, points }) => [sourceId, points.map(({ time, speed }) => [time, speed])])
   }
-  expect(stamps(film)).toEqual(stamps(doc))
+  expect(motors(film)).toEqual(motors(doc))
 }, 30000)
