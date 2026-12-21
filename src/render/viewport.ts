@@ -150,6 +150,8 @@ export class Viewport {
   onTransport?: (change: Partial<TimelineState>) => void
   soundClock?: () => number | undefined
   control = (patch: Partial<TimelineState>) => {
+    if (!Object.keys(patch).length) return
+    this.store.touchView()
     const d = this.store.getSnapshot()
     // Pause and speed changes take effect at the sound the listener has
     // reached, even if the last painted frame was before a loop boundary.

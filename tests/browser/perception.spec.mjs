@@ -230,6 +230,10 @@ test('orbit across timed capture retains the complete drag while monitoring soun
   await page.mouse.down()
   await page.mouse.move(px + 44, py)
   const target = { projectId: before.projectId, revision: before.revision }
+  expect(await call('timeline_control', { ...target, time: 0, playing: false })).toMatchObject({
+    ok: false,
+    code: 'conflict',
+  })
   for (const action of [{ action: 'frame' }, { action: 'set', patch: { target: [0, 0, 40] } }])
     expect(await call('camera_control', { ...target, ...action })).toMatchObject({
       ok: false,

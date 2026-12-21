@@ -517,6 +517,73 @@ describe('studio tool contracts', () => {
     })
     expect(f.store.getSnapshot().nodes).toHaveLength(0)
   })
+  it('guards explicit transport changes and camera edits even after the user returns to the original view', async () => {
+    const control = vi.fn()
+    const frame = vi.fn()
+    const f = fixture({ control, frame })
+    const prior = await f.apply(create)
+    const camera = f.store.getSnapshot().camera
+    f.store.setCamera({ ...camera, fov: 36 })
+    f.store.setCamera(camera)
+    expect(await f.call('scene_inspect')).toMatchObject({
+      revision: 1,
+      selectionRevision: 0,
+      viewRevision: 2,
+    })
+    for (const [tool, input] of [
+      ['camera_control', { action: 'frame' }],
+      ['camera_control', { action: 'set', patch: { fov: 42 } }],
+      ['scene_apply', { commands: [{ op: 'camera', patch: { fov: 42 } }] }],
+      ['motion_define', { motions: [{ id: 'spin', kind: 'spin', targetId: 'wheel', speed: 40 }] }],
+      ['timeline_control', { playing: false, time: 0 }],
+      ['scene_history', { action: 'undo' }],
+    ] as const)
+      expect(await f.write(tool, { ...input, viewRevision: prior.viewRevision })).toMatchObject({
+        ok: false,
+        code: 'view_changed',
+        viewRevision: 2,
+        revision: 1,
+        recovery: expect.stringContaining('scene_capture'),
+      })
+    expect(await f.write('timeline_control', { viewRevision: 2 })).toMatchObject({
+      timeline: { playing: true, time: 1 },
+    })
+    expect(control).not.toHaveBeenCalled()
+    expect(frame).not.toHaveBeenCalled()
+    expect(f.store.getSnapshot().camera).toEqual(camera)
+    expect(
+      await f.write('camera_control', { viewRevision: 2, action: 'set', patch: { fov: 42 } }),
+    ).toMatchObject({
+      ok: true,
+      viewRevision: 3,
+      revision: 2,
+      camera: { fov: 42 },
+    })
+    await f.write('timeline_control', { viewRevision: 3, time: 2 })
+    expect(control).toHaveBeenCalledWith({ time: 2 })
+  })
+  it('rechecks the optional view stamp at publication and stamps inline evidence at sampling time', async () => {
+    const cleanup = vi.fn()
+    const commit = vi.fn()
+    const store = new SceneStore(createDocument('Kinetic', 'project'), async () => ({ cleanup, commit }))
+    const f = fixture({ store, capture: async () => 'data:image/png;base64,ABCD' })
+    const capture = f.call('scene_capture', { inline: true })
+    const pending = f.write('scene_apply', { viewRevision: 0, commands: [create] })
+    store.touchView()
+    expect(await pending).toMatchObject({ ok: false, code: 'view_changed', viewRevision: 1, revision: 0 })
+    const result = await capture
+    expect(JSON.parse((result.content as { text: string }[])[0].text)).toMatchObject({
+      viewRevision: 0,
+      revision: 0,
+    })
+    expect(store.history).toHaveLength(0)
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    expect(commit).not.toHaveBeenCalled()
+    const next = f.apply(create)
+    store.touchView()
+    expect(await next).toMatchObject({ ok: true, viewRevision: 2, revision: 1 })
+    expect(commit).toHaveBeenCalledTimes(1)
+  })
   it('samples deterministic world placement, instance bounds and linked motion without moving playback', async () => {
     const f = fixture()
     await f.apply(create, {

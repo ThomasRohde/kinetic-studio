@@ -324,6 +324,7 @@ export async function renderSound(
   const doc = ports.preview?.() ?? store.getSnapshot(),
     previewId = ports.simulation?.previewId
   const selectionRevision = store.selectionRevision
+  const viewRevision = store.viewRevision
   const duration =
     args.duration ?? Math.min(doc.timeline.duration - start, inline ? 3 : play ? 10 : productionDuration)
   if (duration < 0.001 || start + duration > Math.min(productionDuration, doc.timeline.duration) + 0.00001)
@@ -363,6 +364,7 @@ export async function renderSound(
   const info = {
     ok: true,
     ...timeline(doc, selectionRevision),
+    viewRevision,
     previewId,
     start,
     duration,

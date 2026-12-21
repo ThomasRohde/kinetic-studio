@@ -20,6 +20,7 @@ export interface EditOptions {
   expectedProjectId?: string
   expectedRevision?: number
   expectedSelectionRevision?: number
+  expectedViewRevision?: number
   actor?: Actor
   label?: string
   signal?: AbortSignal
@@ -89,7 +90,23 @@ export class SceneStore {
   get selectionRevision() {
     return this.selectionEpoch
   }
-  private checkSelection(options: EditOptions) {
+  private viewEpoch = 0
+  get viewRevision() {
+    return this.viewEpoch
+  }
+  /** Explicit view and transport input only. Frame clock ticks never expire an edit. */
+  touchView() {
+    this.viewEpoch++
+  }
+  assertView(expected?: number) {
+    if (expected !== undefined && expected !== this.viewEpoch)
+      throw new SceneError(
+        'view_changed',
+        'Camera or playback controls changed. Inspect the live view and timeline before changing either.',
+      )
+  }
+  private checkInteraction(options: EditOptions) {
+    this.assertView(options.expectedViewRevision)
     if (
       options.expectedSelectionRevision !== undefined &&
       options.expectedSelectionRevision !== this.selectionEpoch
@@ -186,6 +203,7 @@ export class SceneStore {
     const next = parse(cameraSchema, camera)
     assertCamera(next)
     this.doc = requirePortableSize(freeze({ ...this.doc, camera: next }))
+    this.touchView()
     this.emit()
   }
 
@@ -198,7 +216,7 @@ export class SceneStore {
   planEdit(commands: readonly Command[], options: EditOptions = {}) {
     const previous = this.doc
     assertRevision(previous, options)
-    this.checkSelection(options)
+    this.checkInteraction(options)
     if (options.signal?.aborted) cancelled()
     const next = reduceCommands(previous, parse(commandsSchema, commands))
     if (options.actor === 'agent' && (next.camera !== previous.camera || cameraTracksChanged(previous, next)))
@@ -215,7 +233,7 @@ export class SceneStore {
     const entered = performance.now()
     const previous = this.doc
     assertRevision(previous, options)
-    this.checkSelection(options)
+    this.checkInteraction(options)
     if (options.signal?.aborted) cancelled()
     const parsed = parse(commandsSchema, commands)
     if (parsed.every((c) => c.op === 'select')) {
@@ -261,6 +279,7 @@ export class SceneStore {
   private async restore(from: Snapshot[], to: Snapshot[], options: EditOptions) {
     const previous = this.doc
     assertRevision(previous, options)
+    this.checkInteraction(options)
     const entry = from.at(-1)
     if (!entry) throw new SceneError('history', 'No edits are available in that direction.')
     const next = freeze({
@@ -279,6 +298,7 @@ export class SceneStore {
   async replace(input: unknown, options: EditOptions & { onCommit?: () => void } = {}) {
     const entered = performance.now()
     assertRevision(this.doc, options)
+    this.checkInteraction(options)
     const candidate = parseDocument(input)
     const previous = this.doc
     const known = candidate.id === previous.id ? previous.revision : this.lastRevision.get(candidate.id)
@@ -312,8 +332,7 @@ export class SceneStore {
     const previous = this.doc,
       epoch = this.epoch
     if (!Number.isSafeInteger(draft.revision)) throw new SceneError('invalid', 'Invalid document revision.')
-    const cameraEdit =
-      draft.camera !== previous.camera || (options.actor === 'agent' && cameraTracksChanged(previous, draft))
+    const cameraEdit = draft.camera !== previous.camera || cameraTracksChanged(previous, draft)
     if (cameraEdit && options.actor === 'agent') this.assertAgentCameraFree()
     const controller = new AbortController()
     const budget = options.timeoutMs ?? EDIT_DEADLINE
@@ -350,7 +369,7 @@ export class SceneStore {
           'Another edit committed while modeling. Inspect the new revision and retry.',
         )
       assertRevision(this.doc, options)
-      this.checkSelection(options)
+      this.checkInteraction(options)
       const current = this.doc
       if (cameraEdit && options.actor === 'agent') this.assertAgentCameraFree()
       if (replace && current !== previous)
@@ -385,6 +404,7 @@ export class SceneStore {
       staging = undefined
       finalize()
       if (replace || !sameSelection(this.doc.selection, next.selection)) this.selectionEpoch++
+      if (replace || cameraEdit) this.touchView()
       this.doc = next
       this.epoch++
       return next

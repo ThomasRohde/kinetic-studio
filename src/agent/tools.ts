@@ -46,6 +46,7 @@ const captureFields = captureSchema.extend({
   stage: z.looseObject({}).optional(),
 })
 const target = { projectId: idSchema, revision }
+const viewRevision = revision.optional()
 const commit = {
   ...target,
   selectionRevision: revision
@@ -144,6 +145,7 @@ const command = z.looseObject({
 })
 const edit = z.strictObject({
   ...commit,
+  viewRevision,
   estimate: z.boolean().optional(),
   dryRun: z.boolean().optional(),
   commands: z.array(command).min(1).max(1000),
@@ -265,6 +267,7 @@ export function tools(ports: AgentPorts): Tool[] {
         }
         const before = get()
         const beforeSelection = store.selectionRevision
+        const beforeView = store.viewRevision
         let result: Result
         try {
           signal.throwIfAborted()
@@ -288,7 +291,17 @@ export function tools(ports: AgentPorts): Tool[] {
             (before.id !== data.projectId || before.revision !== data.revision)
           )
             result = stale
-          else result = await run(args.data, signal)
+          else {
+            if (
+              !readOnlyHint &&
+              data &&
+              typeof data === 'object' &&
+              'viewRevision' in data &&
+              typeof data.viewRevision === 'number'
+            )
+              store.assertView(data.viewRevision)
+            result = await run(args.data, signal)
+          }
         } catch (error) {
           const reason = signal.aborted ? signal.reason : error
           const code = geometryIssues(reason)
@@ -322,11 +335,13 @@ export function tools(ports: AgentPorts): Tool[] {
                   elapsedMs: Math.round(performance.now() - start),
                   topic: topicFor(name, error instanceof Error ? error.message.slice(0, 200) : ''),
                   recovery:
-                    code === 'stale' || code === 'selection_changed'
-                      ? 'Re-inspect project and selection revisions. Reconcile intervening edits before retrying.'
-                      : name === 'scene_apply'
-                        ? 'Review the batch and retry it with current stamps. Test geometry in geometry_eval first.'
-                        : undefined,
+                    code === 'view_changed'
+                      ? 'Read scene_inspect and scene_capture again. Reconcile camera and transport changes before using the latest viewRevision.'
+                      : code === 'stale' || code === 'selection_changed'
+                        ? 'Re-inspect project and selection revisions. Reconcile intervening edits before retrying.'
+                        : name === 'scene_apply'
+                          ? 'Review the batch and retry it with current stamps. Test geometry in geometry_eval first.'
+                          : undefined,
                   message:
                     code === 'transport_timeout'
                       ? 'Host signal timed out after dispatch. Approval state is unknown. Check the latest revision and job status before retrying.'
@@ -351,6 +366,7 @@ export function tools(ports: AgentPorts): Tool[] {
               ...stamp(readOnlyHint && result.ok !== false ? before : get()),
               selectionRevision:
                 readOnlyHint && result.ok !== false ? beforeSelection : store.selectionRevision,
+              viewRevision: readOnlyHint && result.ok !== false ? beforeView : store.viewRevision,
               ...result,
             }
       },
@@ -364,6 +380,7 @@ export function tools(ports: AgentPorts): Tool[] {
       expectedProjectId: args.projectId,
       expectedRevision: args.revision,
       expectedSelectionRevision: args.selectionRevision,
+      expectedViewRevision: args.viewRevision,
       label: editLabel(args),
       signal,
     }
@@ -668,7 +685,7 @@ export function tools(ports: AgentPorts): Tool[] {
     'motion_define',
     'Add or replace motion tracks by stable ID in one revision. See studio_describe topic motion. Use scene_apply removeMotion to delete.',
     false,
-    z.strictObject({ ...commit, motions: z.array(motion).min(1).max(1000) }),
+    z.strictObject({ ...commit, viewRevision, motions: z.array(motion).min(1).max(1000) }),
     (args, signal) => {
       const motions = z.array(motionSchema).parse(args.motions)
       return apply(
@@ -689,6 +706,7 @@ export function tools(ports: AgentPorts): Tool[] {
     false,
     z.strictObject({
       ...target,
+      viewRevision,
       time: z.number().min(0).optional(),
       playing: z.boolean().optional(),
       speed: z.number().min(0.05).max(8).optional(),
@@ -699,8 +717,11 @@ export function tools(ports: AgentPorts): Tool[] {
       if (!ports.control) return unavailable('Playback')
       if (args.time !== undefined && args.time > d.timeline.duration)
         return { ok: false, code: 'invalid', message: 'time must be 0..' + d.timeline.duration }
-      const { projectId, revision: baseRevision, explode, ...change } = args
-      ports.control(explode === undefined ? change : { ...change, explode: explode ?? undefined })
+      const { projectId, revision: baseRevision, viewRevision: guard, explode, ...change } = args
+      if (explode !== undefined || Object.keys(change).length) {
+        store.assertAgentCameraFree()
+        ports.control(explode === undefined ? change : { ...change, explode: explode ?? undefined })
+      }
       return { timeline: { ...d.timeline, ...ports.timeline?.() } }
     },
     ({ time, playing, speed, explode }) =>
@@ -723,6 +744,7 @@ export function tools(ports: AgentPorts): Tool[] {
     false,
     z.strictObject({
       ...target,
+      viewRevision,
       action: z.enum(['frame', 'set']),
       ids: ids.optional(),
       patch: cameraSchema.partial().optional(),
@@ -795,6 +817,7 @@ export function tools(ports: AgentPorts): Tool[] {
     z.strictObject({
       projectId: idSchema.optional(),
       revision: revision.optional(),
+      viewRevision,
       action: z.enum(['list', 'undo', 'redo']).default('list'),
       limit: z.int().min(1).max(30).default(8),
     }),
@@ -812,6 +835,7 @@ export function tools(ports: AgentPorts): Tool[] {
         await store[args.action]({
           expectedProjectId: args.projectId,
           expectedRevision: args.revision,
+          expectedViewRevision: args.viewRevision,
           actor: 'agent',
           signal,
         })

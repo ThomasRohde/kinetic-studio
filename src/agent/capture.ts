@@ -21,6 +21,7 @@ export async function captureScene(
     projectId: doc.id,
     revision: doc.revision,
     selectionRevision: ports.store.selectionRevision,
+    viewRevision: ports.store.viewRevision,
     // Preserve the v2.1 'camera' field. 'cells' are the actual sampled views.
     camera: doc.camera,
     sampledCamera,

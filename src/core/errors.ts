@@ -2,6 +2,7 @@ export type SceneErrorCode =
   | 'invalid'
   | 'stale'
   | 'selection_changed'
+  | 'view_changed'
   | 'cancelled'
   | 'not_found'
   | 'conflict'
