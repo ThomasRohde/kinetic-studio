@@ -76,3 +76,7 @@ Every distinct pitched impact time is tested. Simultaneous notes share one obser
 - **Evidence** includes console summaries for the first, nearest-to-middle and last tested contacts. Optional `--json` records the file digests, individual channel results, frame indices and any failed signal checks. Frame indices start at zero. `frameAtOrAfter` points to the first video frame at or after a contact. Inspect its picture and adjacent frames to verify the visual collision. The script checks timestamps and audio independently of what the picture depicts.
 
 The command exits nonzero on a failed check. Synthetic timing fixtures are useful when testing the checker itself. Keep their results separate from the actual exported films.
+
+### Checking WebM
+
+Run the browser sound export tests with `CHECK_FFMPEG=1`. The tests decode both streams with `-xerror` and compare the selected and automatic fallback mixes with the WAV. On Windows, FFmpeg 8.0.1 also printed an Opus header diagnostic during stream probing, including for a control recording encoded by FFmpeg itself. An [upstream change](https://github.com/FFmpeg/FFmpeg/commit/618fc15e65f57c9ce25d4562f4b516129815608c) corrects a false report when parsing an empty buffer at the end of a stream. Check the actual file with another decoder before drawing conclusions. In the 2.3 check, FFmpeg 7.1 decoded both WebM files without a diagnostic. The decoded stereo PCM hashes agreed between versions, and all three event windows per file were aligned to the sample.

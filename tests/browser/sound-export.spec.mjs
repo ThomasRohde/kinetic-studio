@@ -134,6 +134,9 @@ function inspectMovie(file, reference) {
   expect(Number(video.nb_read_frames)).toBe(Math.ceil(duration * fps))
   expect(Number(video.start_time)).toBeCloseTo(0, 3)
   expect(Math.abs(Number(format.duration) - duration)).toBeLessThan(0.045)
+  // Decode both streams. A packet count and a few correlated windows alone
+  // would miss a damaged or omitted frame elsewhere in the movie.
+  execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-xerror', '-i', file, '-map', '0', '-f', 'null', '-'])
   if (!reference) {
     expect(audio).toBeUndefined()
     return
@@ -144,6 +147,7 @@ function inspectMovie(file, reference) {
   const raw = execFileSync('ffmpeg', [
     '-v',
     'error',
+    '-xerror',
     '-i',
     file,
     '-map',
