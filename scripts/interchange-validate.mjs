@@ -22,6 +22,18 @@ async function check(name, bytes) {
   if (numErrors || numWarnings) process.exitCode = 1
 }
 
+for (const file of process.argv.slice(2)) {
+  if (file.endsWith('.glb')) await check(path.basename(file), await readFile(file))
+  else if (file.endsWith('.zip')) {
+    const archive = await readArchive(new Blob([await readFile(file)]))
+    for (const [member, blob] of archive)
+      if (member.endsWith('.glb'))
+        await check(
+          path.basename(file) + '-' + path.basename(member),
+          new Uint8Array(await blob.arrayBuffer()),
+        )
+  } else throw Error('Supply GLBs or game ZIP bundles.')
+}
 const example = await readArchive(new Blob([await readFile('runtime/marlow.zip')]))
 for (const [file, blob] of example)
   if (file.endsWith('.glb')) await check('marlow-' + file, new Uint8Array(await blob.arrayBuffer()))

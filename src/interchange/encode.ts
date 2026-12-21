@@ -24,7 +24,10 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
   const { doc, scope, options, frame, take, model, signal, all } = input
   signal.throwIfAborted()
   const h = hierarchy(doc, scope, { ...model, level }, options, frame, take, all)
-  const stats = assemble(h, pieces, options.batchVertices, all)
+  const mapped = pieces.some((p) => p.material.normalMap)
+    ? await (await import('./tangents')).normalCharts(pieces, signal)
+    : pieces
+  const stats = assemble(h, mapped, options.batchVertices, all)
   if (!stats.draws)
     throw Error('This export has no geometry. Review visibility, suppression and collision filters.')
   uniqueNames(h.scene)

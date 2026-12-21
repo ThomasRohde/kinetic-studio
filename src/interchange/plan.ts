@@ -54,7 +54,27 @@ export function geometryCost(source: Snapshot) {
     (sum, x) => sum + x.byteLength,
     0,
   )
-  return { geometry, expanded, images }
+  // The final UV chart and its split seams are known only after simplification.
+  // Reserve one vec4 per mapped vertex and one temporary MikkTSpace workspace
+  // for the largest region. Actual encoded arrays are bounded separately.
+  const charts = new Set<number>()
+  let tangents = 0,
+    expandedTangents = 0,
+    tangentScratch = 0
+  const normal = source.surfaces.map((s) => s.maps.some((m) => m.slot === 'normalMap'))
+  for (const mesh of source.meshes) {
+    if (!mesh.surfaces.some((s) => normal[s])) continue
+    const g = source.geometries[mesh.geometry]
+    const position = g.attributes.find((a) => a.name === 'position')!
+    const count = position.array.length / position.itemSize
+    expandedTangents += 16 * count
+    if (!charts.has(mesh.geometry)) {
+      charts.add(mesh.geometry)
+      tangents += 16 * count
+      tangentScratch = Math.max(tangentScratch, 128 * (g.index?.length ?? count))
+    }
+  }
+  return { geometry, expanded, images, tangents, expandedTangents, tangentScratch }
 }
 
 // Sum the widths of potentially changing channels. Each channel has one
@@ -110,9 +130,9 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   const batched = profile === 'runtime' || profile === 'static' || bundle
   const animated = profile !== 'static' && scope.targets.size > 0
   const rate = samplingRate(scope.sparse)
-  const { geometry, expanded, images } = source
+  const { geometry, expanded, images, tangents, expandedTangents, tangentScratch } = source
     ? geometryCost(source)
-    : { geometry: 0, expanded: 0, images: 0 }
+    : { geometry: 0, expanded: 0, images: 0, tangents: 0, expandedTangents: 0, tangentScratch: 0 }
   const visible = scope.visible.size
   const nodes = doc.nodes.length
   const animatedNodes = animated ? scope.writers : 0
@@ -183,7 +203,7 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
     warnings.push(
       'Full detail retains every triangle. Choose medium or distant for reduction and suppression.',
     )
-  if (batched && expanded > geometryLimit)
+  if (batched && expanded + expandedTangents > geometryLimit)
     warnings.push(
       'Repeated parts may exceed the 160 MiB batching budget. Preserve hierarchy with articulated GLB if needed.',
     )
@@ -196,7 +216,7 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   const nodeSamples = animated ? scope.targets.size * samples : 0
   const records = 320 * visible
   const { base: poseBytes, maxKeyBytes, maxPoseBytes } = motionCost(scope, animated ? samples : 0)
-  const glb = records + (batched ? expanded : geometry) + images + poseBytes
+  const glb = records + (batched ? expanded + expandedTangents : geometry + tangents) + images + poseBytes
   const clipBytes = records + poseBytes * 4
   const proxyBytes =
     records + solids * 400 + poseBytes + (['mesh', 'hull'].includes(options.collision) ? expanded : 0)
@@ -204,7 +224,12 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
     bundle ? glb * 2.2 + clipBytes + proxyBytes : clip ? clipBytes : collision ? proxyBytes : glb,
   )
   const memoryBytes = Math.round(
-    geometry + images * 2 + nodeSamples * 92 + Math.max(glb, clipBytes) * 2 + outputBytes,
+    geometry +
+      images * 2 +
+      nodeSamples * 92 +
+      Math.max(glb, clipBytes) * 2 +
+      outputBytes +
+      (collision || clip ? 0 : tangentScratch),
   )
   return {
     feasible: issues.length === 0,

@@ -32,13 +32,26 @@ export function distributeInterchange(out) {
   }
   const addon = readFileSync('node_modules/three/examples/jsm/libs/meshopt_simplifier.module.js', 'utf8')
   assert.equal(packed(addon), packed(read('js/meshopt_simplifier.js')), 'Update meshoptimizer source pin')
+  // The JS port itself is present, complete with its original notice, inside
+  // runtime-packages.tar.gz. Keep that notice available on the site as well.
+  const tangent = readFileSync('node_modules/three/examples/jsm/libs/mikktspace.module.js', 'utf8')
+    .replaceAll('\r\n', '\n')
+    .match(/^\/\*![\s\S]+?\*\//)?.[0]
+  assert(
+    tangent?.includes('Morten S. Mikkelsen') && tangent.includes('source distribution.'),
+    'Review MikkTSpace license',
+  )
   if (out) {
     mkdirSync(out, { recursive: true })
     copyFileSync(archive, join(out, name))
   }
   return {
     notices:
-      '\n\n=== meshoptimizer 1.1 · MIT · Three.js simplifier ===\n\n' + read('LICENSE.md').trimEnd() + '\n',
+      '\n\n=== meshoptimizer 1.1 · MIT · Three.js simplifier ===\n\n' +
+      read('LICENSE.md').trimEnd() +
+      '\n\n=== MikkTSpace · Three.js JavaScript port · zlib ===\n\n' +
+      tangent +
+      '\n',
     files: [name],
   }
 }

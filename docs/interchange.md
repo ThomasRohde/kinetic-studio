@@ -99,6 +99,12 @@ Set **Distance detail** on a component or assembly to retain full detail, show o
 
 The error figure is the simplifier's estimated metric scaled to world millimetres. It excludes intentionally suppressed components. Measure clearances separately if you need a guaranteed tolerance. The suggested viewing distance corresponds to approximately one pixel of error at 1,080 pixels on the shorter axis using the first exported field of view. Check silhouettes and clearances at actual gameplay distances.
 
+## Surface orientation
+
+The export worker bakes the UV transform and computes MikkTSpace tangents for primitives with normal maps. Each reduced detail level uses its own final triangles. Linked users share the chart. Opposite orientations split a shared vertex where necessary. A collapsed UV projection has no well-defined direction, so the exporter chooses a stable perpendicular. Reproject those faces in Studio if the texture requires a particular grain direction.
+
+The negative green scale used by Studio's live derivative shader is folded into the tangent sign on export. Reflected batches reverse that sign as well as the winding. The source image and editable mapping remain unchanged. A viewer can reconstruct the bitangent using the normal, tangent and sign as defined by the [glTF 2.0 mesh specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#meshes). Triangles remain in the same source ranges. A normal-mapped vertex typically adds 16 bytes, plus any seam splits.
+
 ## Measured coverage
 
 See the [independent round-trip and browser benchmark](interchange-evidence.md) for reproduction, world-space errors and measured rendering costs. See the [runtime reference](runtime.md) for metadata, clips, collision and Three.js integration.
