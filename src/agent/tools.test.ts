@@ -48,6 +48,116 @@ function fixture(overrides: Partial<AgentPorts> = {}) {
 }
 
 describe('studio tool contracts', () => {
+  it('distinguishes preflight from staging and executes the public profile and surface guides', async () => {
+    const kernel = await loadSculta()
+    const evaluateGeometry = vi.fn(
+      async (g: Parameters<typeof compileGeometry>[1]) => compileGeometry(kernel, g).diagnostics,
+    )
+    const stage = vi.fn()
+    const f = fixture({
+      evaluateGeometry,
+      store: new SceneStore(createDocument('Kinetic', 'project'), stage),
+    })
+    const profile = await f.call('studio_describe', { topic: 'profiles' })
+    const guide = await f.call('studio_describe', { topic: 'surfaces' })
+    const panel = (guide.commands as { node?: { geometry?: unknown } }[]).find((c) => c.node?.geometry)!.node!
+      .geometry
+    const geometries = [
+      { id: 'profile', geometry: profile.geometry },
+      { id: 'gauge', geometry: panel },
+    ]
+    expect(await f.call('geometry_eval', { geometries, estimate: true })).toMatchObject({
+      passed: 2,
+      results: [{ estimate: { feasible: true } }, { estimate: { feasible: true } }],
+    })
+    expect(evaluateGeometry).not.toHaveBeenCalled()
+    const before = f.store.getSnapshot()
+    expect(await f.write('scene_apply', { commands: guide.commands, estimate: true })).toMatchObject({
+      ok: true,
+      applied: 0,
+      revision: 0,
+      proposedRevision: 1,
+      estimate: { nodes: 2, solids: 2, newDefinitions: 1, feasible: true, limits: { triangles: 6000000 } },
+    })
+    expect(stage).not.toHaveBeenCalled()
+    expect(f.store.getSnapshot()).toBe(before)
+    expect(await f.write('scene_apply', { commands: guide.commands, dryRun: true })).toMatchObject({
+      applied: 0,
+      revision: 0,
+    })
+    expect(stage).toHaveBeenCalledTimes(1)
+    expect(f.store.getSnapshot()).toBe(before)
+    expect(await f.call('geometry_eval', { geometries })).toMatchObject({
+      passed: 2,
+      results: [{ diagnostics: { parts: 2 } }, { diagnostics: { parts: 3 } }],
+    })
+    expect(await f.write('scene_apply', { commands: guide.commands })).toMatchObject({
+      applied: 6,
+      revision: 1,
+    })
+    expect(await f.call('scene_inspect', { detail: 'palette', materialId: 'oxide' })).toMatchObject({
+      users: { total: 2 },
+    })
+    expect(
+      await f.write('scene_apply', {
+        commands: [{ op: 'create', node: { id: 'third', name: 'Third', sourceId: 'gauge' } }],
+        estimate: true,
+      }),
+    ).toMatchObject({ estimate: { measuredTriangles: 36, newDefinitions: 0 } })
+    const shots = await f.call('studio_describe', { topic: 'shots' })
+    const game = await f.call('studio_describe', { topic: 'runtime' })
+    expect(
+      await f.write('scene_apply', { commands: [...(shots.commands as object[]), game.semantic] }),
+    ).toMatchObject({ ok: true, revision: 2 })
+    expect(await f.call('scene_inspect', { detail: 'shots' })).toMatchObject({
+      shots: { total: 2 },
+      bookmarks: { total: 1 },
+    })
+    expect(
+      await f.call('scene_apply', {
+        projectId: 'project',
+        revision: 1,
+        commands: guide.commands,
+        estimate: true,
+      }),
+    ).toMatchObject({ ok: false, code: 'stale', revision: 2 })
+    expect(f.playback).toMatchObject({ time: 1, playing: true })
+  })
+  it('locates invalid profile expressions and pages long region lists without dumping source', async () => {
+    const regions = Array.from({ length: 118 }, (_, i) => ({ part: 'bolt' + i, native: 'zinc' }))
+    const f = fixture({ diagnostic: () => ({ ...info, regions }) })
+    await f.apply(create)
+    const summary = await f.call('geometry_inspect', { id: 'wheel' })
+    expect(summary).toMatchObject({ diagnostics: { regionCount: 118 } })
+    expect(JSON.stringify(summary)).not.toContain('bolt9')
+    expect(await f.call('geometry_inspect', { id: 'wheel', detail: 'regions', offset: 96 })).toMatchObject({
+      regions: { total: 118, nextOffset: null },
+    })
+    const error = await f.call('geometry_eval', {
+      estimate: true,
+      geometry: {
+        kind: 'source',
+        source: 'param n = 1\nprofile rib = ellipse(5, 0, 4)\na = extrude2d(rib,z0=0,z1=n)',
+      },
+    })
+    expect(error).toMatchObject({
+      ok: true,
+      estimate: {
+        feasible: false,
+        issues: expect.arrayContaining([expect.objectContaining({ line: 2, repair: expect.any(String) })]),
+      },
+    })
+    expect(f.store.getSnapshot().revision).toBe(1)
+  })
+  it('promotes only opt-in render settings and can restore the original lighting pipeline', async () => {
+    const f = fixture()
+    const original = f.store.getSnapshot().lighting
+    const guide = await f.call('studio_describe', { topic: 'lighting' })
+    expect(await f.apply((guide.examples as object[])[1])).toMatchObject({ ok: true })
+    expect(f.store.getSnapshot()).toMatchObject({ version: 4, lighting: { rendering: { quality: 'high' } } })
+    expect(await f.apply({ op: 'lighting', patch: { rendering: null } })).toMatchObject({ ok: true })
+    expect(f.store.getSnapshot().lighting).toEqual(original)
+  })
   it('executes the offset vehicle hinge, driven arm and return sound from the progressive guide', async () => {
     const f = fixture()
     const { commands } = await f.call('studio_describe', { topic: 'rigging' })

@@ -9,6 +9,7 @@ import {
 import { regionMaterial, resolvedRegions, resolvedShading } from '../../core/materials'
 import { effectiveGeometry } from '../../core/graph'
 import { geometryRegions } from '../../geometry/regions'
+import { sceneMeshLimits } from '../../geometry/limits'
 import { creaseOf, shade, type NormalSet } from './shading'
 import { loadTexture, maxTexturePixels, textureView, type ReadImage } from './images'
 import { finishChannels } from '../../finishes/types'
@@ -19,7 +20,7 @@ import { chartKey, project, textureTransform, type Chart, type MappingInfo } fro
 export { createFinish }
 export type { FinishMaps, MappingInfo, ReadImage }
 
-const maxChartBytes = 160 * 1024 * 1024
+const maxChartBytes = sceneMeshLimits.chartBytes
 export interface SurfaceBinding {
   model: T.Group
   finish?: T.MeshStandardMaterial

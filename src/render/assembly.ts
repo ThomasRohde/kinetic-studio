@@ -6,6 +6,7 @@ import { machined } from './finish'
 import { evaluate, worldMatrices } from '../core/motion'
 import { interruptible } from '../core/interrupt'
 import { SceneError } from '../core/errors'
+import { sceneMeshLimits } from '../geometry/limits'
 import { localMeshes } from './snapshot'
 import {
   resolvedNode,
@@ -215,7 +216,7 @@ export class Assembly {
           const { glb, diagnostics } = await this.client.compile(definition, signal)
           signal.throwIfAborted()
           geometryBytes += glb.byteLength
-          if (geometryBytes > 160 * 1024 * 1024)
+          if (geometryBytes > sceneMeshLimits.newGlbBytes)
             throw new SceneError(
               'resource_limit',
               'This change exceeds 160 MB of new meshes. Reduce segment or pattern counts.',
@@ -235,7 +236,7 @@ export class Assembly {
           staged.set(variant, asset)
         }
         triangles += asset.diagnostics.triangles
-        if (triangles > 6_000_000)
+        if (triangles > sceneMeshLimits.triangles)
           throw new SceneError(
             'resource_limit',
             'This edit exceeds six million triangles. Use fewer segments or instances.',

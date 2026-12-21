@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { soundSchema, soundCommands } from '../sound/schema'
 import { geometrySchema } from '../geometry/schema'
+import { renderingSchema } from '../render/lighting/settings'
 import { mechanicalFields, mechanicalCommands } from '../mechanics/schema'
 import { semanticSchema } from '../interchange/schema'
 import { finishes, proceduralSchema } from '../finishes/schema'
@@ -170,6 +171,7 @@ export const pinSchema = z.strictObject({
   invalidated: z.boolean().optional(),
 })
 export const lightingSchema = z.strictObject({
+  rendering: renderingSchema.optional(),
   environment: z.enum(['studio', 'showroom', 'darkRim', 'warm']).optional(),
   envIntensity: z.number().min(0).max(20).optional(),
   elevation: z.number().min(0).max(89).optional(),
@@ -406,7 +408,10 @@ export const commandSchema = z.discriminatedUnion('op', [
     mode: z.enum(['show', 'hide', 'isolate', 'all']),
   }),
   z.strictObject({ op: z.literal('camera'), patch: cameraSchema.partial() }),
-  z.strictObject({ op: z.literal('lighting'), patch: lightingSchema.partial() }),
+  z.strictObject({
+    op: z.literal('lighting'),
+    patch: lightingSchema.partial().extend({ rendering: renderingSchema.nullish() }),
+  }),
   z.strictObject({ op: z.literal('timeline'), patch: timelineSchema.partial() }),
   z.strictObject({ op: z.literal('rename'), name }),
   z.strictObject({ op: z.literal('selectionSet'), set: selectionSetSchema }),

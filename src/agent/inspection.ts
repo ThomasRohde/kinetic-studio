@@ -1,5 +1,14 @@
 import { z } from 'zod'
-import { resolvedMaterial, palette } from '../core/materials'
+import {
+  resolvedMaterial,
+  palette,
+  resolvedShading,
+  resolvedRegions,
+  regionMaterial,
+  usedMaterials,
+  usedMaps,
+} from '../core/materials'
+import { solidWork } from '../production/edits'
 import { evaluate, worldMatrices } from '../core'
 import { dependencies, effectiveGeometry } from '../core/graph'
 import { assemblyBounds, dimensions } from '../core/bounds'
@@ -86,7 +95,19 @@ export const inspection = z.strictObject({
 export const diagnostic = z.strictObject({
   id: idSchema,
   detail: z
-    .enum(['summary', 'source', 'definition', 'index', 'editable'])
+    .enum([
+      'summary',
+      'source',
+      'definition',
+      'index',
+      'editable',
+      'regions',
+      'profiles',
+      'parameters',
+      'issues',
+      'namedParts',
+      'estimate',
+    ])
     .default('summary')
     .describe('Local solid measurements. source and definition return up to 6000 characters per call.'),
   offset,
@@ -109,12 +130,22 @@ function compact(value: unknown) {
     tip: 'Use geometry_inspect with detail:definition and offset.',
   }
 }
-export function topology(info: GeometryDiagnostics) {
-  const { sourceNames, lastPart, warnings, ...rest } = info
+export function topology(info: GeometryDiagnostics, max = 8) {
+  const { sourceNames, lastPart, warnings, issues, profiles, parameters, namedParts, regions, ...rest } = info
   return {
     ...rest,
+    issues: issues?.slice(0, max),
+    issueCount: issues?.length,
+    profiles: profiles?.slice(0, max),
+    profileCount: profiles?.length,
+    parameters: parameters?.slice(0, max),
+    parameterCount: parameters?.length,
+    namedParts: namedParts?.slice(0, max),
+    namedPartCount: namedParts?.length,
+    regions: regions?.slice(0, max),
+    regionCount: regions?.length,
     warningCount: warnings.length,
-    warnings: warnings.slice(0, 8).map((w) => w.slice(0, 250)),
+    warnings: warnings.slice(0, max).map((w) => w.slice(0, 250)),
   }
 }
 
@@ -183,6 +214,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
             ...o,
             parameters: compact(o.parameters ?? {}),
             materials: compact(o.materials ?? {}),
+            regions: o.regions && compact(o.regions),
             visibility: compact(o.visibility ?? {}),
             drivers: compact(o.drivers ?? {}),
           })),
@@ -244,9 +276,15 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     if (!asset) return { ok: false, code: 'not_found', message: 'Unknown asset. Inspect detail assets.' }
     const uses = d.nodes.flatMap((n) => {
       if (filter && !filter.has(n.id)) return []
-      const channels = Object.entries(resolvedMaterial(d, n)?.maps ?? {})
-        .filter(([, id]) => id === asset.id)
-        .map(([channel]) => channel)
+      const channels = [
+        ...new Set(
+          [resolvedMaterial(d, n), ...[...usedMaterials(d, n)].map((id) => palette(d).get(id))].flatMap((m) =>
+            Object.entries(m?.maps ?? {})
+              .filter(([, id]) => id === asset.id)
+              .map(([channel]) => channel),
+          ),
+        ),
+      ]
       if (d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === asset.id))
         channels.push('audio')
       return channels.length ? [{ id: n.id, name: n.name, channels }] : []
@@ -259,7 +297,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
         (d.assets ?? []).map((a) => {
           const uses = d.nodes.filter(
             (n) =>
-              Object.values(resolvedMaterial(d, n)?.maps ?? {}).includes(a.id) ||
+              usedMaps(d, n).has(a.id) ||
               d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === a.id),
           )
           return { ...a, uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
@@ -279,11 +317,11 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     const users = new Map<string, string[]>()
     for (const n of d.nodes) {
       if (filter && !filter.has(n.id)) continue
-      const id = resolvedMaterial(d, n)?.shared
-      if (!id) continue
-      const list = users.get(id) ?? []
-      list.push(n.id)
-      users.set(id, list)
+      for (const id of usedMaterials(d, n)) {
+        const list = users.get(id) ?? []
+        list.push(n.id)
+        users.set(id, list)
+      }
     }
     if (args.materialId)
       return {
@@ -293,7 +331,12 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     return page(
       [...catalog]
         .filter(([id]) => !filter || users.has(id))
-        .map(([id, m]) => ({ id, color: m.color, uses: users.get(id)?.length ?? 0 })),
+        .map(([id, m]) => ({
+          id,
+          color: m.color,
+          procedural: m.procedural?.kind,
+          uses: users.get(id)?.length ?? 0,
+        })),
       offset,
       limit,
     )
@@ -316,6 +359,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
             materialId: n.materialId,
             sourceId: n.sourceId,
             material: resolvedMaterial(d, n),
+            ...surfaceSummary(d, n),
           })),
         offset,
         limit,
@@ -543,6 +587,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
           localSize: info?.size,
           geometry: compact(effectiveGeometry(d, n)),
           material: resolvedMaterial(d, n),
+          ...surfaceSummary(d, n),
           materialId: n.materialId,
           inheritMaterial: n.inheritMaterial,
           mirror: n.mirror,
@@ -573,7 +618,8 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       mirror: n.mirror,
       sourceId,
     }
-    if (detail === 'nodes') return { ...n, geometry: compact(geometry) }
+    if (detail === 'nodes')
+      return { ...n, regions: n.regions && compact(n.regions), geometry: compact(geometry) }
     if (frame && matrices) {
       const elements = matrices.get(id)!.elements
       const world = elements.map((x) => +x.toFixed(7))
@@ -619,6 +665,16 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     nextOffset: p.nextOffset,
   }
 }
+function surfaceSummary(d: SceneDocument, n: SceneDocument['nodes'][number]) {
+  const overrides = resolvedRegions(d, n)
+  const materials = [...usedMaterials(d, n)]
+  return {
+    shading: resolvedShading(d, n),
+    overrides: overrides && compact(overrides),
+    materialIds: materials.slice(0, 16),
+    materialCount: materials.length,
+  }
+}
 export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnostic>): Result {
   const d = ports.store.getSnapshot()
   const node = d.nodes.find((n) => n.id === args.id)
@@ -631,8 +687,42 @@ export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnos
     mirror: node.mirror,
     units: 'mm in local space, before node transforms',
   }
-  if (args.detail === 'summary') {
-    const info = ports.diagnostic?.(node.id) ?? ports.diagnostic?.(node.sourceId ?? node.id)
+  if (args.detail === 'estimate') return { ...scope, estimate: solidWork(geometry) }
+  const info = ports.diagnostic?.(node.id) ?? ports.diagnostic?.(node.sourceId ?? node.id)
+  if (args.detail === 'regions' && info) {
+    const overrides = resolvedRegions(d, node)
+    const rows = page(info.regions ?? [], args.offset, 32)
+    return {
+      ...scope,
+      shading: resolvedShading(d, node) ?? { mode: 'source' },
+      regions: {
+        ...rows,
+        items: rows.items.map((r) => {
+          const finish = regionMaterial(d, node, r.part, r.materialId)
+          return {
+            ...r,
+            override: overrides && Object.hasOwn(overrides, r.part) ? overrides[r.part] : undefined,
+            effective: finish?.shared ?? (finish ? 'local' : 'native'),
+            color: finish?.color,
+            procedural: finish?.procedural?.kind,
+          }
+        }),
+      },
+    }
+  }
+  if (
+    info &&
+    (args.detail === 'profiles' ||
+      args.detail === 'parameters' ||
+      args.detail === 'issues' ||
+      args.detail === 'namedParts')
+  )
+    return {
+      ...scope,
+      [args.detail]: page<unknown>(info[args.detail] ?? [], args.offset, 32),
+      offsetUnits: 'UTF-16 in editable text',
+    }
+  if (['summary', 'regions', 'profiles', 'parameters', 'issues', 'namedParts'].includes(args.detail)) {
     return info
       ? { ...scope, diagnostics: topology(info) }
       : {
@@ -733,7 +823,7 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
   const used = new Set<string>()
   for (const n of d.nodes)
     if (!ids || ids.has(n.id)) {
-      for (const asset of Object.values(resolvedMaterial(d, n)?.maps ?? {})) {
+      for (const asset of usedMaps(d, n)) {
         if (!asset) continue
         used.add(asset)
         if (!assets.has(asset)) {

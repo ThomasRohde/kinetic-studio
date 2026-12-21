@@ -7,6 +7,12 @@ export const geometryLimits = Object.freeze({
   copies: 2048,
   expandedSourceBytes: 768 * 1024,
 })
+export const sceneMeshLimits = Object.freeze({
+  triangles: 6_000_000,
+  newGlbBytes: 160 * 1024 * 1024,
+  texturePixels: 48 * 1024 * 1024,
+  chartBytes: 160 * 1024 * 1024,
+})
 export const profileLimits = Object.freeze({
   nesting: 32,
   evaluations: 200_000,

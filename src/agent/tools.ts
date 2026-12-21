@@ -10,7 +10,9 @@ import { actions } from '../production/contract'
 import { recovery, topicFor } from './recovery'
 import { captureScene } from './capture'
 import { captureSchema } from '../render/shots'
-import { resolvedMaterial } from '../core/materials'
+import { usedMaterials, resolvedMaterial } from '../core/materials'
+import { geometryIssues } from '../geometry/protocol'
+import { editWork, solidWork } from '../production/edits'
 import { cameraSchema, commandsSchema, idSchema, motionSchema, type SceneDocument } from '../core/schema'
 import { geometrySchema } from '../geometry/schema'
 import { guide, topics, geometryKinds } from './guide'
@@ -71,6 +73,7 @@ const command = z.looseObject({
     'rename',
     'finish',
     'material',
+    'region',
     'removeMaterial',
     'visibility',
     'selectionSet',
@@ -115,7 +118,8 @@ const command = z.looseObject({
   motion: motion.optional(),
   set: z.looseObject({}).optional(),
   pin: z.looseObject({}).optional(),
-  materialId: idSchema.optional(),
+  materialId: idSchema.nullish(),
+  part: z.string().optional(),
   material: z.looseObject({}).nullable().optional(),
   mode: z.enum(['show', 'hide', 'isolate', 'all']).optional(),
   targetId: idSchema.optional(),
@@ -124,10 +128,13 @@ const command = z.looseObject({
 })
 const edit = z.strictObject({
   ...commit,
+  estimate: z.boolean().optional(),
   dryRun: z.boolean().optional(),
   commands: z.array(command).min(1).max(1000),
 })
 function editLabel(batch: z.output<typeof edit>) {
+  if (batch.estimate) return 'Estimate ' + batch.commands.length + ' edits'
+  if (batch.dryRun) return 'Rehearse ' + batch.commands.length + ' edits'
   if (batch.label) return batch.label
   const first = batch.commands[0]
   const action = first.op === 'motion' ? 'Animate' : first.op[0].toUpperCase() + first.op.slice(1)
@@ -144,25 +151,24 @@ function affected(tool: string, data: unknown, doc: SceneDocument) {
   if (!data || typeof data !== 'object') return
   const names = new Map(doc.nodes.map((n) => [n.id, n.name]))
   const ids = new Set<string>()
+  const definitions = new Set<string>()
   if (tool === 'material_apply' || tool === 'sound_apply') {
     const request = data as { setId?: string; ids?: string[]; editShared?: boolean }
     const targets = request.setId
       ? (doc.selectionSets?.find((s) => s.id === request.setId)?.ids ?? [])
       : (request.ids ?? doc.selection)
-    const shares = new Set(
-      doc.nodes
-        .filter((n) => request.editShared && targets.includes(n.id))
-        .map((n) => resolvedMaterial(doc, n)?.shared)
-        .filter(Boolean),
-    )
     for (const id of targets) ids.add(id)
-    if (shares.size)
-      for (const n of doc.nodes) if (shares.has(resolvedMaterial(doc, n)?.shared)) ids.add(n.id)
+    if (request.editShared)
+      for (const n of doc.nodes)
+        if (ids.has(n.id)) {
+          const share = resolvedMaterial(doc, n)?.shared
+          if (share) definitions.add(share)
+        }
   }
   if ('commands' in data && Array.isArray(data.commands))
     for (const cmd of data.commands as z.infer<typeof command>[]) {
       if (cmd.op === 'material') {
-        for (const n of doc.nodes) if (cmd.id && resolvedMaterial(doc, n)?.shared === cmd.id) ids.add(n.id)
+        if (cmd.id) definitions.add(cmd.id)
         continue
       }
       if (cmd.node) names.set(cmd.node.id, cmd.node.name)
@@ -174,6 +180,8 @@ function affected(tool: string, data: unknown, doc: SceneDocument) {
       if (id) ids.add(id)
       for (const id of cmd.ids ?? []) ids.add(id)
     }
+  if (definitions.size)
+    for (const n of doc.nodes) if ([...usedMaterials(doc, n)].some((id) => definitions.has(id))) ids.add(n.id)
   if ('motions' in data && Array.isArray(data.motions))
     for (const m of data.motions as z.infer<typeof motion>[]) ids.add(m.targetId)
   if (tool === 'material_apply' || tool === 'scene_apply')
@@ -267,8 +275,9 @@ export function tools(ports: AgentPorts): Tool[] {
           else result = await run(args.data, signal)
         } catch (error) {
           const reason = signal.aborted ? signal.reason : error
-          const code =
-            reason instanceof SceneError
+          const code = geometryIssues(reason)
+            ? 'geometry'
+            : reason instanceof SceneError
               ? reason.code
               : reason instanceof Error && reason.name === 'TimeoutError'
                 ? signal.aborted
@@ -288,7 +297,12 @@ export function tools(ports: AgentPorts): Tool[] {
               : {
                   ok: false,
                   code,
-                  details: reason instanceof SceneError ? reason.details : undefined,
+                  details:
+                    reason instanceof SceneError
+                      ? reason.details
+                      : geometryIssues(reason)
+                        ? { issues: geometryIssues(reason)?.slice(0, 12) }
+                        : undefined,
                   elapsedMs: Math.round(performance.now() - start),
                   topic: topicFor(name, error instanceof Error ? error.message.slice(0, 200) : ''),
                   recovery:
@@ -329,15 +343,29 @@ export function tools(ports: AgentPorts): Tool[] {
   async function apply(args: z.output<typeof edit>, signal: AbortSignal) {
     const commands = commandsSchema.parse(args.commands)
     const prior = get()
-    const request = args.dryRun ? store.preview.bind(store) : store.apply.bind(store)
-    const doc = await request(commands, {
-      actor: 'agent',
+    const options = {
+      actor: 'agent' as const,
       expectedProjectId: args.projectId,
       expectedRevision: args.revision,
       expectedSelectionRevision: args.selectionRevision,
       label: editLabel(args),
       signal,
-    })
+    }
+    if (args.estimate) {
+      if (args.dryRun)
+        return {
+          ok: false,
+          code: 'invalid',
+          message: 'Choose estimate for a static plan or dryRun for staged validation.',
+        }
+      const doc = store.planEdit(commands, options)
+      return {
+        applied: 0,
+        proposedRevision: doc.revision,
+        estimate: editWork(prior, doc, commands.length, ports.diagnostic),
+      }
+    }
+    const doc = await (args.dryRun ? store.preview(commands, options) : store.apply(commands, options))
     const definitions = new Set(commands.filter((c) => c.op === 'material').map((c) => c.id))
     const old = new Map(prior.nodes.map((n) => [n.id, n]))
     const affected = new Set<string>()
@@ -354,7 +382,7 @@ export function tools(ports: AgentPorts): Tool[] {
       if (c.op === 'sound') for (const id of c.ids) affected.add(id)
     }
     for (const n of doc.nodes)
-      if (definitions.size && definitions.has(resolvedMaterial(doc, n)?.shared ?? '')) affected.add(n.id)
+      if (definitions.size && [...usedMaterials(doc, n)].some((id) => definitions.has(id))) affected.add(n.id)
     for (const n of doc.nodes) if (n.sourceId && affected.has(n.sourceId)) affected.add(n.id)
     return {
       ...stamp(args.dryRun ? get() : doc),
@@ -411,7 +439,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'scene_apply',
-    'Atomic undoable edits. Use current stamps. dryRun stages without saving. Remove includes descendants. Read studio_describe for command fields.',
+    'Atomic undoable edits. Use current stamps. estimate plans costs. dryRun stages without saving. Remove includes descendants. See studio_describe.',
     false,
     edit,
     apply,
@@ -491,10 +519,11 @@ export function tools(ports: AgentPorts): Tool[] {
   let probing = false
   add(
     'geometry_eval',
-    'Dry-run one geometry or up to 16 geometries with unique IDs. Per-definition local diagnostics in mm. See studio_describe sculta.',
+    'Dry-run one or up to 16 geometries with unique IDs. Per-solid diagnostics in mm. estimate:true skips the kernel. See studio_describe profiles.',
     true,
     z.strictObject({
       timeoutMs: z.int().min(1).max(GEOMETRY_MS).optional(),
+      estimate: z.boolean().optional(),
       geometry: shape.optional(),
       geometries: z
         .array(z.strictObject({ id: idSchema, geometry: z.unknown().describe('One geometry object.') }))
@@ -502,9 +531,9 @@ export function tools(ports: AgentPorts): Tool[] {
         .max(16)
         .optional(),
     }),
-    async ({ geometry, geometries, timeoutMs }, signal) => {
+    async ({ geometry, geometries, timeoutMs, estimate }, signal) => {
       const start = performance.now()
-      if (!ports.evaluateGeometry) return unavailable('Sculta preview')
+      if (!estimate && !ports.evaluateGeometry) return unavailable('Sculta preview')
       if (!!geometry === !!geometries)
         return {
           ok: false,
@@ -514,7 +543,8 @@ export function tools(ports: AgentPorts): Tool[] {
       if (geometry) {
         const def = geometrySchema.safeParse(geometry)
         if (!def.success) return recovery(def.error, 'geometry_eval', geometry, geometrySchema, 'geometry')
-        const diagnostics = await ports.evaluateGeometry(def.data, signal, timeoutMs)
+        if (estimate) return { units: 'mm', estimate: solidWork(def.data, timeoutMs) }
+        const diagnostics = await ports.evaluateGeometry!(def.data, signal, timeoutMs)
         signal.throwIfAborted()
         return {
           units: 'mm',
@@ -561,18 +591,27 @@ export function tools(ports: AgentPorts): Tool[] {
             continue
           }
           try {
+            if (estimate) {
+              results.push({ id, ok: true, estimate: solidWork(def.data, timeoutMs) })
+              continue
+            }
             const info = await interruptible(budget, () =>
               ports.evaluateGeometry!(def.data, budget, timeoutMs),
             )
             signal.throwIfAborted()
-            results.push({ id, ok: true, diagnostics: topology(info) })
+            results.push({ id, ok: true, diagnostics: topology(info, 3) })
           } catch (error) {
             signal.throwIfAborted()
             results.push({
               id,
               ok: false,
               code: budget.aborted ? 'timeout' : error instanceof SceneError ? error.code : 'geometry',
-              details: error instanceof SceneError ? error.details : undefined,
+              details:
+                error instanceof SceneError
+                  ? error.details
+                  : geometryIssues(error)
+                    ? { issues: geometryIssues(error)?.slice(0, 8) }
+                    : undefined,
               topic: def.data.kind === 'source' ? 'sculta' : 'geometry',
               message: budget.aborted
                 ? 'Batch deadline reached. Retry this solid separately.'

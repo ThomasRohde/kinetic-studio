@@ -57,6 +57,12 @@ function suggestion(bad: unknown, choices: string[]) {
   return match
 }
 export function topicFor(tool: string, path = '') {
+  if (/weather|procedural|shading|regions?|clearcoat/i.test(path)) return 'surfaces'
+  if (/profiles?|parameter|expression/.test(path) && !/sound/.test(tool)) return 'profiles'
+  if (/shot|bookmark/.test(path)) return 'shots'
+  if (/assembly|occurrence|patchSource|instantiate/i.test(path)) return 'assemblies'
+  if (/semantic|proxy|collisionIds/.test(path)) return 'runtime'
+  if (/constraint|attachment|cable|pulley|winch/.test(path)) return 'mechanics'
   if (/sound|acousticProfile|bindings|mix/.test(tool + path)) return 'sound'
   if (/mirror|material|finish|mapping|maps/.test(tool + path)) return 'materials'
   if (/source$/.test(path)) return 'sculta'

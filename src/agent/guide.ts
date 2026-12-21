@@ -3,10 +3,16 @@ import { defaultGeometry, defaultOperation } from '../geometry/schema'
 
 import { wheel } from '../examples/wheel'
 import { recipes } from '../surface/recipes'
-import { presets, bindingKinds } from '../sound/schema'
+import { presets, bindingKinds, frictionMaterials } from '../sound/schema'
+import { profilesGuide } from '../geometry/profiles'
+import { surfacesGuide, shotGuide, runtimeGuide } from './productionGuide'
 import { mechanicsGuide } from '../mechanics/guide'
 export const topics = [
   'production',
+  'profiles',
+  'surfaces',
+  'shots',
+  'runtime',
   'mechanics',
   'assemblies',
   'perception',
@@ -43,6 +49,14 @@ const operations = ['bevel', 'shell', 'linear', 'radial', 'union', 'subtract', '
 /** Static trusted guidance only. Project strings are never inserted into descriptions. */
 export function guide(topic: (typeof topics)[number], d: SceneDocument) {
   switch (topic) {
+    case 'runtime':
+      return runtimeGuide(d)
+    case 'shots':
+      return shotGuide()
+    case 'surfaces':
+      return surfacesGuide()
+    case 'profiles':
+      return profilesGuide()
     case 'production': {
       const stamp = { projectId: d.id, revision: d.revision }
       return {
@@ -133,12 +147,20 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'lighting':
       return {
+        rendering:
+          'Optional patch.rendering replaces the quality block. quality draft, standard or high. Optional occlusion, contactShadows and reflection 0–1, radiusMm, toneMapping aces or neutral. Draft omits screen-space contacts. Use rendering:null to restore original lighting.',
         setup:
           'Use scene_apply with op lighting and a sparse patch. Environments are procedural softboxes. Studio keeps the classic response. Showroom adds long strip reflections and a low bounce. Dark rim pairs a blue edge with warm side light. Warm uses gold highlights and a cool rim.',
         controls:
           'Azimuth in degrees, elevation 0–89°, intensity 0–20, exposure 0.05–5 (default 1.02). Environment intensity follows 0.94 × intensity until explicitly set with envIntensity (0–20). Background is hex. Bloom is optional for bright linear highlights including LEDs. Supply the entire bloom object. Set enabled:false to switch off. HDR buffer support required. Above 8.4 megapixels the base image is rendered without bloom.',
         examples: [
           { op: 'lighting', patch: { environment: 'studio', azimuth: 35, exposure: 1.02 } },
+          {
+            op: 'lighting',
+            patch: {
+              rendering: { quality: 'high', occlusion: 0.4, contactShadows: 0.35, toneMapping: 'aces' },
+            },
+          },
           {
             op: 'lighting',
             patch: { environment: 'showroom', elevation: 52, envIntensity: 0.87, background: '#253445' },
@@ -247,6 +269,25 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           'preset, note (24–9500 Hz or C1–B8), pitch (±36 semitones), gain (-80 to +12 dB), decay (0.014–7 s), damping, hardness, brightness, roughness, harmonicity, strike and velocity (0–1), threshold (mm/s), impact, roll, slip (0–4), mute, solo, profile, clip and up to 8 bindings. scale major, minor or pentatonic follows ID order. taper shortens high notes. copyFrom clones a source.',
         bindings:
           'gear teeth, motor angular velocity, tick interval in degrees, cross phase in mm, distance phase to otherId, turn at reversal, pulse interval in seconds, collision accent with otherId, travel linear speed, bed continuous. Optional driveId, property position or rotation, axis x/y/z, reference speed, phase, direction up/down/both, note and gain. Physical sounds need Run or a recent bake.',
+        frictionMaterials,
+        friction: {
+          ids: ['hinge'],
+          patch: {
+            bindings: [
+              {
+                kind: 'friction',
+                material: 'nylon',
+                axis: 'z',
+                property: 'rotation',
+                reference: 75,
+                pressure: 0.42,
+                gain: -8,
+              },
+            ],
+          },
+        },
+        sustained:
+          'Friction uses signed motion, pressure and material. Use sound_inspect and project_export action estimate for workload, then render the complete take as WAV or video. Sustained voices are evaluated in blocks.',
         scene_apply: [
           { op: 'mix', patch: { room: 0.14, spatial: 0.82, gain: -2, mute: false, seed: 42 } },
           { op: 'acousticProfile', id: 'bells', patch: { preset: 'brass', decay: 2.1 } },
@@ -260,6 +301,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'materials':
       return {
+        surfaces:
+          'See topic surfaces for per-part PBR, editable crease normals, procedural recipes, mapping and weathering.',
         scope:
           'Use material_apply with projectId, revision and one of ids, setId or selectionRevision (current selection). Use only solid IDs. Selection changes conflict even if the user reselects the same parts. Read scene_inspect detail materials or selection first.',
         atomic: [
@@ -278,7 +321,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         palette:
           'Use scene_apply for the atomic example. Inspect scene_inspect detail palette with materialId for users. To reassign many, send {op:"finish",ids:["left","right"],materialId:"satin"}. A second material definition requires replace:true and replaces all its fields. removeMaterial by id fails while referenced.',
         rules:
-          'On create, omitted material on a sourceId instance follows the source. An owner with none uses native Sculta colors. material:null always reveals native parts. materialId selects a shared definition. An explicit local material overrides the entire solid. To edit, update with patch.material (sparse, detaches), patch.materialId:null (detach and keep value), or patch.inheritMaterial:true (follow again).',
+          'On create, omitted material on a sourceId instance follows the source. material:null restores source finishes. materialId selects a shared definition. A local material changes all regions without explicit overrides. Update with patch.material (sparse, detaches), patch.materialId:null (detach and keep value), or patch.inheritMaterial:true (follow again).',
         mirror:
           'Optional node mirror x, y or z reflects only this solid about its local zero plane, before pose and pivot. Instances reuse the original geometry. Set mirror independently on each copy. Update mirror:null to clear.',
         library: recipes.map((r) => r.id),
@@ -384,6 +427,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
     case 'overview':
       return {
         studio: 'Kinetic Studio',
+        version: '2.3.0',
+        format: d.version,
         topics,
         name: d.name,
         nodes: d.nodes.length,
@@ -419,6 +464,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'editing':
       return {
+        planning:
+          'Use scene_apply estimate:true for costs without workers or mutations. dryRun:true compiles, checks region names and stages textures. Omit both to commit. Use current stamps on every request. See assemblies for patchSource and dependencies. See production for long jobs.',
         note: 'One scene_apply commits one undoable batch. Selection-only calls are view changes. Input is {projectId,revision,label?,commands:[...]}. Unspecified fields survive patches. Replace the whole geometry when changing dimensions. Names can change. IDs cannot.',
         ids: '1 to 96 letters, digits, dot, colon, underscore or hyphen. Start with a letter or digit.',
         examples: [
@@ -461,6 +508,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'geometry':
       return {
+        cost: 'geometry_eval estimate:true plans geometry or geometries without the kernel. Omit estimate for worker measurements. geometry_inspect by id accepts estimate, summary, issues, profiles, parameters, regions, namedParts, definition, source, editable and index. Page using nextOffset. Source locations are 1-based lines and columns, offsets in UTF-16.',
         primitives: geometryKinds.map(defaultGeometry),
         operations: operations.map(defaultOperation),
         note: 'Put operations on any primitive except source. Boolean shape is a primitive without operations. Transform the cutter via operation.position and rotation. Arrays combine left to right.',
@@ -671,6 +719,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'sculta':
       return {
+        helpers:
+          'See profiles for param, roundrect, paths, patterns and safe math. See surfaces for mat(materialId="id").',
         note: 'Try geometry_eval with {geometry:{kind:"source",source:"..."}}. Commit the same geometry in scene_apply after diagnostics pass. Each source is self-contained. Last solid by default, scene:true for a multi-part component.',
         source: 'flange = cyl(16, 5, segs=64) | bevel(all, 0.3) | cut(cyl(3, 10))',
         recipes: [

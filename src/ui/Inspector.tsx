@@ -12,6 +12,7 @@ import {
   Orbit,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { RenderQuality } from '../render/lighting/RenderQuality'
 import { type Lighting, type SceneNode } from '../core'
 import { humanize, useStudio, usePlayback } from './state'
 import { SoundPanel } from './Sound'
@@ -372,6 +373,12 @@ function ScenePanel() {
           )}
         </details>
       </Group>
+      <RenderQuality
+        lighting={l}
+        change={(rendering) =>
+          s.edit([{ op: 'lighting', patch: { rendering: rendering ?? null } }], 'Render quality')
+        }
+      />
       <Group title="Backdrop">
         <div className="swatches backdrops">
           {backgrounds.map((color) => (

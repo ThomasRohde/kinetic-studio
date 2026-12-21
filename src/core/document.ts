@@ -125,6 +125,7 @@ function requiresV4(d: SceneDocument) {
   const productionMaterial = (m: SceneNode['material']) =>
     m && (m.clearcoatRoughness !== undefined || m.procedural || m.mapping?.reliefMask !== undefined)
   return !!(
+    d.lighting.rendering ||
     d.constraints ||
     d.attachments ||
     d.shots ||
@@ -221,6 +222,11 @@ function updated(
     defined(patch)
   singleAssignment(patch)
   let next = { ...node, ...changes }
+  if (changes.sourceId === null && node.sourceId) {
+    const owner = library.owner(node)
+    if (!node.shading && owner?.shading) next.shading = owner.shading
+    if (node.inheritMaterial && owner?.regions) next.regions = { ...owner.regions, ...node.regions }
+  }
   if (regions === null) delete next.regions
   else if (regions) next.regions = regions
   if (shading === null) delete next.shading
@@ -381,9 +387,13 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
       case 'camera':
         camera = { ...camera, ...defined(cmd.patch) }
         break
-      case 'lighting':
-        lighting = { ...lighting, ...defined(cmd.patch) }
+      case 'lighting': {
+        const { rendering, ...rest } = defined(cmd.patch)
+        lighting = { ...lighting, ...rest }
+        if (rendering === null) delete lighting.rendering
+        else if (rendering) lighting.rendering = rendering
         break
+      }
       case 'timeline':
         timeline = { ...timeline, ...defined(cmd.patch) }
         if (

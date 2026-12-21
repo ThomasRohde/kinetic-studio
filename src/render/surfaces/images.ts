@@ -2,7 +2,8 @@ import * as T from 'three'
 import type { ImageAsset } from '../../core'
 import { readPixels, type DecodeRequest, type DecodeReply, type Pixels } from './pixels'
 
-export const maxTexturePixels = 48 * 1024 * 1024
+import { sceneMeshLimits } from '../../geometry/limits'
+export const maxTexturePixels = sceneMeshLimits.texturePixels
 export type ReadImage = (asset: ImageAsset, signal: AbortSignal) => Promise<Blob>
 
 function decode(request: DecodeRequest, signal: AbortSignal) {

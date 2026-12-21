@@ -69,7 +69,7 @@ try {
     await (await f).setFiles(resolve(dir, file))
     await expect(page.locator('#duration')).toContainText('78', { timeout: 30000 })
     if (file === 'runtime.zip') await expect(button(page, 'Medium')).toBeEnabled({ timeout: 30000 })
-    if(await button(page,'Play').isVisible())await button(page,'Play').click()
+    if (await button(page, 'Play').isVisible()) await button(page, 'Play').click()
     await expect(page.locator('#time')).not.toHaveText('0.00')
     await button(page, 'Pause').click()
     await page.getByLabel('Animation time').fill('41.5')
@@ -78,8 +78,8 @@ try {
     await expect(button(page, 'Camera')).toHaveAttribute('aria-pressed', 'true')
     for (const option of variants) {
       await button(page, option).click()
-      await expect(button(page, option)).toHaveAttribute('aria-pressed', 'true',{timeout:30000})
-      await expect(page.locator('#source')).toContainText(option,{timeout:30000})
+      await expect(button(page, option)).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+      await expect(page.locator('#source')).toContainText(option, { timeout: 30000 })
       await shot(file + '-' + option)
       study.stats.push([
         file,
@@ -89,14 +89,15 @@ try {
       ])
     }
     await button(page, 'Frame the model').click()
-    const input = page.getByRole('searchbox', { name: 'Find component' })
-    await input.fill('bucket')
+    const input = page.getByLabel('Find component')
+    await input.fill('trackAS12')
     await input.press('Enter')
     await input.blur()
     await expect(page.locator('#selected')).toContainText('Studio ID')
     await button(page, 'Isolate').click()
     await button(page, 'Frame').click()
-    await shot(file + '-bucket')
+    await expect(page.locator('#selected')).toContainText('trackAS12')
+    await shot(file + '-crawler')
     study.stats.push(await page.locator('#selected').innerText())
     await button(page, 'Show all').click()
   }

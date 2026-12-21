@@ -225,6 +225,9 @@ export class DraftMaterials {
       )
     this.table.set(cmd.id, { ...cmd.material, shared: cmd.id })
   }
+  owner(node: SceneNode) {
+    return node.sourceId ? this.nodes.get(node.sourceId) : undefined
+  }
   current(node: SceneNode) {
     const owner = node.inheritMaterial ? this.nodes.get(node.sourceId!) : node
     if (!owner) invalid('Create the source before copying its finish.')

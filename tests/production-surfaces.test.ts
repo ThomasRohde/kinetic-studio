@@ -71,6 +71,18 @@ const cmds: Command[] = [
   },
 ]
 const make = (extra: Command[] = []) => applyCommands(createDocument('Sensing', 'pbr'), [...cmds, ...extra])
+it('retains the effective normals and named materials when making a mirrored instance independent', () => {
+  const d = make([{ op: 'region', id: 'head', part: 'trim', materialId: 'spare' }])
+  const detached = applyCommands(d, [
+    {
+      op: 'update',
+      id: 'other',
+      patch: { sourceId: null, geometry: { kind: 'source', scene: true, source } },
+    },
+  ])
+  const other = detached.nodes.find((n) => n.id === 'other')!
+  expect(other).toMatchObject({ regions: { trim: 'spare' }, shading: { mode: 'smooth', crease: 35 } })
+})
 const read = (doc: SceneDocument, id: string, part: string, src?: string) =>
   regionMaterial(
     doc,

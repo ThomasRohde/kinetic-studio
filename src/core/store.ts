@@ -193,6 +193,19 @@ export class SceneStore {
     return this.edit(commands, options, false)
   }
 
+  /** Resolve references, overrides and budgets without running the kernel, staging
+   * assets, changing history or interrupting interaction. See preview for a full rehearsal. */
+  planEdit(commands: readonly Command[], options: EditOptions = {}) {
+    const previous = this.doc
+    assertRevision(previous, options)
+    this.checkSelection(options)
+    if (options.signal?.aborted) cancelled()
+    const next = reduceCommands(previous, parse(commandsSchema, commands))
+    if (options.actor === 'agent' && (next.camera !== previous.camera || cameraTracksChanged(previous, next)))
+      this.assertAgentCameraFree()
+    return next
+  }
+
   /** Validate and stage exactly the candidate the same stamped edit would commit. */
   async preview(commands: readonly Command[], options: EditOptions = {}): Promise<SceneDocument> {
     return this.edit(commands, options, true)
