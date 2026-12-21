@@ -1,6 +1,6 @@
 # Production & Precision • engineering ledger
 
-Local work on `codex/kinetic-studio-2.3`. The 2.2 baseline is `7456b2efde6095d062e7d798208f59ca897894b3`, identical to the release tag and upstream main at intake. No publication or changes to reference projects. Private fixtures, films, browser profiles and large outputs stay under ignored `.test/p23`. See [field evidence](production-evidence.md).
+Local work on `codex/kinetic-studio-2.3`. The 2.2 baseline is `7456b2efde6095d062e7d798208f59ca897894b3`, identical to the release tag and upstream main at intake. Reference projects remained unchanged. Private fixtures, films, browser profiles and large outputs stay under ignored `.test/p23`. See [field evidence](production-evidence.md).
 
 ## Design and finish criteria
 
@@ -23,7 +23,7 @@ Keep one immutable, Z-up millimetre document, one graph evaluator, one staged co
 
 ## Run record
 
-**Local candidate for review.** Reproduction commands and inputs are in [benchmarks](benchmarks.md). The [development report](validation.md) includes the five practical reviews, test counts, host boundaries and open limitations. Individual investigations before final verification are preserved in this ledger at `badf664`. The following artifact paths are relative to the private working folder `.test/p23`.
+**Pre-release verification.** Reproduction commands and inputs are in [benchmarks](benchmarks.md). The [development report](validation.md) includes the five practical reviews, test counts, host boundaries and open limitations. Individual investigations before final verification are preserved in this ledger at `badf664`. The following artifact paths are relative to the private working folder `.test/p23`.
 
 1. **Baseline.** Read the reports and inspected the deployed 18-tool application and the saved R44 against restored R45. The additional revision changes the free lens. The operator report arrived without a project, so reproduce its findings on original examples. Rechecked 105 input files and copies against `reference.sha256`. Untouched 2.2 passed type check, build, 257 tests and 44 browser cases on Chrome with FFmpeg (`chrome22b.log`).
 2. **Recovery.** Measured both application and host time in Codex. The site cannot bound time before invocation. Verified a deliberate startup timeout and a fresh worker, then a stressed Chrome kernel interruption at 31 ms with a 30 ms deadline. The reported long hang did not recur. Tested an invalid second part, staged rollback and subsequent work. Check [source editing](../tests/browser/source-23.spec.mjs) and [worker cases](../src/geometry/client.test.ts).
@@ -35,4 +35,4 @@ Keep one immutable, Z-up millimetre document, one graph evaluator, one staged co
 8. **Speed.** Compared 43 batches in the frozen and candidate builds (`profile22`, `profile23`). Selection and editing improved while the import tail grew. Two Chromium software-renderer timeouts prompted bounded WebGL submission and a repeat of all tests. The same four capture hashes survived. In `cycleRelease` a full machine cycle averaged 51.43 callbacks/s at 1086 × 669. See [hardware and percentiles](large-scenes.md).
 9. **Checks.** `npm run check`, `npm test` (500 public and two opt-in), `npm run build` and `npm run test:browser` with FFmpeg and the reference passed. See `unitFinal.log`, `shellFinal.log` and `browserFinal.log`. Verified notices, fixed HTTP archive decoding, then compared the served payload and all eleven browser downloads. Use the [distribution procedure](development.md#check-a-local-release) on a clean commit. Open `review.html` locally for comparisons and media.
 
-**Remaining boundary.** No outstanding local acceptance blocker. Keep the candidate local. A hosted upgrade, CI, post-deployment archive delivery and wider hardware coverage are unverified. Any publication needs separate authorization.
+**Publication.** The [2.3.0 release](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.3.0) records the public build, deployment and download checks separately. Keep the two research projects and private derivatives out of the public distribution.

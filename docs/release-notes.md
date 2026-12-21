@@ -1,6 +1,6 @@
 # Kinetic Studio 2.3.0 · Production & Precision
 
-Local release candidate. [Open a project from 2.2](migration.md) · [Explore the new machines](showcase.md) · [Work with an agent](agent-guide.md) · [Review the evidence](validation.md)
+[Open Studio](https://thomasrohde.github.io/kinetic-studio/) · [Release downloads](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.3.0) · [Open a project from 2.2](migration.md) · [Explore the new machines](showcase.md) · [Work with an agent](agent-guide.md) · [Review the evidence](validation.md)
 
 | ![Ice survey robot](../public/examples/field-unit.webp) | ![Service manipulator](../public/examples/rigger.webp) | ![Optical pyrometer](../public/examples/foundry.webp) |
 | --- | --- | --- |

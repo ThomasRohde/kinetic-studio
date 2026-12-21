@@ -1,6 +1,6 @@
 # Release validation · Kinetic Studio 2.2.0
 
-Historical record. For the current local candidate, see [2.3 validation](validation.md).
+Historical record. For Production & Precision, see [2.3 validation](validation.md).
 
 [Plan and nine findings](articulation-plan.md) · [Paired measurements](articulation-performance.md) · [Rebuild the machine and film](metamorphosis.md) · [Original 2.1 evidence](https://github.com/ThomasRohde/kinetic-studio/blob/v2.1.0/docs/validation.md)
 

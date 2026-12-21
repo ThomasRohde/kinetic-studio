@@ -2,9 +2,9 @@
 
 **Kinetic Studio 2.3 · Production & Precision**
 
-[Run the candidate](#development) · [Release notes](docs/release-notes.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/production-evidence.md)
+[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.3.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.3.0) · [Release notes](docs/release-notes.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/production-evidence.md)
 
-This checkout is a local release candidate. The [published studio](https://thomasrohde.github.io/kinetic-studio/) and its [blank scene](https://thomasrohde.github.io/kinetic-studio/?new=1) are separate from this build.
+Start with [FIELD UNIT](https://thomasrohde.github.io/kinetic-studio/?example=field-unit), [RIGGER](https://thomasrohde.github.io/kinetic-studio/?example=rigger), [FOUNDRY](https://thomasrohde.github.io/kinetic-studio/?example=foundry) or a [blank scene](https://thomasrohde.github.io/kinetic-studio/?new=1). Inspect exported assets in the [independent player](https://thomasrohde.github.io/kinetic-studio/runtime/).
 
 | [FIELD UNIT · Sounding ice](docs/field-unit.md)                                        | [RIGGER · Valve service](docs/showcase.md#rigger-07--valve-service)      | [FOUNDRY · PX-8](docs/foundry.md)                                              |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
