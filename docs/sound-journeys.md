@@ -103,7 +103,7 @@ Separate cases check that unused image cleanup leaves dropped recordings intact 
 
 Use the [Cascade](cascade.md#reproduce-the-film) and [Aria](aria.md#reproduce-the-film) scripts with a production preview. They start empty, send the project commands through Chrome WebMCP, bake the take, add camera tracks and drive the editor's download sheet. Import each film project in a fresh profile and export WAV to reproduce the mix. In the release run these files matched the original stereo WAVs byte for byte.
 
-Both 1080p60 movies were watched at representative frames and listened to in full. The [independent decoder checks](validation.md#synchronization) include all ten gate arrivals and all 76 distinct pitched contact times in Aria. The [browser export test](../tests/browser/sound-export.spec.mjs) also requests silent video, decodes it and requires the absence of an audio track.
+Both 1080p60 movies were watched at representative frames and listened to in full. The [independent decoder checks](https://github.com/ThomasRohde/kinetic-studio/blob/v2.1.0/docs/validation.md#synchronization) include all ten gate arrivals and all 76 distinct pitched contact times in Aria. The [browser export test](../tests/browser/sound-export.spec.mjs) also requests silent video, decodes it and requires the absence of an audio track.
 
 ## G · Build an instrument through the public tools
 
