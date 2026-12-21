@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Scan, RefreshCw } from 'lucide-react'
 import type { Camera, SceneDocument } from '../core/schema'
 import type { Product, Workload } from '../production/jobs'
+import { frames } from '../production/framing'
 import type { GameOptions } from '../interchange/schema'
 import { GameExport } from './GameExport'
 import { useStudio } from './state'
@@ -54,11 +55,10 @@ const presets = [
   ['640', 640, 360, 'Preview'],
   ['960', 960, 540, '540p'],
   ['1280', 1280, 720, 'HD'],
-  ['1920', 1920, 1080, 'Full HD'],
+  frames[0],
   ['2560', 2560, 1440, 'QHD'],
   ['3840', 3840, 2160, 'UHD'],
-  ['portrait', 1080, 1920, 'Portrait'],
-  ['square', 1080, 1080, 'Square'],
+  ...frames.slice(1),
   ['4096', 4096, 2160, 'DCI 4K'],
 ] as const
 function Dimensions({ o, patch }: { o: Settings; patch: (p: Settings) => void }) {
@@ -362,7 +362,7 @@ export function FramePreview({
   const [still, show] = useState(''),
     [error, fail] = useState(''),
     [iteration, refresh] = useState(0),
-    [guides, guide] = useState(false)
+    [guides, guide] = useState(s.shotGuides.safe)
   const ratio = (options.width ?? 1920) / (options.height ?? 1080)
   const [pose] = useState(() => s.view.timeline().time)
   const video = format === 'video'

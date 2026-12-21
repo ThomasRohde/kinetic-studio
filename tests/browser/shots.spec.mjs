@@ -80,6 +80,55 @@ async function drag(page, locator, dx, dy = 0) {
   await page.mouse.up()
 }
 
+test('Shot guides survive a dialog change, seed delivery and respect explicit agent settings', async ({
+  page,
+}) => {
+  const { dialog, read, call } = await sequence(page)
+  const before = await read()
+  await button(page, 'Shot editor').click()
+  await dialog.getByLabel('Preview aspect').selectOption('4:3')
+  await button(dialog, 'Safe areas').click()
+  await button(dialog, 'Rule of thirds').click()
+  await page.keyboard.press('Escape')
+  await button(page, 'Shot editor').click()
+  await expect(dialog.getByLabel('Preview aspect')).toHaveValue('4:3')
+  for (const name of ['Safe areas', 'Rule of thirds'])
+    await expect(button(dialog, name)).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await button(page, 'Export').click()
+  const out = page.getByRole('dialog', { name: 'Export' })
+  const size = out.getByLabel('Resolution')
+  for (const name of [/^Animation MP4/, /^Still image/]) {
+    await out.getByRole('button', { name }).click()
+    await expect(size).toHaveValue('fourThree')
+    await expect(button(out, 'Safe areas')).toHaveAttribute('aria-pressed', 'true')
+    const preview = out.getByRole('img', { name: 'Output framing preview' })
+    await expect(preview).toBeVisible()
+    const box = await preview.boundingBox()
+    expect(box.width / box.height).toBeCloseTo(4 / 3, 2)
+    await size.selectOption('portrait')
+  }
+  await page.keyboard.press('Escape')
+  const { projectId, revision } = before
+  expect(
+    await call('project_export', {
+      action: 'review',
+      projectId,
+      revision,
+      format: 'png',
+      options: { width: 1080, height: 1080 },
+    }),
+  ).toMatchObject({ ok: true })
+  await expect(size).toHaveValue('square')
+  await page.keyboard.press('Escape')
+  expect(await read()).toMatchObject({ projectId, revision, viewRevision: before.viewRevision })
+  await choose(page, 'File and projects', 'New project')
+  await button(page, 'Create project').click()
+  await button(page, 'Shot editor').click()
+  await expect(dialog.getByLabel('Preview aspect')).toHaveValue('16:9')
+  await expect(button(dialog, 'Safe areas')).toHaveAttribute('aria-pressed', 'false')
+})
+
 test('Compose and review a sequence without changing the existing camera track', async ({ page }, info) => {
   const { dialog, read, track } = await sequence(page)
   const keys = await track()

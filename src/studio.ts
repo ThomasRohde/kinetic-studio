@@ -20,6 +20,7 @@ import {
 import { GeometryClient, defaultGeometry, type Geometry } from './geometry'
 import { SpatialInspector } from './spatial/client'
 import { Production } from './production/service'
+import { defaultGuides } from './production/framing'
 import type { Job } from './production/jobs'
 import type { Measurement } from './spatial/study'
 import { Assembly } from './render/assembly'
@@ -123,6 +124,7 @@ export class Studio {
   events: AgentActivity[] = []
   version = 0
   exportRequest: ExportChoice = 'project'
+  shotGuides = defaultGuides()
   sheet?: Sheet
   sheetSelection: SceneNode[] = []
   tab: InspectorTab = 'scene'
@@ -373,6 +375,7 @@ export class Studio {
       this.simulation.reset()
       this.view.showColliders = false
       this.view.reset()
+      this.shotGuides = defaultGuides()
       this.production.review = undefined
       void this.production.recover()
       session(activeKey, this.doc.id)

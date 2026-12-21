@@ -36,6 +36,7 @@ import {
   type SceneDocument,
 } from '../core'
 import { assemblyBounds } from '../core/bounds'
+import { frames, shotSize } from '../production/framing'
 import { requireMechanicalPose } from '../mechanics/solve'
 import {
   canSplit,
@@ -54,16 +55,6 @@ import { Modal, IconButton, NumberField, TextField, Vector } from './controls'
 import { useStudio, usePlayback, short } from './state'
 import './shots.css'
 
-const gates: Record<string, number> = {
-  '16:9': 16 / 9,
-  '9:16': 9 / 16,
-  '1:1': 1,
-  '4:3': 4 / 3,
-  '4:5': 4 / 5,
-  '3:2': 1.5,
-  '1.85:1': 1.85,
-  '2.39:1': 2.39,
-}
 type Lens = 'from' | 'to'
 type Edge = 'start' | 'end'
 const numberLabel = (n: number) => String(n).padStart(2, '0')
@@ -472,9 +463,11 @@ export function ShotEditor() {
   const [bookmark, chooseBookmark] = useState<string>()
   const [rename, setRename] = useState(false)
   const [error, fail] = useState<string>()
-  const [gate, setGate] = useState('16:9')
-  const [safe, toggleSafe] = useState(false)
-  const [thirds, toggleGrid] = useState(false)
+  const [{ gate, safe, thirds }, guide] = useState(s.shotGuides)
+  function framing(patch: Partial<typeof s.shotGuides>) {
+    s.shotGuides = { ...s.shotGuides, ...patch }
+    guide(s.shotGuides)
+  }
   const [pan, togglePan] = useState(false)
   const [queue] = useState(() => new CaptureQueue())
   useEffect(() => () => queue.abort(), [queue])
@@ -492,7 +485,8 @@ export function ShotEditor() {
   const heldEnd = lens === 'to' && shot && time === shot.end
   const view = adjust?.camera ?? (!playing && (time === at || heldEnd) ? camera : undefined)
   const outsideLoop = !!(shot && loop && loopRange && (shot.start < loopRange[0] || shot.end > loopRange[1]))
-  const aspect = gates[gate]
+  const size = shotSize(gate)
+  const aspect = size.width / size.height
   const stamp = { expectedProjectId: doc.id, expectedRevision: doc.revision }
   const capacity = shots.length < 256
   const insert = capacity && nextShotWindow(doc, time)
@@ -691,19 +685,30 @@ export function ShotEditor() {
             <select
               value={gate}
               aria-label="Preview aspect"
-              title="Framing guide only. Choose the output size at export."
-              onChange={(e) => setGate(e.target.value)}
+              title={
+                'Start still and movie exports at ' +
+                size.width +
+                ' × ' +
+                size.height +
+                ' while this project is open. Change the size in Export.'
+              }
+              onChange={(e) => framing({ gate: e.target.value })}
             >
-              {Object.keys(gates).map((name) => (
+              {frames.map(([, , , , name]) => (
                 <option key={name}>{name}</option>
               ))}
             </select>
-            <IconButton icon={Scan} label="Safe areas" active={safe} onClick={() => toggleSafe(!safe)} />
+            <IconButton
+              icon={Scan}
+              label="Safe areas"
+              active={safe}
+              onClick={() => framing({ safe: !safe })}
+            />
             <IconButton
               icon={Grid3X3}
               label="Rule of thirds"
               active={thirds}
-              onClick={() => toggleGrid(!thirds)}
+              onClick={() => framing({ thirds: !thirds })}
             />
           </div>
           <div className="shotMatte">

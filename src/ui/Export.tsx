@@ -20,6 +20,7 @@ import { Modal } from './controls'
 import { useStudio } from './state'
 import { type Job, type Product, type Workload, active, bound } from '../production/jobs'
 import { deliver } from '../production/delivery'
+import { shotSize } from '../production/framing'
 import { type Studio, errorMessage } from '../studio'
 import { GameEstimate } from './GameExport'
 import type { GamePreflight } from '../interchange/plan'
@@ -97,11 +98,11 @@ const tabs = [
   ['jobs', 'Jobs', 'Files & studies', ListChecks, ''],
 ] as const
 function defaults(s: Studio, format: Tab): Options {
-  if (format === 'video') return { width: 1920, height: 1080, includeSound: !!s.doc.sound?.sources.length }
+  if (format === 'video')
+    return { ...shotSize(s.shotGuides.gate), includeSound: !!s.doc.sound?.sources.length }
   if (format === 'png')
     return {
-      width: 1920,
-      height: 1080,
+      ...shotSize(s.shotGuides.gate),
       time: s.view.timeline().time,
       camera: s.view.viewState().following ? undefined : s.view.viewState().camera,
     }

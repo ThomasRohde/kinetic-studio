@@ -27,7 +27,7 @@ The selected take and the playhead can differ during playback. The monitor title
 
 **Save view** stores the lens at the playhead, including an explicitly previewed endpoint. Select a camera bookmark and choose **Apply** to copy it to the selected endpoint. Use **Rename** to label a view for later. The project can hold 256 shots and 128 bookmarks.
 
-Choose a preview aspect, then toggle **Rule of thirds** or **Safe areas** for the 5% and 10% insets. Guides are local to the editor. Choose matching width and height in Export. Leave the camera override unset to render the sequence with its existing track in the gaps.
+Choose a preview aspect, then toggle **Rule of thirds** or **Safe areas** for the 5% and 10% insets. The editor remembers these guides until you open another project or reload. **Animation** and **Still image** in Export start with the same framing and safe areas. For example, 4:3 starts at 1440 × 1080 and 9:16 at 1080 × 1920. Choose a different resolution or enter custom dimensions for an individual delivery. Leave the camera override unset to render the sequence with its existing track in the gaps. Guides stay out of the picture. They never change the saved project or override a WebMCP request.
 
 The moving preview samples the transport at draft quality. Its small timestamp shows the actual frame on screen, which may trail the playhead on a complex scene. Pausing requests a sharper frame. One photographer serves the monitor and visible thumbnails in sequence. New scrubs replace waiting previews. Offscreen thumbnails release their pixel buffers.
 
