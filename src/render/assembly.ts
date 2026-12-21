@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { reflectedAsset } from './mirror'
 import { machined } from './finish'
 import { evaluate, worldMatrices } from '../core/motion'
+import { interruptible } from '../core/interrupt'
+import { SceneError } from '../core/errors'
 import { localMeshes } from './snapshot'
 import {
   resolvedNode,
@@ -94,6 +96,8 @@ export class Assembly {
   private home?: {
     nodes: SceneDocument['nodes']
     motions: SceneDocument['motions']
+    constraints: SceneDocument['constraints']
+    attachments: SceneDocument['attachments']
     bake: unknown
     explode?: number
     box: T.Box3
@@ -107,6 +111,8 @@ export class Assembly {
       old &&
       old.nodes === d.nodes &&
       old.motions === d.motions &&
+      old.constraints === d.constraints &&
+      old.attachments === d.attachments &&
       old.bake === bake &&
       old.explode === explode
     )
@@ -123,7 +129,15 @@ export class Assembly {
         box.union(g.boundingBox!.clone().applyMatrix4(local.premultiply(matrices.get(id)!)))
       })
     })
-    this.home = { nodes: d.nodes, motions: d.motions, bake, explode, box }
+    this.home = {
+      nodes: d.nodes,
+      motions: d.motions,
+      constraints: d.constraints,
+      attachments: d.attachments,
+      bake,
+      explode,
+      box,
+    }
     return box
   }
   constructor(
@@ -169,7 +183,13 @@ export class Assembly {
         triangles = 0
       const nodes = doc.nodes.map((n) => resolvedNode(doc, n))
       surfaces.preflight(nodes)
+      let when = performance.now()
       for (const node of nodes) {
+        if (performance.now() - when > 14) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0))
+          signal.throwIfAborted()
+          when = performance.now()
+        }
         const definition = effectiveGeometry(doc, node)
         if (!definition) continue
         const key = geometryKey(definition)
@@ -182,8 +202,15 @@ export class Assembly {
           signal.throwIfAborted()
           geometryBytes += glb.byteLength
           if (geometryBytes > 160 * 1024 * 1024)
-            throw Error('This change exceeds 160 MB of new meshes. Reduce segment or pattern counts.')
-          const { scene } = await this.loader.parseAsync(glb, '')
+            throw new SceneError(
+              'resource_limit',
+              'This change exceeds 160 MB of new meshes. Reduce segment or pattern counts.',
+            )
+          const { scene } = await interruptible(
+            signal,
+            () => this.loader.parseAsync(glb, ''),
+            (late) => disposeAsset({ model: late.scene, diagnostics }),
+          )
           asset = { model: millimetres(scene), diagnostics }
           this.builds++
           staged.set(key, asset)
@@ -195,7 +222,10 @@ export class Assembly {
         }
         triangles += asset.diagnostics.triangles
         if (triangles > 6_000_000)
-          throw Error('This edit exceeds six million triangles. Use fewer segments or instances.')
+          throw new SceneError(
+            'resource_limit',
+            'This edit exceeds six million triangles. Use fewer segments or instances.',
+          )
         byId.set(node.id, asset)
         bindings.set(node.id, await surfaces.bind(node.id, asset.model, node.material, signal, this.surfaces))
         signal.throwIfAborted()

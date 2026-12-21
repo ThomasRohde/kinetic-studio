@@ -136,7 +136,7 @@ export function surfacePatch(
     result.get(k)!.ids.push(node.id)
   }
   return [...result.values()].map(({ ids, material }) =>
-    doc.version === 3 && material.shared
+    doc.version >= 3 && material.shared
       ? { op: 'material', id: material.shared, replace: true, material: localCopy(material)! }
       : { op: 'finish', ids, material },
   )

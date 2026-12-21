@@ -2,11 +2,13 @@ import { applyCommands, createDocument } from '../core'
 import { planetary } from './planetary'
 import { orrery } from './orrery'
 import { wave } from './wave'
+import { rigger } from './rigger'
 
 export const examples = [
   { id: 'atlas', name: 'Atlas', description: 'Planetary drive · 4:1 reduction', build: planetary },
   { id: 'meridian', name: 'Meridian', description: 'Astronomical orrery', build: orrery },
   { id: 'tidal', name: 'Tidal', description: 'Kinetic wave sculpture', build: wave },
+  { id: 'rigger', name: 'RIGGER', description: 'Valve service · IK, hoist and torque', build: rigger },
 ]
 export const packaged = [
   {

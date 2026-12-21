@@ -6,6 +6,9 @@ import { assemblyBounds, dimensions } from '../core/bounds'
 import { descendants, spatialPin } from '../core/selection'
 import { idSchema, MAX_TIME, type SceneDocument } from '../core/schema'
 import { geometrySource } from '../geometry/source'
+import { sourceIndex } from '../geometry/patches'
+import { impact, type Reference } from '../core/impact'
+import { inspectMechanics } from '../mechanics/guide'
 import type { GeometryDiagnostics } from '../geometry/protocol'
 import type { AgentPorts, Result } from './ports'
 
@@ -31,12 +34,36 @@ export const inspection = z.strictObject({
       'physics',
       'colliders',
       'instances',
+      'mechanics',
+      'assemblies',
+      'dependencies',
+      'shots',
     ])
     .optional()
     .describe(
       'Default summary. nodes for editable fields, world for bounds, motionSummary for compact tracks, keys with motionId for keyframes.',
     ),
   motionId: idSchema.optional(),
+  resource: z
+    .strictObject({
+      kind: z.enum([
+        'node',
+        'motion',
+        'constraint',
+        'attachment',
+        'assembly',
+        'material',
+        'asset',
+        'sound',
+        'pin',
+        'set',
+        'body',
+        'joint',
+      ]),
+      id: idSchema,
+    })
+    .optional(),
+  deep: z.boolean().optional(),
   setId: idSchema.optional(),
   materialId: idSchema.optional(),
   assetId: idSchema.optional(),
@@ -59,7 +86,7 @@ export const inspection = z.strictObject({
 export const diagnostic = z.strictObject({
   id: idSchema,
   detail: z
-    .enum(['summary', 'source', 'definition'])
+    .enum(['summary', 'source', 'definition', 'index', 'editable'])
     .default('summary')
     .describe('Local solid measurements. source and definition return up to 6000 characters per call.'),
   offset,
@@ -123,6 +150,66 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
   const detail =
     args.detail ??
     (args.motionId ? 'motion' : args.time !== undefined || args.explode !== undefined ? 'world' : 'summary')
+  if (detail === 'mechanics')
+    return inspectMechanics(d, {
+      ids: filter,
+      time: args.time ?? ports.timeline?.().time ?? 0,
+      explode: args.explode ?? ports.timeline?.().explode,
+      offset,
+      limit,
+    })
+  if (detail === 'shots')
+    return {
+      shots: page(d.shots ?? [], offset, limit),
+      bookmarks: page(d.bookmarks ?? [], offset, limit),
+      duration: d.timeline.duration,
+    }
+  if (detail === 'assemblies') {
+    const definitions = d.assemblies ?? [],
+      instances = d.occurrences ?? []
+    const byId = new Map(definitions.map((a) => [a.id, a.rootId]))
+    return {
+      definitions: page(
+        definitions
+          .filter((a) => !filter || filter.has(a.rootId))
+          .map((a) => ({ ...a, uses: instances.filter((o) => o.definitionId === a.id).length })),
+        offset,
+        limit,
+      ),
+      occurrences: page(
+        instances
+          .filter((o) => !filter || filter.has(o.id) || filter.has(byId.get(o.definitionId)!))
+          .map((o) => ({
+            ...o,
+            parameters: compact(o.parameters ?? {}),
+            materials: compact(o.materials ?? {}),
+            visibility: compact(o.visibility ?? {}),
+            drivers: compact(o.drivers ?? {}),
+          })),
+        offset,
+        limit,
+      ),
+    }
+  }
+  if (detail === 'dependencies') {
+    const query: Reference[] = args.resource
+      ? [args.resource]
+      : [...(filter ?? d.selection)].map((id) => ({ kind: 'node' as const, id }))
+    if (!query.length)
+      return {
+        ok: false,
+        code: 'invalid',
+        message: 'Supply ids or resource {kind,id}, or select an object first.',
+      }
+    const { inputs, uses, direct, affected } = impact(d, query, args.deep ?? true)
+    return {
+      direct,
+      affected,
+      inputs: page(inputs, offset, limit),
+      uses: page(uses, offset, limit),
+      scope: args.deep === false ? 'direct' : 'transitive',
+    }
+  }
   if (detail === 'sets')
     return set
       ? { id: set.id, name: set.name, ids: page(set.ids, offset, limit) }
@@ -554,7 +641,24 @@ export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnos
           message: 'Solid diagnostics are unavailable. Try geometry_eval on this definition.',
         }
   }
-  const text = args.detail === 'source' ? geometrySource(geometry) : JSON.stringify(geometry)
+  if ((args.detail === 'index' || args.detail === 'editable') && geometry.kind !== 'source')
+    return {
+      ok: false,
+      code: 'invalid',
+      message: 'This is a primitive. Use detail definition to read dimensions.',
+    }
+  if (args.detail === 'index' && geometry.kind === 'source')
+    return {
+      ...scope,
+      definitions: page(sourceIndex(geometry.source), args.offset, 60),
+      offsetUnits: 'UTF-16 in editable text',
+    }
+  const text =
+    args.detail === 'editable' && geometry.kind === 'source'
+      ? geometry.source
+      : args.detail === 'source'
+        ? geometrySource(geometry)
+        : JSON.stringify(geometry)
   const start = args.offset ?? 0
   let end = start + 6000
   // Keep each chunk valid even in hosts that transcode JSON strings to UTF-8.

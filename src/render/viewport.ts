@@ -5,7 +5,7 @@ import { Rig, type presets } from './rig'
 import type { Assembly } from './assembly'
 import { LightStage } from './lights'
 import { Editing } from './editing'
-import { PlaybackBudget, playbackAt, movingParts } from './preview'
+import { PlaybackBudget, playbackAt, movingParts, directedCamera } from './preview'
 import { Photographer } from './capture'
 import { planShots, type ShotPlan } from './shots'
 import { collisionLines } from '../physics/debug'
@@ -198,10 +198,7 @@ export class Viewport {
       this.time = { ...this.time, ...playbackAt(next, doc.timeline) }
       this.emit()
       const sample = this.sample()
-      if (
-        movingParts(sample, this.time.explode) ||
-        (this.cameraPreview && sample.motions.some((m) => m.enabled && m.targetId === '$camera'))
-      )
+      if (movingParts(sample, this.time.explode) || (this.cameraPreview && directedCamera(sample)))
         this.dirty = true
     }
     if (this.dirty) {
@@ -221,6 +218,9 @@ export class Viewport {
       this.lastGeneration !== this.model.generation ||
       this.lastDoc?.nodes !== doc.nodes ||
       this.lastDoc?.motions !== doc.motions ||
+      this.lastDoc?.constraints !== doc.constraints ||
+      this.lastDoc?.attachments !== doc.attachments ||
+      this.lastDoc?.shots !== doc.shots ||
       this.lastDoc?.physics !== doc.physics ||
       this.lastExplode !== this.time.explode
     // Orbit gestures invalidate the lens, not the assembly or its shadow.
@@ -240,6 +240,8 @@ export class Viewport {
     if (
       this.lastDoc?.nodes !== doc.nodes ||
       this.lastDoc?.motions !== doc.motions ||
+      this.lastDoc?.constraints !== doc.constraints ||
+      this.lastDoc?.attachments !== doc.attachments ||
       this.lastDoc?.physics !== doc.physics ||
       this.lastDoc?.lighting !== doc.lighting ||
       this.lastExplode !== this.time.explode
@@ -257,10 +259,7 @@ export class Viewport {
     const d = this.sample()
     return {
       aspect: this.width / this.height,
-      following:
-        this.cameraPreview &&
-        !this.rig.interacting &&
-        d.motions.some((m) => m.enabled && m.targetId === '$camera'),
+      following: this.cameraPreview && !this.rig.interacting && directedCamera(d),
       camera: this.rig.interacting ? this.rig.read() : d.camera,
     }
   }

@@ -1,8 +1,17 @@
 import type { Camera, SceneDocument } from '../core'
 
+export function directedCamera(doc: SceneDocument) {
+  return Boolean(
+    doc.shots?.length ||
+    doc.constraints?.some((c) => c.enabled && c.targetId === '$camera') ||
+    doc.motions.some((m) => m.enabled && m.targetId === '$camera'),
+  )
+}
+
 export function movingParts(doc: SceneDocument, explode?: number) {
   return (
     Boolean(doc.physics?.enabled && doc.physics.bake) ||
+    Boolean(doc.constraints?.some((c) => c.enabled)) ||
     doc.motions.some(
       (m) =>
         m.enabled &&

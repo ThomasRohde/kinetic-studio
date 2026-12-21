@@ -1,0 +1,220 @@
+.mechBoard,
+.mechEdit,
+.mechPick,
+.mechStation,
+.mechFold > div,
+.mechRead,
+.mechAnchor,
+.mechTriple {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.mechEdit .row,
+.mechRead > .row {
+  justify-content: space-between;
+}
+.mechBoard select,
+.mechEdit select {
+  text-overflow: ellipsis;
+}
+.mechEdit .pair {
+  font-size: 11.5px;
+}
+.mechEdit .number small {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.mechTriple,
+.mechAnchor,
+.mechPick,
+.mechRead {
+  gap: 5px;
+}
+.mechStation {
+  border-inline-start: 2px solid var(--track);
+  padding-left: 8px;
+}
+.mechStation > .row {
+  gap: 3px;
+}
+.mechStation > .row strong {
+  margin-right: auto;
+}
+.mechEdit .mechCommit {
+  position: sticky;
+  bottom: -1px;
+  z-index: 1;
+  background: var(--pane);
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  gap: 3px;
+}
+.mechEdit .mechCommit button {
+  padding: 0 6px;
+}
+.mechFinder,
+.mechList {
+  border-radius: var(--radius);
+  background: var(--base);
+  padding: 3px;
+  overflow: auto;
+  max-height: 150px;
+  overscroll-behavior: contain;
+}
+.mechFinder {
+  max-height: 200px;
+}
+.mechFinder > .row {
+  position: sticky;
+  top: 0;
+  background: var(--base);
+  padding: 3px;
+}
+.mechFinder > small {
+  display: block;
+  padding: 5px;
+}
+.mechPick button,
+.mechEdges button,
+.mechList button,
+.mechFocus {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 5px;
+  font-size: 11.5px;
+  height: 26px;
+  padding: 0 5px;
+  text-align: left;
+}
+.mechPick button span,
+.mechEdges button span,
+.mechList button span,
+.mechFocus span,
+.mechPick button small,
+.mechFocus small,
+.mechEdges button small {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.mechPick button span,
+.mechEdges button span,
+.mechList button span,
+.mechFocus span {
+  flex: 1;
+}
+.mechPick button small,
+.mechEdges button small {
+  max-width: 45%;
+}
+.mechList button[aria-pressed='true'] small {
+  color: inherit;
+}
+.mechBoard .seg button {
+  padding-inline: 3px;
+}
+.mechBoard svg,
+.mechEdit svg {
+  width: 14px;
+  height: 14px;
+}
+.mechFold summary {
+  cursor: pointer;
+  font-weight: 550;
+  color: var(--mid);
+  font-size: 11px;
+}
+.mechFold summary:hover,
+.mechFold summary:focus-visible {
+  color: var(--mint);
+}
+.mechFold > div {
+  padding: 7px 0 2px;
+}
+.mechGraph {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.mechGraph > svg {
+  stroke: var(--muted);
+  margin-left: 12px;
+  height: 16px;
+}
+.mechFocus {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius);
+  background: var(--tile);
+  border: 1px solid var(--track);
+  color: var(--text);
+  height: 30px;
+  padding-inline: 10px;
+}
+.mechFocus svg {
+  color: var(--mint);
+}
+.mechEdges {
+  border-left: 1px solid var(--track);
+  padding-left: 8px;
+  margin-left: 18px;
+  width: calc(100% - 18px);
+}
+.mechEdges > small {
+  display: block;
+  padding: 2px 6px;
+}
+.mechEdges button {
+  position: relative;
+}
+.mechEdges button::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  width: 9px;
+  border-block-start: 1px solid var(--track);
+}
+.mechEdges button svg {
+  stroke: var(--muted);
+}
+.mechEdges button:hover svg {
+  stroke: var(--mint);
+}
+.mechRead {
+  padding: 9px 10px;
+  background: var(--base);
+  border-radius: var(--radius);
+  font-size: 11px;
+}
+.mechRead > div:first-child strong {
+  color: var(--mint);
+}
+.mechRead.warning > div:first-child strong {
+  color: #ffd080;
+}
+.mechRead.error > div:first-child strong {
+  color: var(--danger);
+}
+.mechMetrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+}
+.mechMetrics > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mechMetrics span {
+  font-size: 12px;
+  color: var(--text);
+}
+.mechActions {
+  justify-content: flex-end;
+}
+.mechActions .row {
+  margin-right: auto;
+}

@@ -1,14 +1,25 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import { applyBake } from '../physics/playback'
+import { solveMechanics, type Reading } from '../mechanics/solve'
+import { shotCamera } from '../production/shots'
 import { invalid } from './errors'
 import { plan } from './graph'
 import { applyKeys, axisIndex } from './keys'
 export { sampleKeys } from './keys'
-import { CAMERA_ID, type Camera, type Motion, type SceneDocument, type Transform, type Vec3 } from './schema'
+import {
+  CAMERA_ID,
+  type Camera,
+  type Motion,
+  type SceneDocument,
+  type SceneNode,
+  type Transform,
+  type Vec3,
+} from './schema'
 
 export interface Frame {
   transforms: Map<string, Transform>
   camera: Camera
+  mechanics?: Reading[]
 }
 
 const deg = Math.PI / 180
@@ -46,6 +57,19 @@ function lens(doc: SceneDocument, time: number, tracks: Motion[] | undefined) {
  * the transaction boundary and in the viewport, including undo and redo. */
 export function cameraTracksChanged(before: SceneDocument | undefined, after: SceneDocument) {
   if (!before) return true
+  if (before.shots !== after.shots && JSON.stringify(before.shots) !== JSON.stringify(after.shots))
+    return true
+  if (before.constraints !== after.constraints || before.attachments !== after.attachments) {
+    const camera = (d: SceneDocument) => d.constraints?.find((c) => c.targetId === CAMERA_ID && c.enabled)
+    const old = camera(before),
+      current = camera(after)
+    if (JSON.stringify(old) !== JSON.stringify(current)) return true
+    if (current?.kind === 'aim' && 'attachmentId' in current.aimAt) {
+      const { attachmentId } = current.aimAt
+      const socket = (d: SceneDocument) => d.attachments?.find((a) => a.id === attachmentId)
+      if (JSON.stringify(socket(before)) !== JSON.stringify(socket(after))) return true
+    }
+  }
   if (before.motions === after.motions) return false
   const tracks = (d: SceneDocument) => d.motions.filter((m) => m.targetId === CAMERA_ID)
   const a = tracks(before),
@@ -56,17 +80,18 @@ export function cameraTracksChanged(before: SceneDocument | undefined, after: Sc
 /** Sample camera tracks alone when no assembly transforms need to change. */
 export function cameraAt(doc: SceneDocument, time: number) {
   if (!Number.isFinite(time)) invalid('Time must be finite.')
-  return lens(doc, time, plan(doc).byTarget.get(CAMERA_ID))
+  if (doc.constraints?.some((c) => c.enabled && c.targetId === CAMERA_ID)) return evaluate(doc, time).camera
+  return shotCamera(doc, time, lens(doc, time, plan(doc).byTarget.get(CAMERA_ID)))
 }
 
 /** Pure seek. No accumulated angle, frame counter, or playback state. */
 export function evaluate(doc: SceneDocument, time: number, explode?: number): Frame {
   if (!Number.isFinite(time) || (explode !== undefined && !Number.isFinite(explode)))
     invalid('Time and explode amount must be finite.')
-  const { driversFirst, byTarget, carrierFrames } = plan(doc)
+  const { driversFirst, byTarget, carrierFrames, nodes, mechanics } = plan(doc)
   const camera = lens(doc, time, byTarget.get(CAMERA_ID))
   const transforms = new Map<string, Transform>()
-  for (const n of driversFirst) {
+  function sample(n: SceneNode) {
     const pose: Transform = {
       position: [...n.position],
       rotation: [...n.rotation],
@@ -75,7 +100,7 @@ export function evaluate(doc: SceneDocument, time: number, explode?: number): Fr
     }
     transforms.set(n.id, pose)
     const tracks = byTarget.get(n.id)
-    if (!tracks) continue
+    if (!tracks) return
     for (const m of tracks) {
       if (
         m.enabled &&
@@ -108,8 +133,8 @@ export function evaluate(doc: SceneDocument, time: number, explode?: number): Fr
           const theta = (angle + m.phase) * deg
           const r = m.radius,
             l = m.rodLength
-          pose.position[i] +=
-            r * Math.cos(theta) + Math.sqrt(Math.max(0, l * l - (r * Math.sin(theta)) ** 2)) - l
+          const travel = r * Math.cos(theta) + Math.sqrt(Math.max(0, l * l - (r * Math.sin(theta)) ** 2)) - l
+          pose.position[i] += (m.reverse ? -1 : 1) * travel
         }
       }
     }
@@ -123,8 +148,14 @@ export function evaluate(doc: SceneDocument, time: number, explode?: number): Fr
         for (let i = 0; i < 3; i++) pose.position[i] += m.offset[i] * k
       }
   }
+  for (const n of driversFirst) sample(n)
   if (doc.physics?.enabled && doc.physics.bake) applyBake(doc.physics.bake, time, transforms)
-  return { transforms, camera }
+  const readings = mechanics?.operations.length
+    ? solveMechanics(mechanics, nodes, transforms, camera, localMatrix, sample)
+    : undefined
+  const frame: Frame = { transforms, camera: shotCamera(doc, time, camera) }
+  if (readings) frame.mechanics = readings
+  return frame
 }
 
 /** T(position) T(pivot) R_XYZ S T(-pivot), in the node's parent coordinates. */

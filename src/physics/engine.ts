@@ -1,6 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { evaluate, worldMatrices } from '../core/motion'
+import { requireMechanicalPose } from '../mechanics/solve'
 import { ContactLog } from './contacts'
 import { AcousticRecorder } from './acoustic-recorder'
 import { bodyState, rad, recorder, rotation } from './record'
@@ -106,7 +107,9 @@ function addBody(
 function setup(R: Rapier, world: RAPIER.World, request: SimulationRequest, log: ContactLog) {
   const { doc, steps, meshes } = request
   const { bodies, joints, hz } = doc.physics!
-  const initial = worldMatrices(doc, evaluate(doc, 0))
+  const first = evaluate(doc, 0)
+  requireMechanicalPose(first, 0)
+  const initial = worldMatrices(doc, first)
   const nodes = new Map(doc.nodes.map((n) => [n.id, n]))
   const objects = new Map<string, ReturnType<typeof addBody>>()
   const kinematic = new Map<string, RAPIER.RigidBody>()
@@ -185,7 +188,9 @@ export async function simulate(
       signal?.throwIfAborted()
       const time = i / hz
       if (kinematic.size) {
-        const matrices = worldMatrices(doc, evaluate(doc, time))
+        const frame = evaluate(doc, time)
+        requireMechanicalPose(frame, time)
+        const matrices = worldMatrices(doc, frame)
         for (const [id, body] of kinematic) {
           matrices.get(id)!.decompose(p, q, size)
           body.setNextKinematicTranslation(p)

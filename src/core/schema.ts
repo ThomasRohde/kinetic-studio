@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { soundSchema, soundCommands } from '../sound/schema'
 import { geometrySchema } from '../geometry/schema'
+import { mechanicalFields, mechanicalCommands } from '../mechanics/schema'
+import { semanticSchema } from '../interchange/schema'
 import { bakeSchema, bodySchema, jointSchema, physicsSchema, worldPatchSchema } from '../physics/schema'
 export type {
   PhysicsScene,
@@ -15,7 +17,7 @@ export type {
 } from '../physics/schema'
 
 export const MAX_COMMANDS = 1000
-export const MAX_NODES = 4000
+export const MAX_NODES = 12_000
 export const MAX_MOTIONS = 8000
 export const MAX_SELECTION_SETS = 128
 export const MAX_PINS = 256
@@ -108,6 +110,7 @@ const materialInput = materialSchema.extend({
 })
 const namedMaterial = materialSchema.extend({ shared: idSchema })
 const surfaceLinks = {
+  semantic: semanticSchema.optional(),
   materialId: idSchema.optional(),
   inheritMaterial: z.literal(true).optional(),
   mirror: axisSchema.optional(),
@@ -118,6 +121,17 @@ export const cameraSchema = z.strictObject({
   projection: z.enum(['perspective', 'orthographic']),
   fov: z.number().min(5).max(150),
 })
+export const shotSchema = z.strictObject({
+  id: idSchema,
+  name,
+  start: time,
+  end: time,
+  from: cameraSchema,
+  to: cameraSchema.optional(),
+  transition: z.enum(['cut', 'linear', 'smooth']).optional(),
+})
+export type CameraShot = z.infer<typeof shotSchema>
+const bookmarkSchema = z.strictObject({ id: idSchema, name, camera: cameraSchema })
 export const selectionSetSchema = z.strictObject({
   id: idSchema,
   name,
@@ -181,6 +195,7 @@ export const createNodeSchema = z.strictObject({
   ...surfaceLinks,
 })
 export const patchNodeSchema = nodeSchema.omit({ id: true }).partial().extend({
+  semantic: semanticSchema.nullable().optional(),
   material: materialSchema.partial().nullable().optional(),
   materialId: idSchema.nullable().optional(),
   mirror: axisSchema.nullable().optional(),
@@ -249,6 +264,7 @@ export const motionSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     ...driven,
     kind: z.literal('crank'),
+    reverse: z.boolean().optional(),
     radius: value.positive(),
     rodLength: value.positive(),
   }),
@@ -262,9 +278,58 @@ export const motionSchema = z.discriminatedUnion('kind', [
   }),
 ])
 
+const definitionSchema = z.strictObject({ id: idSchema, rootId: idSchema })
+const occurrenceProperties = {
+  definitionId: idSchema,
+  mirror: axisSchema.optional(),
+  phase: value.optional(),
+  materials: z.record(idSchema, idSchema).optional(),
+  parameters: z
+    .record(idSchema, z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), value))
+    .optional(),
+  drivers: z.record(idSchema, idSchema).optional(),
+  visibility: z.record(idSchema, z.boolean()).optional(),
+}
+export const occurrenceSchema = z.strictObject({ id: idSchema, ...occurrenceProperties })
+export type Occurrence = z.infer<typeof occurrenceSchema>
+const assemblyCommands = [
+  definitionSchema.extend({ op: z.literal('defineAssembly') }),
+  z.strictObject({ op: z.literal('undefineAssembly'), id: idSchema }),
+  occurrenceSchema.extend({
+    op: z.literal('instantiate'),
+    name: name.optional(),
+    parentId: idSchema.nullish(),
+    visible: z.boolean().optional(),
+    ...transformSchema.partial().shape,
+  }),
+  z.strictObject({
+    op: z.literal('occurrence'),
+    id: idSchema,
+    patch: z.strictObject(occurrenceProperties).partial().extend({ mirror: axisSchema.nullish() }),
+  }),
+  z.strictObject({ op: z.literal('detachAssembly'), id: idSchema }),
+  z.strictObject({
+    op: z.literal('patchSource'),
+    id: idSchema,
+    definition: z
+      .string()
+      .regex(/^[a-zA-Z_]\w{0,95}$/)
+      .optional(),
+    offset: z.int().min(0).max(1_000_000).optional(),
+    find: z.string().min(1).max(65_536),
+    replaceWith: z.string().max(65_536),
+  }),
+] as const
+export type AssemblyCommand = z.output<(typeof assemblyCommands)[number]>
+
 export const documentSchema = z.strictObject({
   format: z.literal('kinetic'),
-  version: z.union([z.literal(2), z.literal(3)]),
+  version: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+  ...mechanicalFields,
+  assemblies: z.array(definitionSchema).max(512).optional(),
+  occurrences: z.array(occurrenceSchema).max(2048).optional(),
+  shots: z.array(shotSchema).max(256).optional(),
+  bookmarks: z.array(bookmarkSchema).max(128).optional(),
   units: z.literal('mm'),
   id: idSchema,
   name,
@@ -283,10 +348,16 @@ export const documentSchema = z.strictObject({
   sound: soundSchema.optional(),
 })
 export const commandSchema = z.discriminatedUnion('op', [
+  ...assemblyCommands,
+  ...mechanicalCommands,
+  z.strictObject({ op: z.literal('shot'), shot: shotSchema }),
+  z.strictObject({ op: z.literal('removeShot'), id: idSchema }),
+  z.strictObject({ op: z.literal('bookmark'), bookmark: bookmarkSchema }),
+  z.strictObject({ op: z.literal('removeBookmark'), id: idSchema }),
   ...soundCommands,
   z.strictObject({ op: z.literal('create'), node: createNodeSchema }),
   z.strictObject({ op: z.literal('update'), id: idSchema, patch: patchNodeSchema }),
-  z.strictObject({ op: z.literal('remove'), id: idSchema }),
+  z.strictObject({ op: z.literal('remove'), id: idSchema, propagate: z.boolean().optional() }),
   z.strictObject({
     op: z.literal('material'),
     id: idSchema,

@@ -1,5 +1,6 @@
 import { Euler, Quaternion } from 'three'
 import { invalid } from '../core/errors'
+import { includeMechanics, mechanicalChannels } from '../mechanics/graph'
 import type { Motion, SceneDocument } from '../core/schema'
 import {
   MAX_BODIES,
@@ -15,6 +16,18 @@ import {
 } from './schema'
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+const simulationScope = { camera: false, sources: false }
+
+/** Cosmetic socket, finish and constraint labels have no effect on a
+ * kinematic take. Energy introduced via a moved socket or new driver does. */
+function mechanicalInputs(doc: SceneDocument) {
+  const ids = new Set(doc.physics?.bodies.map((b) => b.targetId))
+  const { attachments, constraints } = includeMechanics(doc, ids, simulationScope)
+  return {
+    attachments: (attachments ?? []).map(({ name: _name, role: _role, ...a }) => a),
+    constraints: constraints?.map((c) => ({ ...c, name: undefined, materialId: undefined })),
+  }
+}
 
 /** Rebuild the dependency set from the previous snapshot. A newly connected
  * parent or motion counts as a change at the attachment point itself. */
@@ -31,6 +44,11 @@ export function physicsChanged(previous: SceneDocument, next: SceneDocument) {
       !same(a.gravity, b.gravity) ||
       !same(a.bodies, b.bodies) ||
       !same(a.joints, b.joints))
+  )
+    return true
+  if (
+    (previous.attachments !== next.attachments || previous.constraints !== next.constraints) &&
+    !same(mechanicalInputs(previous), mechanicalInputs(next))
   )
     return true
   if (previous.nodes === next.nodes && previous.motions === next.motions) return false
@@ -90,6 +108,7 @@ export function physicsDependencies(doc: SceneDocument, nodes = new Map(doc.node
       if (track.kind === 'gear' && track.carrierId) relevant.add(track.carrierId)
     }
   }
+  includeMechanics(doc, relevant, simulationScope)
   return relevant
 }
 
@@ -104,6 +123,16 @@ export function validatePhysics(doc: SceneDocument) {
   const bodies = new Map(world.bodies.map((body) => [body.targetId, body]))
   if (bodies.size !== world.bodies.length) invalid('Define only one physics body per node.')
   const active = activeMotions(doc)
+  const constrained = mechanicalChannels(doc)
+  if (world.enabled && constrained.size) {
+    const drivers = new Set(world.bodies.filter((b) => b.type === 'kinematic').map((b) => b.targetId))
+    includeMechanics(doc, drivers, simulationScope)
+    for (const id of drivers)
+      if (bodies.get(id)?.type === 'dynamic')
+        invalid(
+          `Kinematic motion depends on dynamic body "${id}". Drive the constraint with an authored guide instead.`,
+        )
+  }
   let colliders = 0
   for (const b of world.bodies) {
     const target = nodes.get(b.targetId)
@@ -133,11 +162,14 @@ export function validatePhysics(doc: SceneDocument) {
       if (node !== target && bodies.get(node.id)?.type === 'dynamic')
         invalid(`"${b.targetId}" descends from a dynamic body. Use a compound collider on the moving parent.`)
       const tracks = active.get(node.id)
-      if (tracks?.length && b.type !== 'kinematic')
+      if ((tracks?.length || constrained.has(node.id)) && b.type !== 'kinematic')
         invalid(
           `Motion on "${node.id}" would move ${b.type} body "${b.targetId}". Use kinematic or disable the motion.`,
         )
-      if (tracks?.some((m) => m.kind === 'keys' && m.property === 'scale'))
+      if (
+        constrained.get(node.id)?.has('scale') ||
+        tracks?.some((m) => m.kind === 'keys' && m.property === 'scale')
+      )
         invalid(`Body "${b.targetId}" needs a constant scale. Disable the scale animation on "${node.id}".`)
       const [x, y, z] = node.scale
       if (x !== y || x !== z)

@@ -4,7 +4,10 @@ import { defaultGeometry, defaultOperation } from '../geometry/schema'
 import { wheel } from '../examples/wheel'
 import { recipes } from '../surface/recipes'
 import { presets, bindingKinds } from '../sound/schema'
+import { mechanicsGuide } from '../mechanics/guide'
 export const topics = [
+  'mechanics',
+  'assemblies',
   'perception',
   'lighting',
   'spatial',
@@ -39,6 +42,49 @@ const operations = ['bevel', 'shell', 'linear', 'radial', 'union', 'subtract', '
 /** Static trusted guidance only. Project strings are never inserted into descriptions. */
 export function guide(topic: (typeof topics)[number], d: SceneDocument) {
   switch (topic) {
+    case 'mechanics':
+      return mechanicsGuide()
+    case 'assemblies':
+      return {
+        author:
+          'Use scene_apply with current projectId and revision. dryRun:true stages the full batch without committing. A definition is a live master group. Its children, drivers, attachments and rig expand at commit. Use occurrenceId:masterChildId. Reserve the prefix. Nested occurrences are supported. Cycles fail.',
+        commands: [
+          { op: 'create', node: { id: 'hub', name: 'Front hub' } },
+          {
+            op: 'create',
+            node: {
+              id: 'roller',
+              name: 'Roller',
+              parentId: 'hub',
+              geometry: { kind: 'cylinder', radius: 8, height: 2 },
+            },
+          },
+          { op: 'motion', motion: { kind: 'spin', id: 'drive', targetId: 'roller', axis: 'z', speed: 32 } },
+          { op: 'defineAssembly', id: 'bearing', rootId: 'hub' },
+          {
+            op: 'instantiate',
+            id: 'rear',
+            definitionId: 'bearing',
+            position: [32, 0, 0],
+            mirror: 'x',
+            phase: 12,
+            parameters: { roller: { radius: 10 } },
+          },
+        ],
+        editing:
+          'Use update on the master children or on the occurrence group for name, placement and visibility. op occurrence with id and patch changes definitionId, mirror (x/y/z/null), phase in degrees for spin/orbit/oscillate, or replaces dictionaries. materials and visibility map master child ID to named finish ID or boolean, parameters to numeric primitive fields or param constants, drivers maps link/gear/crank motion ID to external source node ID. {} resets a dictionary. detachAssembly id makes a copy independent. undefineAssembly id removes an unused definition. Review uses before remove with propagate:true.',
+        inspect:
+          'scene_inspect detail assemblies or dependencies with ids. Or resource {kind,id} for assembly, attachment, constraint, motion, material, asset or sound (emitter ID). Inputs and uses are paged. deep:false for direct uses.',
+        patch:
+          'geometry_inspect detail index lists names and editable offsets. Read detail editable, then patchSource on the owner. Use exact find and replaceWith. Optional definition must be unique. Optional offset is absolute UTF-16. Conflicts and invalid solids roll back. Test with dryRun before committing.',
+        example: {
+          op: 'patchSource',
+          id: 'body',
+          definition: 'cap',
+          find: 'segs=40',
+          replaceWith: 'segs=48',
+        },
+      }
     case 'lighting':
       return {
         setup:

@@ -28,6 +28,7 @@ import { Simulation } from './simulation'
 import { SoundDesk } from './sound/desk'
 import { Library } from './projects/library'
 import { example, packaged } from './examples'
+import { assemblyOwner, masterOf } from './core/assemblies'
 
 export type ExportChoice = ExportFormat | 'video' | 'animated'
 export type Sheet =
@@ -458,7 +459,41 @@ export class Studio {
       if (this.doc.nodes.length === 1 && kind !== 'group') this.view.frame([id])
     }
   }
+  defineAssembly(n: SceneNode) {
+    return this.edit([{ op: 'defineAssembly', id: uid('master'), rootId: n.id }], 'Make assembly master')
+  }
+  async linkAssembly(n: SceneNode, mirror?: 'x' | 'y' | 'z') {
+    const use = assemblyOwner(this.doc, n.id)
+    if (use && n.id !== use.id) {
+      this.message('Select the occurrence or its master to make another copy.')
+      return false
+    }
+    const definitionId = use?.definitionId ?? masterOf(this.doc, n.id)?.id ?? uid('master')
+    const edits: Command[] = []
+    if (!use && !masterOf(this.doc, n.id))
+      edits.push({ op: 'defineAssembly', id: definitionId, rootId: n.id })
+    const id = uid('occ')
+    const box = this.model.bounds([n.id])
+    const distance = Math.max(12, (box.max.x - box.min.x) * 1.18)
+    const number = (this.doc.occurrences?.filter((o) => o.definitionId === definitionId).length ?? 0) + 2
+    edits.push(
+      {
+        op: 'instantiate',
+        ...use,
+        id,
+        definitionId,
+        name: n.name.slice(0, 115) + ' · ' + number,
+        mirror: mirror ?? use?.mirror,
+        parentId: n.parentId,
+        position: [n.position[0] + distance, n.position[1], n.position[2]],
+        ...(!mirror ? { rotation: n.rotation, scale: n.scale, pivot: n.pivot } : {}),
+      },
+      { op: 'select', ids: [id] },
+    )
+    return this.edit(edits, 'Add linked occurrence')
+  }
   async duplicate(n: SceneNode, linked = false) {
+    if (linked && !n.geometry && !n.sourceId) return this.linkAssembly(n)
     const ids = new Map<string, string>([[n.id, uid()]])
     for (const [id] of ids)
       for (const child of this.doc.nodes) if (child.parentId === id) ids.set(child.id, uid())

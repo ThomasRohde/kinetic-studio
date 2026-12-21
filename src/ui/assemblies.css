@@ -1,0 +1,106 @@
+.inspector .masterPath,
+.assemblyActions,
+.overrideLine,
+.dependencyList .refLine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.inspector .masterPath {
+  width: 100%;
+  padding: 7px 9px;
+  border-left: 2px solid var(--mint);
+  background: #243634;
+  border-radius: 0 4px 4px 0;
+  color: var(--mint);
+  text-align: left;
+}
+.inspector button.masterPath:hover {
+  background: #2a4945;
+}
+.inspector .masterPath span,
+.assemblyActions .secondary,
+.overrideLine span,
+.dependencyList .refLine span {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.masterPath small,
+.masterPath svg {
+  flex: none;
+}
+.overrideLine .icon {
+  flex: none;
+}
+.inspector .overrideLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 40%) 25px;
+}
+.overrideLine .number,
+.overrideLine input {
+  min-width: 0;
+  width: 100%;
+}
+.overrideLine > span {
+  color: var(--mid);
+}
+.sourceFind select {
+  max-width: 56%;
+}
+.sourceFind small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dependencyList .refLine {
+  width: 100%;
+  padding: 4px 0;
+  height: auto;
+  color: var(--mid);
+}
+.dependencyList .refLine small {
+  max-width: 52%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dependencyList .refLine svg {
+  width: 12px;
+}
+.dependencyList .refLine:disabled {
+  opacity: 1;
+}
+.dependencyList .row button {
+  font-size: 11px;
+  height: 24px;
+  padding: 2px 6px;
+}
+.tree .nodeName .assemblyLink {
+  color: var(--mint);
+}
+.tree:focus-visible {
+  outline-offset: -2px;
+}
+.deleteImpact {
+  max-height: 34vh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--base);
+  border-left: 2px solid var(--danger);
+}
+.deleteImpact span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 70%;
+}
+.deleteImpact small {
+  color: var(--mid);
+}
+.deleteImpact p {
+  margin: 4px 0 10px;
+}

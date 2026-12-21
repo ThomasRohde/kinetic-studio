@@ -5,7 +5,8 @@ import { assemblyBounds, dimensions, type Measure } from '../core/bounds'
 import { invalid, SceneError } from '../core/errors'
 import { cameraSchema, idSchema, MAX_TIME, type Camera, type SceneDocument } from '../core/schema'
 import { fitCamera, presets } from './lens'
-import { stillDimensions } from './preview'
+import { stillDimensions, directedCamera } from './preview'
+import { requireMechanicalPose } from '../mechanics/solve'
 
 const views = {
   front: presets.Front,
@@ -103,11 +104,12 @@ export function planShots(
         throw new SceneError('not_found', 'Unknown framing ID “' + id + '”. Inspect the tree.')
   }
   const timed = args.time !== undefined || !!args.times
-  const tracked = d.motions.some((m) => m.enabled && m.targetId === '$camera')
+  const tracked = directedCamera(d)
   const poses: ShotPlan['poses'] = new Map()
   const cells: Cell[] = []
   for (const time of times) {
     const frame = evaluate(d, time, timeline.explode)
+    requireMechanicalPose(frame, time)
     const matrices = worldMatrices(d, frame)
     if (args.inline || still) poses.set(time, new Map(Array.from(matrices, ([id, m]) => [id, m.elements])))
     const box = fit

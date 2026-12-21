@@ -1,5 +1,6 @@
 import { invalid } from './errors'
 import { keyRange, validateKeys } from './keys'
+import { mechanicalPlan } from '../mechanics/graph'
 import { CAMERA_ID, type Motion, type SceneDocument, type SceneNode } from './schema'
 
 const MAX_DEPTH = 64
@@ -149,19 +150,33 @@ function buildPlan(doc: SceneDocument) {
   }
   const driversFirst = ordered(nodes, (n) => byTarget.get(n.id)?.flatMap(dependencies) ?? [], 'Motion')
   checkRanges(doc, parentsFirst, driversFirst, byTarget)
-  return { nodes, byTarget, parentsFirst, driversFirst, carrierFrames }
+  const mechanics = mechanicalPlan(doc, nodes, byTarget)
+  return { nodes, byTarget, parentsFirst, driversFirst, carrierFrames, mechanics }
 }
 
 const cache = new WeakMap<
   SceneNode[],
-  WeakMap<Motion[], ReturnType<typeof buildPlan> & { duration: number }>
+  WeakMap<
+    Motion[],
+    ReturnType<typeof buildPlan> & Pick<SceneDocument, 'attachments' | 'constraints'> & { duration: number }
+  >
 >()
 
 export function plan(doc: SceneDocument) {
   const plans = cache.get(doc.nodes)
   const old = plans?.get(doc.motions)
-  if (old?.duration === doc.timeline.duration) return old
-  const result = { ...buildPlan(doc), duration: doc.timeline.duration }
+  if (
+    old?.duration === doc.timeline.duration &&
+    old.attachments === doc.attachments &&
+    old.constraints === doc.constraints
+  )
+    return old
+  const result = {
+    ...buildPlan(doc),
+    duration: doc.timeline.duration,
+    attachments: doc.attachments,
+    constraints: doc.constraints,
+  }
   // A mutable import or a partial command draft must never memoize stale data.
   if (Object.isFrozen(doc.nodes) && Object.isFrozen(doc.motions)) {
     const entries = plans ?? new WeakMap()

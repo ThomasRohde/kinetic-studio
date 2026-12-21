@@ -63,6 +63,18 @@ function world(doc: SceneDocument) {
 }
 export function editExtension(doc: SceneDocument, cmd: ParsedCommand) {
   switch (cmd.op) {
+    case 'shot':
+      doc.shots = upsert(doc.shots, cmd.shot).sort((a, b) => a.start - b.start)
+      break
+    case 'removeShot':
+      doc.shots = without(doc.shots, cmd.id)
+      break
+    case 'bookmark':
+      doc.bookmarks = upsert(doc.bookmarks, cmd.bookmark)
+      break
+    case 'removeBookmark':
+      doc.bookmarks = without(doc.bookmarks, cmd.id)
+      break
     case 'acousticProfile':
     case 'sound':
     case 'mix':

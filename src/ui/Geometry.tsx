@@ -1,5 +1,7 @@
 import { resolvedMaterial } from '../core/materials'
-import { useState } from 'react'
+import { useState, useRef, useMemo } from 'react'
+import { sourceIndex } from '../geometry/patches'
+import type { Command } from '../core'
 import {
   Braces,
   ChevronDown,
@@ -413,17 +415,56 @@ export function SourceEditor({ node }: { node: SceneNode }) {
     g = node.geometry!
   const [text, set] = useState(g.kind === 'source' ? g.source : geometrySource(g))
   const [scene, multi] = useState(g.kind === 'source' && !!g.scene)
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const [report, showReport] = useState('')
+  const names = useMemo(() => sourceIndex(text), [text])
+  const commands = useMemo<Command[]>(() => {
+    if (g.kind === 'source' && !!g.scene === scene && g.source !== text) {
+      let a = 0,
+        b = g.source.length,
+        c = text.length
+      while (a < b && a < c && g.source[a] === text[a]) a++
+      while (b > a && c > a && g.source[b - 1] === text[c - 1]) {
+        b--
+        c--
+      }
+      if (b === a && a > 0) a--
+      if (b === a && b < g.source.length) {
+        b++
+        c++
+      }
+      if (b > a && b - a <= 65536 && c - a <= 65536)
+        return [
+          {
+            op: 'patchSource',
+            id: node.id,
+            offset: a,
+            find: g.source.slice(a, b),
+            replaceWith: text.slice(a, c),
+          },
+        ]
+    }
+    return [
+      {
+        op: 'update',
+        id: node.id,
+        patch: { geometry: { ...(g.kind === 'source' ? g : {}), kind: 'source', source: text, scene } },
+      },
+    ]
+  }, [text, g, scene, node.id])
   const [error, fail] = useState('')
   const [stamp] = useState(s.stamp)
   const [busy, working] = useState(false)
-  async function save() {
+  async function save(test = false) {
     working(true)
     fail('')
     try {
-      await s.store.apply(
-        [{ op: 'update', id: node.id, patch: { geometry: { kind: 'source', source: text, scene } } }],
-        { ...stamp, label: 'Edit Sculta source' },
-      )
+      if (test) {
+        await s.store.preview(commands, stamp)
+        showReport('Validated against the current scene. No changes saved.')
+        return
+      }
+      await s.store.apply(commands, { ...stamp, label: 'Edit Sculta source' })
       s.show()
     } catch (e) {
       fail(errorMessage(e))
@@ -443,24 +484,64 @@ export function SourceEditor({ node }: { node: SceneNode }) {
         Write a self-contained solid in millimetres.{' '}
         {g.kind !== 'source' && 'Applying replaces the parameter form with editable source.'}
       </p>
+      {!!names.length && (
+        <div className="row sourceFind">
+          <select
+            aria-label="Go to definition"
+            value=""
+            onChange={(e) => {
+              const item = names[+e.target.value],
+                el = editor.current
+              if (!item || !el) return
+              el.focus()
+              el.setSelectionRange(item.offset, item.end)
+              el.scrollTop = Math.max(0, (item.line - 3) * parseFloat(getComputedStyle(el).lineHeight))
+            }}
+          >
+            <option value="">Go to definition…</option>
+            {names.map((n, i) => (
+              <option value={i} key={i}>
+                {n.line}　{n.name}
+              </option>
+            ))}
+          </select>
+          <small>
+            {commands[0]?.op === 'patchSource'
+              ? 'Targeted edit · ' + commands[0].find.length + ' characters'
+              : names.length + ' definitions'}
+          </small>
+        </div>
+      )}
       <textarea
+        ref={editor}
         className="code"
         autoFocus
         aria-label="Sculta source"
         value={text}
         spellCheck={false}
-        onChange={(e) => set(e.target.value)}
+        onChange={(e) => {
+          set(e.target.value)
+          showReport('')
+        }}
         onKeyDown={(e) => {
           if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !busy) save()
         }}
       />
       <label>
-        <input type="checkbox" checked={scene} onChange={(e) => multi(e.target.checked)} /> Include all named
-        parts
+        <input
+          type="checkbox"
+          checked={scene}
+          onChange={(e) => {
+            multi(e.target.checked)
+            showReport('')
+          }}
+        />{' '}
+        Include all named parts
       </label>
       {resolvedMaterial(s.doc, node) && (
         <p>The object material overrides source colors. Choose Use source in Material to show them.</p>
       )}
+      {report && !error && <p role="status">{report}</p>}
       {error && <pre role="alert">{error}</pre>}
       <div className="actions">
         <a
@@ -473,9 +554,14 @@ export function SourceEditor({ node }: { node: SceneNode }) {
         {busy ? (
           <button onClick={() => s.store.cancel()}>Cancel modeling</button>
         ) : (
-          <button className="primary" onClick={save}>
-            Apply source
-          </button>
+          <>
+            <button className="secondary" onClick={() => save(true)}>
+              Validate
+            </button>
+            <button className="primary" onClick={() => save()}>
+              Apply source
+            </button>
+          </>
         )}
       </div>
     </Modal>

@@ -19,6 +19,7 @@ import { authored, changePose, type Channel } from '../core/author'
 import { Group, IconButton, Menu, NumberField, Slider, TextField, Vector } from './controls'
 import { GeometryPanel } from './Geometry'
 import { MotionPanel } from './Motion'
+import { Mechanics } from './Mechanics'
 import { objectActions } from './Outliner'
 import { insertKeys } from './tracks'
 import { nodeIcon } from './icons'
@@ -26,6 +27,8 @@ import { MultiPanel } from './Selection'
 
 import { MultiFinish } from './Surface'
 import { PhysicsPanel } from './Physics'
+import { assemblyOwner } from '../core/assemblies'
+import { AssemblyPanel, Dependencies } from './Assemblies'
 function Color({ value, commit, label }: { value: string; label: string; commit: (c: string) => unknown }) {
   const [draft, set] = useState(value)
   useEffect(() => set(value), [value])
@@ -72,6 +75,21 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
   const s = useStudio(),
     Icon = nodeIcon(n)
   const group = !n.geometry && !n.sourceId
+  const linked = assemblyOwner(s.doc, n.id)
+  if (linked && linked.id !== n.id)
+    return (
+      <>
+        <div className="block fields">
+          <div className="nameRow">
+            <Icon />
+            <strong>{n.name}</strong>
+          </div>
+          <small className="identifier">{n.id}</small>
+        </div>
+        <AssemblyPanel node={n} />
+        <Dependencies id={n.id} />
+      </>
+    )
   return (
     <>
       <div className="block fields">
@@ -106,7 +124,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
         {s.doc.selection.length > 1 && (
           <small>Editing the last of {s.doc.selection.length} selected objects.</small>
         )}
-        {group && (
+        {group && !linked && (
           <button
             className="secondary"
             onClick={() => {
@@ -118,6 +136,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
           </button>
         )}
       </div>
+      <AssemblyPanel node={n} />
       <Group
         title="Transform"
         aside={
@@ -174,6 +193,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
           <GeometryPanel node={n} />
         </>
       )}
+      <Dependencies id={n.id} />
       <div className="fields">
         <button className="secondary" onClick={() => s.inspect('motion')}>
           <Orbit />
@@ -425,7 +445,10 @@ export function Inspector({ collapse }: { collapse: () => void }) {
         ) : s.tab === 'physics' ? (
           <PhysicsPanel />
         ) : s.tab === 'motion' ? (
-          <MotionPanel />
+          <>
+            <MotionPanel />
+            <Mechanics />
+          </>
         ) : s.doc.selection.length > 1 ? (
           <MultiPanel />
         ) : s.selected ? (

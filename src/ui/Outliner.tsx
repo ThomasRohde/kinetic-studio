@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Box,
@@ -47,7 +47,8 @@ export function objectActions(s: Studio, n: SceneNode): Action[] {
     {
       name: n.visible ? 'Hide' : 'Show',
       icon: n.visible ? EyeOff : Eye,
-      click: () => s.patch(n.id, { visible: !n.visible }, 'Toggle visibility'),
+      click: () =>
+        s.edit([{ op: 'visibility', ids: [n.id], mode: n.visible ? 'hide' : 'show' }], 'Toggle visibility'),
     },
     {
       name: 'Delete',
@@ -71,12 +72,56 @@ function SceneTree() {
     () => new Set(doc.nodes.filter((n) => !!n.parentId).map((n) => n.id)),
   )
   const tree = useRef<HTMLDivElement>(null)
-  const children = new Map<string | null, SceneNode[]>()
-  for (const n of doc.nodes) {
-    const list = children.get(n.parentId) ?? []
-    list.push(n)
-    children.set(n.parentId, list)
-  }
+  const { children, byId } = useMemo(() => {
+    const children = new Map<string | null, SceneNode[]>(),
+      byId = new Map<string, SceneNode>()
+    for (const n of doc.nodes) {
+      const list = children.get(n.parentId) ?? []
+      list.push(n)
+      children.set(n.parentId, list)
+      byId.set(n.id, n)
+    }
+    return { children, byId }
+  }, [doc.nodes])
+  const moving = useMemo(
+    () => new Set(doc.motions.filter((m) => m.enabled && m.kind !== 'explode').map((m) => m.targetId)),
+    [doc.motions],
+  )
+  const selectedIds = useMemo(() => new Set(doc.selection), [doc.selection])
+  const roots = useMemo(() => new Set(doc.occurrences?.map((o) => o.id)), [doc.occurrences])
+  const masters = useMemo(() => new Set(doc.assemblies?.map((a) => a.rootId)), [doc.assemblies])
+  type Row = { n: SceneNode; depth: number; hidden: boolean }
+  const rows = useMemo(() => {
+    if (query) {
+      const q = query.toLowerCase()
+      return doc.nodes
+        .filter((n) => (n.name + ' ' + n.id).toLowerCase().includes(q))
+        .map((n) => ({ n, depth: 0, hidden: false }))
+    }
+    const result: Row[] = []
+    const pending: Row[] = (children.get(null) ?? []).map((n) => ({ n, depth: 0, hidden: false })).reverse()
+    while (pending.length) {
+      const r = pending.pop()!
+      result.push(r)
+      if (folded.has(r.n.id)) continue
+      const kids = children.get(r.n.id) ?? []
+      for (let i = kids.length - 1; i >= 0; i--)
+        pending.push({ n: kids[i], depth: r.depth + 1, hidden: r.hidden || !r.n.visible })
+    }
+    return result
+  }, [children, folded, query, doc.nodes])
+  const [height, resize] = useState(600)
+  const [top, scroll] = useState(0)
+  useLayoutEffect(() => {
+    const el = tree.current!
+    const obs = new ResizeObserver(() => resize(el.clientHeight))
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
+  const virtual = rows.length > 120
+  const line = 29
+  const start = virtual ? Math.min(rows.length - 1, Math.max(0, Math.floor(top / line) - 8)) : 0
+  const end = virtual ? Math.min(rows.length, Math.ceil((top + height) / line) + 8) : rows.length
   const toggle = (id: string) => {
     const copy = new Set(folded)
     if (copy.has(id)) copy.delete(id)
@@ -84,35 +129,45 @@ function SceneTree() {
     set(copy)
   }
   const sel = s.selected
-  useEffect(() => {
+  const reveal = useRef(false)
+  useLayoutEffect(() => {
     if (!sel) return
     const expanded = new Set(folded)
     let n: SceneNode | undefined = sel
     while (n?.parentId) {
       expanded.delete(n.parentId)
       const id: string = n.parentId
-      n = doc.nodes.find((o) => o.id === id)
+      n = byId.get(id)
     }
-    set(expanded)
-    const frame = requestAnimationFrame(() =>
-      tree.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }),
-    )
-    return () => cancelAnimationFrame(frame)
+    reveal.current = true
+    if (expanded.size !== folded.size) set(expanded)
   }, [doc.selection])
+  useLayoutEffect(() => {
+    if (!reveal.current || !sel || !tree.current) return
+    const i = rows.findIndex((r) => r.n === sel)
+    const el = tree.current
+    if (i === -1) return
+    reveal.current = false
+    if (i * line < el.scrollTop || (i + 1) * line > el.scrollTop + el.clientHeight) {
+      el.scrollTop = Math.max(0, i * line - el.clientHeight / 2)
+      scroll(el.scrollTop)
+    }
+  }, [rows, sel, doc.selection])
   const row = (n: SceneNode, depth: number, hidden = false): React.ReactNode => {
-    const Icon = nodeIcon(n),
+    const Icon = roots.has(n.id) ? Link2 : masters.has(n.id) ? Layers3 : nodeIcon(n),
       hasKids = !query && children.has(n.id),
       expanded = !folded.has(n.id)
-    const selected = doc.selection.includes(n.id)
+    const selected = selectedIds.has(n.id)
     return (
       <div key={n.id}>
         <div
           role="treeitem"
+          aria-level={depth + 1}
           aria-expanded={hasKids ? expanded : undefined}
           aria-selected={selected}
           aria-current={sel?.id === n.id}
           className={'treeRow' + (!n.visible || hidden ? ' faded' : '')}
-          style={{ paddingLeft: 6 + depth * 14 }}
+          style={{ paddingLeft: 6 + Math.min(depth * 14, 94), height: line }}
         >
           {hasKids ? (
             <IconButton
@@ -148,12 +203,20 @@ function SceneTree() {
             onClick={(e) => s.select(n.id, e.shiftKey || e.ctrlKey || e.metaKey)}
             title={n.name}
           >
-            <Icon className={n.sourceId ? 'instance' : !n.geometry ? 'folder' : ''} />
+            <Icon
+              className={
+                roots.has(n.id) || masters.has(n.id)
+                  ? 'assemblyLink'
+                  : n.sourceId
+                    ? 'instance'
+                    : !n.geometry
+                      ? 'folder'
+                      : ''
+              }
+            />
             <span>{n.name}</span>
           </button>
-          {doc.motions.some((m) => m.targetId === n.id && m.enabled && m.kind !== 'explode') && (
-            <Orbit className="moving" />
-          )}
+          {moving.has(n.id) && <Orbit className="moving" />}
           <Menu right className="icon extra" label={'Options for ' + n.name} items={objectActions(s, n)}>
             <MoreHorizontal />
           </Menu>
@@ -161,16 +224,17 @@ function SceneTree() {
             label={(n.visible ? 'Hide ' : 'Show ') + n.name}
             className="eye"
             icon={n.visible ? Eye : EyeOff}
-            onClick={() => s.patch(n.id, { visible: !n.visible }, 'Toggle visibility')}
+            onClick={() =>
+              s.edit(
+                [{ op: 'visibility', ids: [n.id], mode: n.visible ? 'hide' : 'show' }],
+                'Toggle visibility',
+              )
+            }
           />
         </div>
-        {hasKids && expanded && children.get(n.id)?.map((c) => row(c, depth + 1, hidden || !n.visible))}
       </div>
     )
   }
-  const list = query
-    ? doc.nodes.filter((n) => (n.name + ' ' + n.id).toLowerCase().includes(query.toLowerCase()))
-    : children.get(null)
   return (
     <>
       <div className="filterRow">
@@ -180,7 +244,11 @@ function SceneTree() {
             placeholder="Find objects"
             type="search"
             value={query}
-            onChange={(e) => filter(e.target.value)}
+            onChange={(e) => {
+              if (tree.current) tree.current.scrollTop = 0
+              scroll(0)
+              filter(e.target.value)
+            }}
           />
         </label>
         <SelectionMenu />
@@ -195,13 +263,49 @@ function SceneTree() {
         ref={tree}
         aria-multiselectable="true"
         role="tree"
+        tabIndex={0}
+        onScroll={(e) => {
+          if (virtual) scroll(e.currentTarget.scrollTop)
+        }}
+        onKeyDown={(e) => {
+          if (
+            !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) ||
+            !rows.length
+          )
+            return
+          e.stopPropagation()
+          e.preventDefault()
+          const index = rows.findIndex((r) => r.n === sel)
+          if (sel && e.key === 'ArrowLeft') {
+            if (children.has(sel.id) && !folded.has(sel.id)) toggle(sel.id)
+            else if (sel.parentId) s.select(sel.parentId)
+          } else if (sel && e.key === 'ArrowRight') {
+            const kids = children.get(sel.id)
+            if (kids && folded.has(sel.id)) toggle(sel.id)
+            else if (kids?.length) s.select(kids[0].id)
+          } else
+            s.select(
+              rows[
+                e.key === 'Home'
+                  ? 0
+                  : e.key === 'End'
+                    ? rows.length - 1
+                    : Math.max(0, Math.min(rows.length - 1, index + (e.key === 'ArrowUp' ? -1 : 1)))
+              ].n.id,
+            )
+          tree.current?.focus({ preventScroll: true })
+        }}
         aria-label="Scene hierarchy"
         onClick={(e) => {
           if (e.target === e.currentTarget) s.select()
         }}
       >
-        {list?.length ? (
-          list.map((n) => row(n, 0))
+        {rows.length ? (
+          <>
+            {start > 0 && <div aria-hidden style={{ height: start * line }} />}
+            {rows.slice(start, end).map((r) => row(r.n, r.depth, r.hidden))}
+            {end < rows.length && <div aria-hidden style={{ height: (rows.length - end) * line }} />}
+          </>
         ) : (
           <div className="empty small">{query ? 'No matches' : 'Add your first solid or assembly.'}</div>
         )}

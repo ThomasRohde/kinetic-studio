@@ -15,6 +15,7 @@ import {
   SquareDashed,
 } from 'lucide-react'
 import { createDocument } from '../core'
+import { impact } from '../core/impact'
 import { gallery, packaged } from '../examples'
 import { type Summary } from '../projects/library'
 import { type Studio, errorMessage } from '../studio'
@@ -320,10 +321,14 @@ function ConfirmDelete() {
       return true
     })
   })
+  const { uses, affected } = impact(
+    s.doc,
+    roots.map((n) => ({ kind: 'node' as const, id: n.id })),
+  )
   const submit = async () => {
     try {
       await s.store.apply(
-        roots.map((n) => ({ op: 'remove', id: n.id })),
+        roots.map((n) => ({ op: 'remove', id: n.id, propagate: true })),
         { label: 'Delete selection', ...stamp },
       )
       s.show()
@@ -337,6 +342,26 @@ function ConfirmDelete() {
         Remove {roots.map((n) => n.name).join(', ')}, including descendants and dependent motion tracks. You
         can undo this edit.
       </p>
+      {affected > 0 && (
+        <div className="deleteImpact">
+          <strong>
+            {affected} dependent {affected === 1 ? 'item' : 'items'} may change
+          </strong>
+          <p>
+            Linked occurrences update with the master. Detach users of shared geometry before deleting its
+            source.
+          </p>
+          {uses.slice(0, 6).map((e, i) => (
+            <div className="row" key={i}>
+              <span>{e.from.id}</span>
+              <small>{e.role}</small>
+            </div>
+          ))}
+          {uses.length > 6 && (
+            <small>+{uses.length - 6} more links. See Dependencies in the Object inspector.</small>
+          )}
+        </div>
+      )}
       {error && <pre role="alert">{error}</pre>}
       <div className="actions">
         <button onClick={() => s.show()}>Cancel</button>

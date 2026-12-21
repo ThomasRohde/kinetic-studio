@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { SceneError, invalid, issueMessage } from './errors'
 import { dependencies, plan } from './graph'
+import { editMechanics, checkMechanicalShapes, maskDisabledCables } from '../mechanics/author'
+import { checkShots } from '../production/shots'
+import { editAssembly, expandAssemblies, guardAssemblyEdit, instanceVisibility } from './assemblies'
 import { changeVisible } from './selection'
 import { createdNode, DraftMaterials, localFinish, localCopy, singleAssignment } from './materials'
 import { assignFinish, checkExtensions, editExtension, removeReferences, resync } from './extensions'
@@ -72,11 +75,20 @@ export function snapshotBytes(doc: SceneDocument) {
       sound: doc.sound ? {} : undefined,
       materials: doc.materials ? [] : undefined,
       selectionSets: doc.selectionSets ? [] : undefined,
+      assemblies: doc.assemblies ? [] : undefined,
+      occurrences: doc.occurrences ? [] : undefined,
+      constraints: doc.constraints ? [] : undefined,
+      attachments: doc.attachments ? [] : undefined,
+      shots: doc.shots ? [] : undefined,
+      bookmarks: doc.bookmarks ? [] : undefined,
     }) -
     6 +
     (doc.physics ? bytes(doc.physics) - 2 : 0) +
     (doc.sound ? bytes(doc.sound) - 2 : 0) +
     (doc.materials ? recordsBytes(doc.materials) - 2 : 0) +
+    (
+      [doc.assemblies, doc.occurrences, doc.constraints, doc.attachments, doc.shots, doc.bookmarks] as const
+    ).reduce((n, rows) => n + (rows ? recordsBytes(rows) - 2 : 0), 0) +
     (doc.selectionSets ? bytes(doc.selectionSets) - 2 : 0)
   return envelope + recordsBytes(doc.nodes) + recordsBytes(doc.motions) + bytes(doc.selection)
 }
@@ -107,7 +119,24 @@ function requiresV3(d: SceneDocument) {
   )
 }
 
+function requiresV4(d: SceneDocument) {
+  return !!(
+    d.constraints ||
+    d.attachments ||
+    d.shots ||
+    d.bookmarks ||
+    d.assemblies ||
+    d.occurrences ||
+    d.nodes.length > 4000 ||
+    d.motions.some((m) => m.kind === 'crank' && m.reverse !== undefined) ||
+    d.nodes.some((n) => n.semantic) ||
+    d.sound?.sources.some((s) => s.bindings?.some((b) => String(b.kind) === 'friction'))
+  )
+}
+
 function checked(doc: SceneDocument): SceneDocument {
+  if (doc.version < 4 && requiresV4(doc))
+    invalid('Production fields require format version 4. Open this file in Kinetic Studio 2.3 or later.')
   if (doc.version === 2 && requiresV3(doc)) invalid('These project fields require format version 3.')
   if (doc.nodes.length > MAX_NODES || doc.motions.length > MAX_MOTIONS)
     invalid(`Limit projects to ${MAX_NODES} nodes and ${MAX_MOTIONS} motions.`)
@@ -115,6 +144,8 @@ function checked(doc: SceneDocument): SceneDocument {
   assertCamera(doc.camera)
   freeze(doc)
   const { nodes } = plan(doc)
+  checkMechanicalShapes(doc, nodes)
+  checkShots(doc)
   if (new Set(doc.selection).size !== doc.selection.length) invalid('Selection contains duplicate IDs.')
   for (const id of doc.selection) if (!nodes.has(id)) invalid(`Cannot select missing node "${id}".`)
   checkExtensions(doc, nodes)
@@ -142,7 +173,9 @@ export function parseDocument(input: unknown): SceneDocument {
       invalid('New project fields require format version 2.')
     input = { ...input, version: 2 }
   }
-  return checked(parse(documentSchema, input))
+  const parsed = parse(documentSchema, input)
+  expandAssemblies(parsed, parsed, true)
+  return checked(parsed)
 }
 
 export function serializeDocument(doc: SceneDocument): string {
@@ -171,9 +204,11 @@ function updated(
   patch: Extract<ParsedCommand, { op: 'update' }>['patch'],
   library: DraftMaterials,
 ): SceneNode {
-  const { material, materialId, inheritMaterial, mirror, ...changes } = defined(patch)
+  const { material, materialId, inheritMaterial, mirror, semantic, ...changes } = defined(patch)
   singleAssignment(patch)
   let next = { ...node, ...changes }
+  if (semantic === null) delete next.semantic
+  else if (semantic) next.semantic = semantic
   if (mirror === null) delete next.mirror
   else if (mirror) next.mirror = mirror
   if (inheritMaterial) return { ...localFinish(next, null), inheritMaterial }
@@ -219,7 +254,42 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
   const motions = new Map(doc.motions.map((m) => [m.id, m]))
   let { name, selection, camera, lighting, timeline } = doc
   for (const cmd of commands) {
+    guardAssemblyEdit(candidate, cmd, nodes)
     switch (cmd.op) {
+      case 'defineAssembly':
+      case 'undefineAssembly':
+      case 'instantiate':
+      case 'occurrence':
+      case 'detachAssembly':
+      case 'patchSource':
+        if (cmd.op === 'instantiate') candidate.motions = [...motions.values()]
+        if (cmd.op === 'detachAssembly') {
+          // A definition or override may have changed earlier in this batch.
+          // Detach the current expansion, not a stale or empty snapshot.
+          candidate.nodes = [...nodes.values()]
+          candidate.motions = [...motions.values()]
+          candidate.selection = selection
+          const vanished = expandAssemblies(candidate, doc)
+          if (vanished) removeReferences(candidate, vanished)
+          selection = candidate.selection
+          nodes.clear()
+          motions.clear()
+          for (const node of candidate.nodes) nodes.set(node.id, node)
+          for (const motion of candidate.motions) motions.set(motion.id, motion)
+        }
+        editAssembly(candidate, cmd, nodes)
+        break
+      case 'attachment':
+      case 'removeAttachment':
+      case 'constraint':
+      case 'removeConstraint': {
+        const removed = editMechanics(candidate, cmd, nodes)
+        if (removed.size) {
+          selection = selection.filter((id) => !removed.has(id))
+          removeReferences(candidate, removed)
+        }
+        break
+      }
       case 'create':
         if (nodes.has(cmd.node.id))
           throw new SceneError(
@@ -236,6 +306,7 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
       }
       case 'visibility':
         changeVisible(nodes, cmd.ids, cmd.mode)
+        instanceVisibility(candidate, nodes, cmd.ids, cmd.mode)
         break
       case 'material':
       case 'removeMaterial':
@@ -262,6 +333,13 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
         for (const [id, motion] of motions) {
           if (removed.has(motion.targetId) || dependencies(motion).some((source) => removed.has(source)))
             motions.delete(id)
+        }
+        const deleted = candidate.occurrences?.filter((o) => removed.has(o.id))
+        if (deleted?.length) {
+          const keep = (r: { id: string }) => !deleted.some((o) => r.id.startsWith(o.id + ':'))
+          candidate.occurrences = candidate.occurrences!.filter((o) => !removed.has(o.id))
+          candidate.attachments = candidate.attachments?.filter(keep)
+          candidate.constraints = candidate.constraints?.filter(keep)
         }
         selection = selection.filter((id) => !removed.has(id))
         removeReferences(candidate, removed)
@@ -298,6 +376,7 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
         editExtension(candidate, cmd)
     }
   }
+  maskDisabledCables(candidate, nodes)
   const next = {
     ...candidate,
     name,
@@ -310,10 +389,13 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
     timeline,
   }
   if (next.version === 2 && (requiresV3(next) || commands.some((c) => c.op === 'material'))) next.version = 3
-  const materials = library.finalize(next.version === 3)
+  if (next.version < 4 && requiresV4(next)) next.version = 4
+  const materials = library.finalize(next.version >= 3)
   if (materials) next.materials = materials
   else delete next.materials
   next.nodes = share(doc.nodes, nodes)
+  const vanished = expandAssemblies(next, doc)
+  if (vanished) removeReferences(next, vanished)
   resync(doc, next)
   return checked(next)
 }

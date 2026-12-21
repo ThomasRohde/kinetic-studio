@@ -79,7 +79,7 @@ export function checkMaterials(doc: SceneDocument, imageIds: Set<string>) {
     if (!n.material) continue
     checkMaps(n.material, n.name)
     if (n.material.shared) {
-      if (doc.version === 3) invalid('Use materialId and one named definition in format 3.')
+      if (doc.version >= 3) invalid('Use materialId and one named definition in format 3 or later.')
       register(table, n.material as Named)
     }
   }

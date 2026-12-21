@@ -85,6 +85,12 @@ const command = z.looseObject({
     'sound',
     'mix',
     'acousticProfile',
+    'defineAssembly',
+    'undefineAssembly',
+    'instantiate',
+    'occurrence',
+    'detachAssembly',
+    'patchSource',
     'shot',
     'removeShot',
     'bookmark',
@@ -321,6 +327,7 @@ export function tools(ports: AgentPorts): Tool[] {
   }
   async function apply(args: z.output<typeof edit>, signal: AbortSignal) {
     const commands = commandsSchema.parse(args.commands)
+    const prior = get()
     const request = args.dryRun ? store.preview.bind(store) : store.apply.bind(store)
     const doc = await request(commands, {
       actor: 'agent',
@@ -331,28 +338,23 @@ export function tools(ports: AgentPorts): Tool[] {
       signal,
     })
     const definitions = new Set(commands.filter((c) => c.op === 'material').map((c) => c.id))
-    const changed = commands.flatMap((c) =>
-      c.op === 'material' || c.op === 'removeMaterial'
-        ? []
-        : c.op === 'create'
-          ? [c.node.id]
-          : c.op === 'motion'
-            ? [c.motion.targetId]
-            : c.op === 'body'
-              ? [c.body.targetId]
-              : c.op === 'finish' || c.op === 'visibility' || c.op === 'sound'
-                ? c.ids
-                : 'id' in c
-                  ? [c.id]
-                  : [],
-    )
-    const affected = new Set(changed)
+    const old = new Map(prior.nodes.map((n) => [n.id, n]))
+    const affected = new Set<string>()
+    for (const n of doc.nodes) {
+      if (old.get(n.id) !== n) affected.add(n.id)
+      old.delete(n.id)
+    }
+    for (const id of old.keys()) affected.add(id)
+    for (const c of commands) {
+      if (c.op === 'motion') affected.add(c.motion.targetId)
+      if (c.op === 'constraint') affected.add(c.constraint.targetId)
+      if (c.op === 'attachment') affected.add(c.attachment.targetId)
+      if (c.op === 'body') affected.add(c.body.targetId)
+      if (c.op === 'sound') for (const id of c.ids) affected.add(id)
+    }
     for (const n of doc.nodes)
-      if (
-        (n.inheritMaterial && n.sourceId && affected.has(n.sourceId)) ||
-        (definitions.size && definitions.has(resolvedMaterial(doc, n)?.shared ?? ''))
-      )
-        affected.add(n.id)
+      if (definitions.size && definitions.has(resolvedMaterial(doc, n)?.shared ?? '')) affected.add(n.id)
+    for (const n of doc.nodes) if (n.sourceId && affected.has(n.sourceId)) affected.add(n.id)
     return {
       ...stamp(args.dryRun ? get() : doc),
       ...(args.dryRun ? { dryRun: true, validated: commands.length, proposedRevision: doc.revision } : {}),
@@ -397,6 +399,10 @@ export function tools(ports: AgentPorts): Tool[] {
               physics: 'Inspect physics',
               colliders: 'Inspect collision shapes',
               instances: 'Inspect linked instances',
+              dependencies: 'Inspect dependencies',
+              assemblies: 'Inspect assemblies',
+              mechanics: 'Inspect rig',
+              shots: 'Review shots',
               nodes: 'Inspect object properties',
               summary: 'Read scene hierarchy',
             } as const
