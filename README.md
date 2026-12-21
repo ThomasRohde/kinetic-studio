@@ -1,20 +1,39 @@
 # Kinetic Studio
 
-**Build a machine that moves and sounds like you imagined. Inspect it together while it runs.**
+**Kinetic Studio 2.3 · Production & Precision**
 
-[Open the published studio](https://thomasrohde.github.io/kinetic-studio/) · [Start blank](https://thomasrohde.github.io/kinetic-studio/?new=1) · [Agent guide](docs/agent-guide.md) · [What's new in 2.2](docs/release-notes.md)
+[Run the candidate](#development) · [Release notes](docs/release-notes.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/production-evidence.md)
 
-[![METAMORPHOSIS. The Kestrel vehicle deploys its jacks, unfolds and stands upright.](docs/images/kestrel.webp)](docs/metamorphosis.md)
+This checkout is a local release candidate. The [published studio](https://thomasrohde.github.io/kinetic-studio/) and its [blank scene](https://thomasrohde.github.io/kinetic-studio/?new=1) are separate from this build.
 
-**[Watch METAMORPHOSIS · 22 s with sound](public/examples/metamorphosis.mp4)** · [Editable Kestrel](public/examples/metamorphosis.kinetic) · [Make the film](docs/metamorphosis.md) · [Coming from 2.1](docs/migration-2.2.md)
+| [FIELD UNIT · Sounding ice](docs/field-unit.md)                                        | [RIGGER · Valve service](docs/showcase.md#rigger-07--valve-service)      | [FOUNDRY · PX-8](docs/foundry.md)                                              |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| [![Survey robot](public/examples/field-unit.webp)](public/examples/field-unit.kinetic) | [![Service manipulator](public/examples/rigger.webp)](docs/mechanics.md) | [![Optical pyrometer](public/examples/foundry.webp)](docs/material-regions.md) |
+| Watch the fingers find the probe at 8.68 s.                                            | Trace the running cable back to its drum.                                | Compare the knurl, painted ring and woven handle.                              |
+
+Choose **Examples** to open one of [nine editable machines](docs/showcase.md). Try **FIELD UNIT** first. Press **Home** to return to the opening shot. Enable sound and press **Space** if paused. In **Motion**, inspect the arm at full reach, then open the **Shot editor** to see how the camera follows the probe.
 
 Kinetic Studio turns a recipe for a solid into a part you can move, finish and animate. Select a gear while the mechanism is running. Change its bore, add a bevel or ask your browser agent to fit a bridge. You can keep orbiting the last valid scene while Sculta evaluates the next edit in a worker.
 
 Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, a TypeScript motion evaluator runs the timeline and a separate Rapier worker computes optional rigid-body motion. In a WebMCP host, your existing agent gets 18 site tools. Manual editing works independently. There is no application server, sign-in or API key.
 
+## From a part to a production
+
+- **Model** a [parameterized profile](docs/profiles.md), set the [crease angle](docs/precision.md) and build a [linked assembly](docs/assemblies.md). Change the master once. Keep a local mirrored, dimensional or finish variation.
+- **Rig** the arm with [attachments, aim and two-bone IK](docs/mechanics.md). Route hoses, a winch line and rigid actuators. Compare several times from one [inspection camera](docs/inspection.md) and resume a large clearance study.
+- **Finish** separate Sculta parts with [shared materials](docs/material-regions.md). Explore [twenty procedural finishes](docs/procedural-finish.md), wear and [contact shading](docs/render-quality.md).
+- **Direct** a [shot sequence](docs/shots.md) and [motion-driven sound](docs/audio-production.md). Check framing and costs in [Export](docs/production.md). Collect a movie, still, soundtrack, animated GLB or game bundle from Jobs.
+- **Play** the optimized asset in the [independent Three.js player](docs/runtime.md). Select a source part, drive a second clip, compare detail levels and inspect collision bodies.
+
+[Editing a 3,996-node project](docs/large-scenes.md) · [Animated export measurements](docs/interchange-evidence.md) · [Limitations and acceptance record](docs/validation.md)
+
 ## Watch the lift
 
-In **2.2**, choose **Examples → Metamorphosis**. Enable sound beside the transport. Press **Home**, then **Space** if paused. Drag to orbit while the rear axle rises. The two front lamps separate into feet. The rear wheels finish at the shoulders. Scrub back through the lift to see how the jacks and knees share the load.
+[![METAMORPHOSIS. The Kestrel vehicle deploys its jacks, unfolds and stands upright.](docs/images/kestrel.webp)](docs/metamorphosis.md)
+
+**[Watch METAMORPHOSIS · 22 s with sound](public/examples/metamorphosis.mp4)** · [Editable Kestrel](public/examples/metamorphosis.kinetic) · [Make the film](docs/metamorphosis.md) · [Coming from 2.1](docs/migration-2.2.md)
+
+Choose **Examples → Metamorphosis**. Enable sound beside the transport. Press **Home**, then **Space** if paused. Drag to orbit while the rear axle rises. The two front lamps separate into feet. The rear wheels finish at the shoulders. Scrub back through the lift to see how the jacks and knees share the load.
 
 Try this in a WebMCP host with that project open.
 
@@ -30,29 +49,29 @@ Open **Aria**, click the speaker beside the loop button to **Enable sound**, and
 
 [The listening room](https://thomasrohde.github.io/kinetic-studio/listen/) lets you play the same collision on brass, steel, wood, glass and rubber. [Design a voice](docs/acoustics.md), [understand the signal path](docs/sound.md), [import a recording](docs/assets.md#working-with-recordings) or [export a movie](docs/audio-export.md). The optional sound worker uses a small [Sound Design Toolkit module](docs/sdt.md) and seeded TypeScript synthesis. Opening a scene never unlocks the speakers.
 
-| Performance | Watch | Edit |
-| --- | --- | --- |
-| [Metamorphosis · Kestrel](docs/metamorphosis.md) | [22 s · 1080p60](public/examples/metamorphosis.mp4) | [Continuous camera](public/examples/metamorphosis.kinetic) · [Film recipe](scripts/metamorphosis/camera.mjs) |
-| [Aria · Blue hour](docs/aria.md) | [24 s · 1080p60](https://thomasrohde.github.io/kinetic-studio/examples/aria.mp4) | [Free camera](https://thomasrohde.github.io/kinetic-studio/examples/aria.kinetic) · [Film camera](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/aria-film.kinetic) |
-| [Cascade · Marble lift](docs/cascade.md) | [15 s · 1080p60](https://thomasrohde.github.io/kinetic-studio/examples/cascade.mp4) | [Free camera](https://thomasrohde.github.io/kinetic-studio/examples/cascade.kinetic) · [Film camera](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/cascade-film.kinetic) |
-| [Pavane · Five-bar xylophone](docs/xylophone.md) | [6.6 s](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/xylophone.mp4) | [Agent-built project](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/xylophone.kinetic) |
+| Performance                                      | Watch                                                                                         | Edit                                                                                                                                                                                              |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Metamorphosis · Kestrel](docs/metamorphosis.md) | [22 s · 1080p60](public/examples/metamorphosis.mp4)                                           | [Continuous camera](public/examples/metamorphosis.kinetic) · [Film recipe](scripts/metamorphosis/camera.mjs)                                                                                      |
+| [Aria · Blue hour](docs/aria.md)                 | [24 s · 1080p60](https://thomasrohde.github.io/kinetic-studio/examples/aria.mp4)              | [Free camera](https://thomasrohde.github.io/kinetic-studio/examples/aria.kinetic) · [Film camera](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/aria-film.kinetic)       |
+| [Cascade · Marble lift](docs/cascade.md)         | [15 s · 1080p60](https://thomasrohde.github.io/kinetic-studio/examples/cascade.mp4)           | [Free camera](https://thomasrohde.github.io/kinetic-studio/examples/cascade.kinetic) · [Film camera](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/cascade-film.kinetic) |
+| [Pavane · Five-bar xylophone](docs/xylophone.md) | [6.6 s](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/xylophone.mp4) | [Agent-built project](https://github.com/ThomasRohde/kinetic-studio/releases/download/v2.1.0/xylophone.kinetic)                                                                                   |
 
 ## Take a mechanism apart
 
 | Try a fresh editable copy                                                                        | What to look for                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Metamorphosis · Kestrel](docs/metamorphosis.md) | Press **Space** near the survey pose. Inspect a mirrored wheel or change a linked lamp and watch its partner follow. |
-| [Aria · Blue hour](https://thomasrohde.github.io/kinetic-studio/?example=aria) | Fifteen glass marbles play a phrase in D. Click a brass strike in the sound lane, change the note and replay it. |
+| [Metamorphosis · Kestrel](docs/metamorphosis.md)                                                 | Press **Space** near the survey pose. Inspect a mirrored wheel or change a linked lamp and watch its partner follow.                                                                          |
+| [Aria · Blue hour](https://thomasrohde.github.io/kinetic-studio/?example=aria)                   | Fifteen glass marbles play a phrase in D. Click a brass strike in the sound lane, change the note and replay it.                                                                              |
 | [Cascade · Marble lift](https://thomasrohde.github.io/kinetic-studio/?example=cascade)           | Five marbles, a four-vane lift, a geared crank and a release gate. Choose **Physics → Run**, select **Release gate**, enable **Only selected bodies** and click any contact to see it happen. |
-| [Atlas · Planetary drive](https://thomasrohde.github.io/kinetic-studio/?example=atlas)           | Listen to the motor and teeth as you change the drive speed. Drag **Explode** while it runs, then select **Orbit carrier** to inspect the 4:1 reduction.                     |
-| [Meridian · Astronomical orrery](https://thomasrohde.github.io/kinetic-studio/?example=meridian) | Follow the moon around Earth as its parent circles the sun. This 24-second loop is deliberately silent.                                                                                    |
-| [Tidal · Wave machine](https://thomasrohde.github.io/kinetic-studio/?example=tidal)              | Enable sound to hear eight vanes picked out of a wave of 45. Change a vane's phase, or edit the drive spindle's rotation keys.                                                                               |
+| [Atlas · Planetary drive](https://thomasrohde.github.io/kinetic-studio/?example=atlas)           | Listen to the motor and teeth as you change the drive speed. Drag **Explode** while it runs, then select **Orbit carrier** to inspect the 4:1 reduction.                                      |
+| [Meridian · Astronomical orrery](https://thomasrohde.github.io/kinetic-studio/?example=meridian) | Follow the moon around Earth as its parent circles the sun. This 24-second loop is deliberately silent.                                                                                       |
+| [Tidal · Wave machine](https://thomasrohde.github.io/kinetic-studio/?example=tidal)              | Enable sound to hear eight vanes picked out of a wave of 45. Change a vane's phase, or edit the drive spindle's rotation keys.                                                                |
 
 [![Atlas](public/examples/atlas.webp)](https://thomasrohde.github.io/kinetic-studio/?example=atlas)
 [![Meridian](public/examples/meridian.webp)](https://thomasrohde.github.io/kinetic-studio/?example=meridian)
 [![Tidal](public/examples/tidal.webp)](https://thomasrohde.github.io/kinetic-studio/?example=tidal)
 
-All six [examples](src/examples) are editable down to individual solids. Metamorphosis, Aria and Cascade load portable projects built with public commands. In a physics project, **Space** plays the accepted take and **Run** recalculates the motion from its starting conditions. The [making of Cascade](docs/cascade.md) covers the drive ratio, simulation checks, camera work and soundtrack.
+All nine [examples](src/examples) are editable down to individual solids. FIELD UNIT, Metamorphosis, Aria and Cascade load portable projects built with public commands. In a physics project, **Space** plays the accepted take and **Run** recalculates the motion from its starting conditions. The [making of Cascade](docs/cascade.md) covers the drive ratio, simulation checks, camera work and soundtrack.
 
 ## Select first, then ask
 
@@ -82,7 +101,7 @@ You can also build from boxes, cones, cylinders, spheres, tubes, tori, extrusion
 
 ## Work with your agent
 
-Open a [blank studio](https://thomasrohde.github.io/kinetic-studio/?new=1) in a browser that exposes site tools. Keep this tab active. A green dot beside **WebMCP** means the page has registered its tools. Host permissions still apply. Try this in the host's own conversation.
+Open a blank project in the local preview in a browser that exposes site tools. Keep this tab active. A green dot beside **WebMCP** means the page has registered its tools. Host permissions still apply. Try this in the host's own conversation.
 
 > Discover Kinetic Studio with studio_describe. Read the planetary topic. In small, labeled edits, build a working planetary gearbox with a machined brass sun gear, three silver planets, a dark titanium ring housing and an open carrier. Start the sun early so I can watch. Add linked motion and an exploded view. Leave my selection alone. Compose a studio shot at the end and verify the ratio at two times.
 
@@ -104,16 +123,18 @@ See the [agent guide](docs/agent-guide.md), [tool reference](docs/webmcp.md) and
 
 Autosave uses IndexedDB in this browser profile. **Save** records a checkpoint. **Open project** offers the checkpoint and previous autosave as separate recovery copies. **Save as** forks the project. Clearing site data or leaving a temporary profile can erase local work. Download a project file for important work.
 
-| Export              | What travels                                                                                                                                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Kinetic package** | A portable `.kinetic` file with the scene, original images and recordings, sound controls, mappings, sets, pins, physical inputs and accepted bake. Includes unused assets and metadata.                              |
-| **Kinetic JSON** | The editable scene for projects without images or recordings. Reads v1, v2 and v3. New features can promote a project to [v3](docs/format.md#versions-and-compatibility). Import opens a copy. |
-| **GLB**             | Visible geometry, hierarchy, material parameters, mapped images and camera at the playhead. The studio environment and custom surface shading stay in the editor.                                  |
-| **Animated GLB**    | The same modeled scene with sampled transform animation. Choose sufficient fps for rapid rotation. Exact constraints, discontinuous steps and procedural definitions require the editable project. |
-| **Sculta-Pipe**     | A static assembly recipe, with material overrides and composed transforms. Use `--scene` in Sculta. See [source limitations](docs/geometry.md#source-export) for multi-part scripts.               |
-| **PNG**             | Viewport image without selection, grid or handles. Up to 4,096 pixels on an axis.                                                                                                                  |
-| **WAV** | Stereo PCM at 44.1 or 48 kHz, 16 or 24 bit. |
-| **Animation** | MP4 with H.264 and AAC, or WebM with VP9/VP8 and Opus where supported. Clear **Include sound** for silent output. One pass at project fps, up to 1,800 frames. GLB and PNG carry no audio. |
+| Export              | What travels                                                                                                                                                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Kinetic package** | A portable `.kinetic` file with the scene, original images and recordings, sound controls, mappings, sets, pins, physical inputs and accepted bake. Includes unused assets and metadata.                  |
+| **Kinetic JSON**    | The editable scene for projects without images or recordings. Reads v1 through v4. New features can [promote an older scene](docs/format.md#versions-and-compatibility). Import opens a copy.             |
+| **GLB**             | Visible geometry, hierarchy, material parameters, mapped images and camera at the playhead. The studio environment and custom surface shading stay in the editor.                                         |
+| **Animated GLB**    | Full visible hierarchy, camera, adaptive animation sampling and baked constraint motion. See [interchange and conversion limits](docs/interchange.md).                                                    |
+| **Game asset**      | Articulated and real-time GLBs, static environment, compatible motion-only clip, collision proxies or runtime ZIP.                                                                                        |
+| **Sculta-Pipe**     | A static assembly recipe, with material overrides and composed transforms. Use `--scene` in Sculta. See [source limitations](docs/geometry.md#source-export) for multi-part scripts.                      |
+| **PNG**             | Independently framed still without selection, grid or handles. Up to 4,096 pixels on an axis.                                                                                                             |
+| **WAV**             | Stereo PCM at 44.1 or 48 kHz, 16 or 24 bit.                                                                                                                                                               |
+| **Animation**       | MP4 with H.264 and AAC, or WebM with VP9/VP8 and Opus where supported. Choose the frame, range, quality, camera and optional sound. Check storage and encoder limits in [production](docs/production.md). |
+| **Clearance study** | A JSON report of requested samples, measured results, exceptions and coverage.                                                                                                                            |
 
 ## Development
 

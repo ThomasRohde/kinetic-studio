@@ -19,14 +19,28 @@ Use JSON objects. Strings in project names, labels, diagnostics, materials and s
 
 ## Read and preview
 
-| Tool               | Arguments                                                                                        | What to use                                                                                                                                                                                                                                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `studio_describe` | Optional `topic` | `overview` gives the stamp and a runnable batch. Ask for `editing`, `geometry`, `sculta`, `wheel`, `motion`, `rigging`, `planetary`, `selection`, `materials`, `assets`, `physics`, `sound`, `lighting`, `perception` or `spatial` as needed. |
-| `scene_inspect` | Optional `detail`, `ids` or `setId`, `motionId`, `assetId`, `materialId`, `time`, `explode`, `offset`, `limit` | Read the hierarchy, selection, editable values, poses and relationships. Start with `tree` for a large project. |
-| `geometry_eval` | `geometry` or `geometries: [{id,geometry}, …]` | Test one recipe or [up to 16](geometry.md#batch-previews) in Sculta. Inspect `diagnostics` for a single preview. For a batch, check `passed`, `failed` and each `results` entry. No scene changes. |
-| `geometry_inspect` | `id`, optional `detail` and `offset`                                                             | `summary` returns local diagnostics. `source` returns Sculta-Pipe. `definition` returns the editable geometry as JSON text. A linked instance resolves its source solid.                                                                                                                                                   |
-| `scene_validate` | Optional `ids`, `time` or `times`, `ground`, `interference`, `limit` | Read `valid`, warnings, topology, pins and physics state. [Spatial requests](articulation.md#spatial-checks) add a separate `spatial` report. A valid solid can still penetrate a floor. |
-| `scene_capture` | Optional `inline`, per-cell `width`, `height`, `view` or `views`, `time` or `times`, `camera`, `projection`, `fit`, `columns`, `labels` | Metadata by default. Request `inline: true` for a PNG of a single view or a comparison sheet. See [visual feedback](#visual-feedback). |
+| Tool               | Arguments                                                                                                                                                         | What to use                                                                                                                                                                                                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `studio_describe`  | Optional `topic`                                                                                                                                                  | `overview` gives stamps and a runnable batch. Ask for `editing`, `geometry`, `sculta`, `profiles`, `wheel`, `motion`, `rigging`, `mechanics`, `assemblies`, `planetary`, `selection`, `materials`, `surfaces`, `assets`, `physics`, `sound`, `lighting`, `perception`, `spatial`, `shots`, `production` or `runtime` as needed. |
+| `scene_inspect`    | Optional `detail`, `ids` or `setId`, `motionId`, `assetId`, `materialId`, `resource`, `deep`, `time`, `explode`, `offset`, `limit`                                | Read the hierarchy, selection, editable values, poses and relationships. Start with `tree` for a large project.                                                                                                                                                                                                                 |
+| `geometry_eval`    | `geometry` or `geometries: [{id,geometry}, …]` with optional `timeoutMs`, `estimate`                                                                              | Test one recipe or [up to 16](geometry.md#batch-previews) in Sculta. Inspect `diagnostics` for a single preview. For a batch, check `passed`, `failed` and each `results` entry. `estimate:true` skips the worker. Per-solid deadlines include queue wait. No scene changes.                                                    |
+| `geometry_inspect` | `id`, optional `detail` and `offset`                                                                                                                              | Read `summary`, `source`, `definition`, `index`, `editable`, `regions`, `profiles`, `parameters`, `issues`, `namedParts` or `estimate`. A linked instance resolves its source solid.                                                                                                                                            |
+| `scene_validate`   | Optional `ids`, `time` or `times`, `ground`, `interference`, `limit`                                                                                              | Read `valid`, warnings, topology, pins and physics state. [Spatial requests](articulation.md#spatial-checks) add a separate `spatial` report. A valid solid can still penetrate a floor.                                                                                                                                        |
+| `scene_capture`    | Optional `inline`, per-cell `width`, `height`, `view` or `views`, `time` or `times`, `camera`, `projection`, `fit`, `columns`, `labels`, `inspection`, `lighting` | Metadata by default. Request `inline: true` for a PNG of a single view or a comparison sheet. See [visual feedback](#visual-feedback).                                                                                                                                                                                          |
+
+### Production topics
+
+Discover a topic on the actual target tab. The [agent workflow](agent-guide.md) and [FIELD UNIT session](field-unit.md) show how to combine these operations. The strict live schemas determine accepted inputs.
+
+| Task                                   | Topic and reads                                                                    | Write or review                                                                                                |
+| -------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [Modify one recipe](profiles.md)       | `profiles`, `geometry_inspect` with `index` then `editable`                        | `patchSource` on the owner, guarded by exact text and optionally a single definition or absolute UTF-16 offset |
+| [Reuse an assembly](assemblies.md)     | `assemblies`, `scene_inspect` with `assemblies` or `dependencies`                  | `defineAssembly`, `instantiate`, `occurrence`, `detachAssembly`, `undefineAssembly`, `reparent`                |
+| [Route a hoist](mechanics.md)          | `mechanics`, then `scene_inspect` with `mechanics` and a time                      | Use the returned attachment and constraint commands. Check endpoint errors and cable length at several times.  |
+| [Assign a region](material-regions.md) | `surfaces`, `geometry_inspect` with `regions`, then `scene_inspect` with `palette` | `material` defines the finish, `region` changes one part. Use `lighting` to inspect it under consistent light. |
+| [Find a clash](inspection.md)          | `perception` and `spatial`, then `scene_capture` and `scene_validate`              | Export `validation` cases for large studies. Page through all readings, including unresolved work.             |
+| [Direct a sequence](shots.md)          | `shots`, `scene_inspect` with `shots`                                              | `shot`, `bookmark`, `removeShot` and `removeBookmark`                                                          |
+| [Render or deliver](production.md)     | `production` and `runtime`, `sound` for workload and audition                      | `project_export` with `estimate` before `start`. Use `review` for user-facing delivery.                        |
 
 ### Inspecting selectively
 
@@ -51,23 +65,23 @@ Solid diagnostics include minimum, maximum, size, volume, vertices, triangles, c
 
 Include the project stamp in every call below except `scene_history` with `action: "list"`.
 
-| Tool                 | Other inputs                                              | Effect                                                                                                                                                                                                 |
-| -------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `material_apply`     | `ids`, `setId` or selection stamp, one finish action      | Edit a group of solids atomically, with optional linked values.                                                                                                                                        |
-| `asset_import`       | `action` and transport fields                             | Open the image or recording library, supply verified bytes, add walnut or rename an asset.                                                                                                                          |
-| `simulation_control` | `action`, optional run and report fields                  | Run or review fixed steps, toggle collision shapes, reset, bake or discard.                                                                                                                            |
-| `scene_apply`        | `commands`, optional `label`                              | Commit 1–1,000 ordered commands. The response includes `applied`, up to 60 directly targeted IDs in `changed` and overall node and track counts.                                                       |
-| `motion_define`      | `motions`, optional `label`                               | Add or replace 1–1,000 complete motion records, matched by track ID. Use `scene_apply` to combine geometry and motion.                                                                                 |
-| `timeline_control`   | Optional `time`, `playing`, `speed`, `explode`            | Seek, play or pause, set speed from 0.05 to 8, or preview separation from 0 to 1. Send `explode: null` to restore timed tracks.                                                                        |
-| `camera_control`     | `action` plus `ids` or `patch`                            | `frame` fits a list of IDs or the whole assembly. `set` commits an undoable camera patch.                                                                                                              |
-| `scene_history`      | `action` defaults to `list`, `limit` defaults to 8 (1–30) | Reports `undo` and `redo` stacks newest first. `undo` and `redo` operate on one entry and only when its actor is `agent`. Revisiting a project starts fresh undo history.                              |
-| `project_export`     | `format`                                                  | Requests an export review dialog. Choose `project`, `glb` (still), `animated` (sampled GLB), `sculta`, `png`, `wav` or `video`. Browser support affects video. A prepared dialog is not a completed download. |
+| Tool                 | Other inputs                                                               | Effect                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `material_apply`     | `ids`, `setId` or selection stamp, one finish action                       | Edit a group of solids atomically, with optional linked values.                                                                                                                                                                                                                                                                                                     |
+| `asset_import`       | `action` and transport fields                                              | Open the image or recording library, supply verified bytes, add walnut or rename an asset.                                                                                                                                                                                                                                                                          |
+| `simulation_control` | `action`, optional run and report fields                                   | Run or review fixed steps, toggle collision shapes, reset, bake or discard.                                                                                                                                                                                                                                                                                         |
+| `scene_apply`        | `commands`, optional `label`, `estimate`, `dryRun`                         | Use `estimate:true` to plan, `dryRun:true` to validate and stage. Omit both to commit 1–1,000 ordered commands. The response includes `applied`, up to 60 directly targeted IDs in `changed` and overall node and track counts.                                                                                                                                     |
+| `motion_define`      | `motions`, optional `label`                                                | Add or replace 1–1,000 complete motion records, matched by track ID. Use `scene_apply` to combine geometry and motion.                                                                                                                                                                                                                                              |
+| `timeline_control`   | Optional `time`, `playing`, `speed`, `explode`                             | Seek, play or pause, set speed from 0.05 to 8, or preview separation from 0 to 1. Send `explode: null` to restore timed tracks.                                                                                                                                                                                                                                     |
+| `camera_control`     | `action` plus `ids` or `patch`                                             | `frame` fits a list of IDs or the whole assembly. `set` commits an undoable camera patch.                                                                                                                                                                                                                                                                           |
+| `scene_history`      | `action` defaults to `list`, `limit` defaults to 8 (1–30)                  | Reports `undo` and `redo` stacks newest first. `undo` and `redo` operate on one entry and only when its actor is `agent`. Revisiting a project starts fresh undo history.                                                                                                                                                                                           |
+| `project_export`     | `action`, `format` and `options` or `jobId`, optional `offset` and `limit` | [Production jobs](production.md) for `project`, `glb`, `animated`, `game`, `sculta`, `png`, `wav`, `video` or `validation`. Default action `review` opens a dialog. `estimate` and `start` take a format. `list` returns current-project jobs. Manage a job with `status`, `result`, `review`, `cancel`, `resume` or `release`. Only a user action starts delivery. |
 
 ### Finishes and image transport
 
 For named finishes in a construction batch, read `studio_describe` topic `materials`. Use `scene_apply` with `material`, `create` and `finish` commands. See [assignment rules](format.md#finishes-and-inheritance). Neither color nor maps stack on top of a Sculta finish. An assigned finish covers all parts in that node.
 
-Ask `studio_describe` for the `materials` topic to list preset IDs. A `material_apply` call takes a project stamp and one of `preset`, `copyFrom`, `reset: true` or `patch`. With no explicit targets, a current selection stamp is mandatory. Up to 4,000 explicit IDs are supported. Each must be a distinct solid. A group does not imply its children. The result gives `count`, up to 40 `changed` IDs and `addedImages`.
+Ask `studio_describe` for the `materials` topic to list preset IDs. A `material_apply` call takes a project stamp and one of `preset`, `copyFrom`, `reset: true` or `patch`. With no explicit targets, a current selection stamp is mandatory. Up to 12,000 explicit IDs are supported. Each must be a distinct solid. A group does not imply its children. The result gives `count`, up to 40 `changed` IDs and `addedImages`.
 
 ```json
 {
@@ -137,11 +151,11 @@ console.log(asset.id, asset.width, asset.height)
 
 Ask `studio_describe({"topic":"sound"})` for current presets, units, examples and binding kinds. Open the [acoustic material guide](acoustics.md) for per-control advice. Use the existing `timeline_control` for transport and `simulation_control` for preview and bake.
 
-| Tool | How to use it |
-| --- | --- |
-| `sound_inspect` | `detail` defaults to `summary`. Read `compact`, `bindings`, `activity`, `presets`, `profiles`, `sources`, `events`, `streams` or `levels`. Choose `ids` or `selected:true` to filter sources, events, streams, activity and levels. Page with `offset` and `limit` (1–40, default 12) until `nextOffset` is null. A `time` in seconds sets the earliest event, includes streams still active at that point and selects the 40 ms bin for levels. |
-| `sound_apply` | Send a stamp and `ids`, a `setId` or the current selection stamp. One to 256 ordered IDs. Use `patch` for a partial change, `null` on a field to clear the override, `replace:true` to start fresh, `copyFrom` to copy a source or `reset:true` alone to remove the source. A `scale` of `major`, `minor` or `pentatonic` tunes in that order. Add `root` and `taper:true` to shorten upper decays by up to 34%. |
-| `sound_render` | Send the project stamp plus `start` and `duration` within the first 120 s. Returns levels for the requested interval at 48 kHz, including tails from earlier strikes. Reports peak, RMS, pre-limiter peak, compression, concurrent voices and up to ten loudest sources. Add `inline:true` for up to 3 s of WAV or `play:true` for up to 10 s of authorized monitoring. The default does neither. |
+| Tool            | How to use it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sound_inspect` | `detail` defaults to `summary`. Read `compact`, `bindings`, `activity`, `presets`, `profiles`, `sources`, `events`, `streams`, `levels` or `workload`. For workload, `time` and `duration` describe the range. Choose `ids` or `selected:true` to filter sources, events, streams, activity and levels. Page with `offset` and `limit` (1–40, default 12) until `nextOffset` is null. A `time` in seconds sets the earliest event, includes streams still active at that point and selects the 40 ms bin for levels. |
+| `sound_apply`   | Send a stamp and `ids`, a `setId` or the current selection stamp. One to 256 ordered IDs. Use `patch` for a partial change, `null` on a field to clear the override, `replace:true` to start fresh, `copyFrom` to copy a source or `reset:true` alone to remove the source. A `scale` of `major`, `minor` or `pentatonic` tunes in that order. Add `root` and `taper:true` to shorten upper decays by up to 34%.                                                                                                     |
+| `sound_render`  | Send the project stamp plus `start` and `duration` within the first 600 s. See [workload and continuity](audio-production.md). Returns levels for the requested interval at 48 kHz, including tails from earlier strikes. Reports peak, RMS, pre-limiter peak, compression, concurrent voices and up to ten loudest sources. Add `inline:true` for up to 3 s of WAV or `play:true` for up to 10 s of authorized monitoring. The default does neither.                                                                |
 
 For a first read use `compact`. It includes per-source strike counts and binding tuples [kind, driveId, axis, otherId], trimming trailing nulls. `bindings` returns full binding fields for the same page. Both return `reviewCount` for the page and up to 16 `review` hints when applicable. Check opposite-side labels, unused drives and drivers without a local motion or body. Confirm the mechanism before changing a remote drive. To compare stored overrides with the effective voice request `sources` with `includeAuthored: true`.
 
@@ -156,11 +170,19 @@ Example in a host-side adapter whose `call` function checks tool errors and unwr
 ```js
 const s = await call('sound_inspect', { detail: 'sources', selected: true })
 const change = await call('sound_apply', {
-  projectId: s.projectId, revision: s.revision, selectionRevision: s.selectionRevision,
-  patch: { preset: 'brass', decay: 1.75 }, scale: 'pentatonic', root: 'C4', taper: true,
+  projectId: s.projectId,
+  revision: s.revision,
+  selectionRevision: s.selectionRevision,
+  patch: { preset: 'brass', decay: 1.75 },
+  scale: 'pentatonic',
+  root: 'C4',
+  taper: true,
 })
 const result = await call('sound_render', {
-  projectId: change.projectId, revision: change.revision, start: 0, duration: 1.5,
+  projectId: change.projectId,
+  revision: change.revision,
+  start: 0,
+  duration: 1.5,
 })
 ```
 
@@ -169,12 +191,18 @@ For a mixed edit use `scene_apply`. Each command below is declarative. The examp
 ```json
 [
   { "op": "acousticProfile", "id": "drive", "patch": { "preset": "steel", "decay": 0.1 } },
-  { "op": "sound", "ids": ["shaft"], "patch": {
-    "profile": "drive", "gain": -12, "bindings": [
-      { "kind": "gear", "teeth": 24, "axis": "z" },
-      { "kind": "motor", "reference": 360, "axis": "z", "gain": -9 }
-    ]
-  } },
+  {
+    "op": "sound",
+    "ids": ["shaft"],
+    "patch": {
+      "profile": "drive",
+      "gain": -12,
+      "bindings": [
+        { "kind": "gear", "teeth": 24, "axis": "z" },
+        { "kind": "motor", "reference": 360, "axis": "z", "gain": -9 }
+      ]
+    }
+  },
   { "op": "mix", "patch": { "gain": -2, "room": 0.14, "spatial": 0.82, "seed": 42 } },
   { "op": "timeline", "patch": { "loop": true, "loopRange": [0.2, 2] } }
 ]
@@ -198,22 +226,22 @@ Use `step` for a single fixed tick, `cancel` to abort computation, `overlay` wit
 
 Use a short, descriptive `label` of at most 100 characters. Tool discovery advertises compact input schemas. The [command](../src/core/schema.ts) and [geometry](../src/geometry/schema.ts) schemas validate all kind-specific fields before dispatch. `studio_describe` supplies examples without requiring repository access.
 
-| `op`           | Other fields  | Notes                                                                                                                                                                      |
-| -------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create` | `node` | Require `id` and `name`. Optional `parentId`, `visible`, `position`, `rotation`, `scale`, `pivot`, `geometry`, `sourceId`, `material`, `materialId`, `inheritMaterial`, `mirror`. Omit geometry and source to create a group. |
-| `update` | `id`, `patch` | Send changed fields only. Geometry replaces the full definition. A sparse material patch detaches. Set `material:null` for native colors, `materialId:null` for a local copy or `inheritMaterial:true` to follow a source. |
-| `material` | `id`, `material`, optional `replace:true` | Define a named finish or explicitly replace its full contents for all users. |
-| `finish` | `ids`, `materialId` or `material` | Assign a named finish or a complete local value to solids. `material:null` resets to native. |
-| `removeMaterial` | `id` | Remove an unused definition. Reassign or detach its users first. |
-| `remove`       | `id`          | Removes descendants and dependent tracks. Detach or remove any linked instances that would be left without a source.                                                       |
-| `motion` | `motion` | Add or replace a complete track. For `keys` supply axis and numbers or omit axis and send XYZ triples. Optional `pingPong` reverses a whole interval. See [curves and timing](format.md#channels-curves-and-return-timing). |
-| `removeMotion` | `id`          | Remove one track by its stable ID.                                                                                                                                         |
-| `select`       | `ids`         | An empty array clears selection.                                                                                                                                           |
-| `camera`       | `patch`       | `position`, `target`, `projection` (`perspective` or `orthographic`), `fov` in degrees.                                                                                    |
-| `lighting` | `patch` | `intensity`, `azimuth`, `background` (six-digit hex), `shadows`, `environment` (studio, showroom, darkRim, warm), `elevation`, `envIntensity`, `exposure` and complete `bloom`. See [lighting](format.md#lighting). |
-| `timeline` | `patch` | Persist `duration`, `fps`, `loop` and optional `loopRange`. |
-| `sound` | `ids`, `patch`, optional `replace` | Edit several sources atomically with the geometry. Combine with `acousticProfile` and `mix`. See [sound tools](#sound-tools). |
-| `rename`       | `name`        | Rename the project.                                                                                                                                                        |
+| `op`             | Other fields                              | Notes                                                                                                                                                                                                                         |
+| ---------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create`         | `node`                                    | Require `id` and `name`. Optional `parentId`, `visible`, `position`, `rotation`, `scale`, `pivot`, `geometry`, `sourceId`, `material`, `materialId`, `inheritMaterial`, `mirror`. Omit geometry and source to create a group. |
+| `update`         | `id`, `patch`                             | Send changed fields only. Geometry replaces the full definition. A sparse material patch detaches. Set `material:null` for native colors, `materialId:null` for a local copy or `inheritMaterial:true` to follow a source.    |
+| `material`       | `id`, `material`, optional `replace:true` | Define a named finish or explicitly replace its full contents for all users.                                                                                                                                                  |
+| `finish`         | `ids`, `materialId` or `material`         | Assign a named finish or a complete local value to solids. `material:null` resets to native.                                                                                                                                  |
+| `removeMaterial` | `id`                                      | Remove an unused definition. Reassign or detach its users first.                                                                                                                                                              |
+| `remove`         | `id`                                      | Removes descendants and dependent tracks. Detach or remove any linked instances that would be left without a source.                                                                                                          |
+| `motion`         | `motion`                                  | Add or replace a complete track. For `keys` supply axis and numbers or omit axis and send XYZ triples. Optional `pingPong` reverses a whole interval. See [curves and timing](format.md#channels-curves-and-return-timing).   |
+| `removeMotion`   | `id`                                      | Remove one track by its stable ID.                                                                                                                                                                                            |
+| `select`         | `ids`                                     | An empty array clears selection.                                                                                                                                                                                              |
+| `camera`         | `patch`                                   | `position`, `target`, `projection` (`perspective` or `orthographic`), `fov` in degrees.                                                                                                                                       |
+| `lighting`       | `patch`                                   | `intensity`, `azimuth`, `background` (six-digit hex), `shadows`, `environment` (studio, showroom, darkRim, warm), `elevation`, `envIntensity`, `exposure` and complete `bloom`. See [lighting](format.md#lighting).           |
+| `timeline`       | `patch`                                   | Persist `duration`, `fps`, `loop` and optional `loopRange`.                                                                                                                                                                   |
+| `sound`          | `ids`, `patch`, optional `replace`        | Edit several sources atomically with the geometry. Combine with `acousticProfile` and `mix`. See [sound tools](#sound-tools).                                                                                                 |
+| `rename`         | `name`                                    | Rename the project.                                                                                                                                                                                                           |
 
 Geometry primitives are `box`, `sphere`, `cylinder`, `cone`, `pipe`, `torus`, `gear`, `extrude` and `revolve`. Apply up to 32 ordered operations from `union`, `subtract`, `intersect`, `bevel`, `shell`, `linear` and `radial`. Boolean operands are primitives. For advanced operations use `kind: "source"` with a self-contained Sculta-Pipe program up to 131,072 characters. The last visible solid is used by default. `scene: true` includes all visible parts and instances as one component.
 
@@ -223,16 +251,19 @@ A linked instance has `geometry: null` and `sourceId` pointing directly to a sol
 
 Errors return `ok: false` with a `code` and `message`. Schema failures can return up to five `issues` with dotted `path`, expected type or allowed fields, nearest spelling `suggestion` and a `topic` for `studio_describe`. These hints depend on the failing schema. Inspect before reissuing a write. Host permission failures may arrive separately.
 
-| Code                    | Recovery                                                                                                          |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `invalid`               | Correct the specified fields. Use `studio_describe` to look up syntax and conventions.                            |
-| `not_found`, `conflict` | Inspect the live IDs. Patch an existing object or choose a free ID.                                               |
-| `selection_changed`     | The selection no longer matches your read. Inspect again and reconcile the intended objects with the user.        |
-| `stale`                 | Read the scene again. Reconcile the user's latest work before issuing a new command.                              |
-| `failed`                | Read the modeling or editor message. Test a reduced candidate with `geometry_eval` or wait for a dialog to close. |
-| `history`               | The requested stack has no eligible agent edit at the top. Leave the user's history intact.                       |
-| `cancelled`, `inactive` | Stop sending edits. If access resumes, rediscover the tools and check the scene before continuing.                |
-| `unavailable`           | The required editor service is unavailable. Use the corresponding visible control if appropriate.                 |
+| Code                    | Recovery                                                                                                                                             |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid`               | Correct the specified fields. Use `studio_describe` to look up syntax and conventions.                                                               |
+| `not_found`, `conflict` | Inspect the live IDs. Patch an existing object or choose a free ID.                                                                                  |
+| `selection_changed`     | The selection no longer matches your read. Inspect again and reconcile the intended objects with the user.                                           |
+| `stale`                 | Read the scene again. Reconcile the user's latest work before issuing a new command.                                                                 |
+| `view_changed`          | A lens or transport decision changed. Refresh the view, compare with the requested action and avoid overriding a human.                              |
+| `timeout`               | Read the phase, elapsed time and affected ID. Reduce the workload and recheck the revision before retrying. Host waits before dispatch are separate. |
+| `resource_limit`        | Read the measured cost and blockers. Release old jobs or reduce the specific cost that exceeded its limit.                                           |
+| `failed`                | Read the modeling or editor message. Test a reduced candidate with `geometry_eval` or wait for a dialog to close.                                    |
+| `history`               | The requested stack has no eligible agent edit at the top. Leave the user's history intact.                                                          |
+| `cancelled`, `inactive` | Stop sending edits. If access resumes, rediscover the tools and check the scene before continuing.                                                   |
+| `unavailable`           | The required editor service is unavailable. Use the corresponding visible control if appropriate.                                                    |
 
 ## Browser integration
 
@@ -253,7 +284,10 @@ Choose one `view` or several `views` from `front` (−Y), `rear`, `left`, `right
   "views": ["front", "right", "iso"],
   "times": [0, 0.5, 1],
   "projection": "orthographic",
-  "width": 384, "height": 288, "labels": true, "inline": true
+  "width": 384,
+  "height": 288,
+  "labels": true,
+  "inline": true
 }
 ```
 

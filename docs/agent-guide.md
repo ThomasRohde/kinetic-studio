@@ -2,7 +2,54 @@
 
 Open Kinetic Studio in a WebMCP-capable browser. Give your agent access to the studio tab. The editor and the agent share one live project. You can orbit, select a part or adjust a finish as the agent works. Watch the activity panel for the current batch, its outcome and any modeling errors.
 
-For 2.2, [try these five prompts](migration-2.2.md#prompts-to-paste). Work through a [vehicle door and mirrored covers](articulation.md) or inspect the [METAMORPHOSIS example](metamorphosis.md).
+The [WebMCP reference](webmcp.md) lists all 18 tools. Pick a [starter prompt](migration-2.2.md#prompts-to-paste), try the [vehicle door](articulation.md) or follow [FIELD UNIT](field-unit.md) from an empty scene to a working robot.
+
+## A large machine in six passes
+
+1. **Map the work.** Read `studio_describe` and `scene_inspect` with `detail:"tree"`. Page the structure and `motionSummary`. Choose stable, short IDs. Establish Z-up millimetres, assembly datums, pivot locations, time range, expected gaps and a few reference views. Save a portable baseline with the owner.
+2. **Prove one module.** Discover `profiles`. Estimate a difficult shape in `geometry_eval` and then run it. Fix invalid source or excessive cost at the smallest scale. Use `assemblies` to build and move one master before placing repeated units. Check `dependencies` before editing a shared part. Use `patchSource` for a known span. Read the updated text after a conflict.
+3. **Work in labeled transactions.** Attach current project stamps to `scene_apply`. Use `estimate:true` before large expansions and `dryRun:true` before expensive or risky edits. Commit without those options. Keep each batch easy to undo. Add `selectionRevision` for selection-dependent changes and `viewRevision` for view-dependent work. Never synthesize a revision. Inspect the active document after losing a response.
+4. **Solve and measure.** Request `mechanics`. Put anchors on the owning parts and inspect solved frames at travel limits, reversals and intermediate times. Use `perception` for a diagnostic contact sheet with fixed lighting. Keep its `replay` object to compare corrections. Try a few pairs with `scene_validate`, then queue a `validation` study. Review the minimum, exceptions, completed and pending counts. Record what you sampled.
+5. **Finish and direct.** Apply `surfaces` by region, check mirrors under grazing light and use physical texture scale. Add `shots` and inspect `sound_inspect` with `detail:"workload"`. Audition excerpts where supported. Preserve an existing score unless the owner requested a change.
+6. **Deliver.** Use `production` or `runtime` to estimate and start the chosen work. Keep each job ID and its source stamp. Check the actual downloaded file in an independent player or decoder. Hand the owner the editable file alongside any baked output.
+
+## Check two pressure gauges
+
+Start on an empty tab. Use the actual registered names for these calls. Each line is a separate tool and its JSON arguments.
+
+```text
+studio_describe {"topic":"surfaces"}
+```
+
+Copy the six returned `commands` and the accompanying `projectId` and `revision` into `scene_apply`. Run the estimate, dry run and commit described above. The first two calls apply zero commands. The third applies six. Then inspect the result.
+
+```text
+geometry_inspect {"detail":"regions","id":"gauge"}
+geometry_inspect {"detail":"regions","id":"second"}
+scene_inspect {"detail":"dependencies","resource":{"kind":"material","id":"oxide"}}
+scene_capture {"view":"top","times":[0,1],"fixedFrame":true,"width":360,"height":240,"columns":2,"inspection":{"ids":["gauge"],"scope":"linked","mode":"materials","context":"hide"},"estimate":true}
+```
+
+The two bezels resolve to `ring` and `oxide`. Both dials resolve to `glass`. The material query finds two affected nodes. `workload` on the sheet reports two cells, 172,800 pixels and 3,040 triangle samples. To see the sheet replace `estimate:true` with `inline:true` if the client can receive PNG blocks.
+
+For `project_export`, add the latest `projectId` and `revision` to this input.
+
+```json
+{
+  "action": "estimate",
+  "format": "validation",
+  "options": {
+    "cases": {
+      "gap": {
+        "times": [0, 1],
+        "interference": { "mode": "mesh", "pairs": [["gauge", "second"]] }
+      }
+    }
+  }
+}
+```
+
+If feasible, change the action to `start`. Keep `jobId`, drop format and options, then call `status` until terminal. Call `result` with `offset:0` and `limit:10`. In the Codex in-app browser, two readings were clear with a minimum gap of 8.000001 mm, zero unresolved readings and zero remaining chunks. The nominal gap is 38 − 15 − 15 = 8 mm. Use `release` when finished with the evidence. See [production jobs](production.md) for cancellation, checkpoints and delivery.
 
 ## Prompts to try
 
@@ -73,7 +120,7 @@ For an immediate transfer check without a generator, replace the generation and 
 1. **Look first.** Discover the tab's actual tools. Call `studio_describe({})` and `scene_inspect({})`. Names help people find objects. Stable IDs identify what to edit. Read `activeId` and the complete selection before acting on it. Use `detail:"tree"` for up to 300 compact rows and `motionSummary` to trace the rig.
 2. **Plan in visible steps.** Build a small assembly, fit the moving parts, add motion, then refine finishes. Give each batch a useful label such as “Machine the carrier plate”. Avoid hundreds of single-object calls or a single opaque project-sized edit.
 3. **Prove uncertain geometry.** Use `geometry_eval` before committing a complex Boolean or source program. Send up to 16 tagged definitions together in `geometries`. Inspect size, volume, component count and warnings. If changing a linked part, inspect `sourceId` and decide whether the shared definition should change.
-4. **Edit against the current revision.** Send only the changed fields. A geometry edit supplies the whole geometry. A material edit can update one channel. Keep the latest successful project ID and revision. If another edit wins, inspect again and reconcile.
+4. **Edit against the current revision.** Send only the changed fields. A geometry replacement supplies the whole geometry. For a small Sculta change prefer `patchSource` on the owner. A material edit can update one channel. Keep the latest successful project ID and revision. If another edit wins, inspect again and reconcile.
 5. **Verify at multiple times.** Read `scene_inspect` with `detail:"world"`. Inspect endpoints, midpoints, overshoot and return. Use [temporary cameras](webmcp.md#visual-feedback) and [sampled ground and mesh tests](articulation.md#spatial-checks). Explain which checks were numerical and which were visual.
 6. **Hand back control.** Respect the user's camera and selection. Prepare an export only when requested. A file download requires confirmation in the editor.
 
@@ -213,12 +260,12 @@ Finish with `scene_validate({})` and `scene_inspect({"detail":"motion"})`. If th
 
 | Goal                            | Technique                                                                                                                                                                                                                              |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Three identical parts | Give each copy its own ID, transform and `sourceId` pointing to the owner. Omit geometry. Omit material to follow it or set `material:null` for native colors. Set a local mirror on each copy if needed. |
+| Three identical parts           | Give each copy its own ID, transform and `sourceId` pointing to the owner. Omit geometry. Omit material to follow it or set `material:null` for native colors. Set a local mirror on each copy if needed.                              |
 | Multiple solids from one source | Use `{"kind":"source","source":"a = pipe(9,4,2)\nb = cyl(1,4)","scene":true}`. Use separate nodes when parts need independent motion.                                                                                                  |
 | Planetary gears                 | Read `studio_describe({"topic":"planetary"})`. Parent the planets to the rotating carrier. Set `carrierId` on their gear tracks. With a fixed 72T ring and 24T sun, the carrier rotates at one quarter of the sun speed.               |
 | An exploded assembly            | Add `explode` tracks to the parts or parent assemblies. Give each a local `offset`. Omit both `start` and `end` for manual preview. Use `timeline_control` with `explode: 1` to separate or `explode: null` to return to the timeline. |
 | Slider crank                    | Drive a `crank` track from a rotating node. Choose `sourceAxis` for the shaft and `axis` for the travel direction. Keep `rodLength` at least as large as `radius`.                                                                     |
-| A moving shot | Use `keys` targeting `$camera` with `cameraPosition` or `cameraTarget`. Omit axis for XYZ vectors. Scalar channels override their vector component. The left key controls interpolation into the next key. |
+| A moving shot                   | Use `keys` targeting `$camera` with `cameraPosition` or `cameraTarget`. Omit axis for XYZ vectors. Scalar channels override their vector component. The left key controls interpolation into the next key.                             |
 
 ## Manual host check
 
