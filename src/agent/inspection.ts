@@ -16,6 +16,7 @@ export const inspection = z.strictObject({
   detail: z
     .enum([
       'summary',
+      'tree',
       'selection',
       'nodes',
       'world',
@@ -47,7 +48,12 @@ export const inspection = z.strictObject({
     .describe('Sample time in seconds, up to timeline duration.'),
   explode: z.number().min(0).max(1).optional(),
   offset,
-  limit: z.int().min(1).max(100).default(30),
+  limit: z
+    .int()
+    .min(1)
+    .max(300)
+    .optional()
+    .describe('Tree defaults to 300. Others default to 30 and accept up to 100.'),
 })
 
 export const diagnostic = z.strictObject({
@@ -106,7 +112,14 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
   if (args.setId && !set)
     return { ok: false, code: 'not_found', message: 'Unknown selection set. Inspect detail sets.' }
   const filter = set ? new Set(set.ids) : args.ids ? new Set(args.ids) : undefined
-  const { offset, limit } = args
+  const { offset } = args
+  const limit = args.limit ?? (args.detail === 'tree' ? 300 : 30)
+  if (limit > 100 && args.detail !== 'tree')
+    return {
+      ok: false,
+      code: 'invalid',
+      message: 'Use limit 1–100, or detail tree for up to 300 compact rows.',
+    }
   const detail =
     args.detail ??
     (args.motionId ? 'motion' : args.time !== undefined || args.explode !== undefined ? 'world' : 'summary')
@@ -323,11 +336,70 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
   if (time > d.timeline.duration)
     return { ok: false, code: 'invalid', message: 'Sample time must be within 0..' + d.timeline.duration }
   const frame =
-    detail === 'world' || detail === 'pins' || detail === 'selection'
+    detail === 'world' || detail === 'pins' || detail === 'selection' || detail === 'tree'
       ? evaluate(d, time, args.explode ?? timeline.explode)
       : undefined
   const matrices = frame ? worldMatrices(d, frame) : undefined
   const bounds = matrices && detail !== 'pins' ? assemblyBounds(d, matrices, ports.diagnostic) : undefined
+  if (detail === 'tree') {
+    const p = page(filter ? d.nodes.filter((n) => filter.has(n.id)) : d.nodes, offset, limit)
+    const listed = new Set(p.items.map((n) => n.id))
+    const selection = new Set(d.selection)
+    const counts = new Map<string, number>(),
+      sources = new Set<string>(),
+      bodies = new Set(d.physics?.bodies.map((b) => b.targetId))
+    const drivers: string[][] = []
+    for (const m of d.motions)
+      if (listed.has(m.targetId)) {
+        counts.set(m.targetId, (counts.get(m.targetId) ?? 0) + 1)
+        for (const driver of dependencies(m)) drivers.push(['motion', m.targetId, driver])
+      }
+    for (const v of d.sound?.sources ?? [])
+      if (listed.has(v.targetId)) {
+        sources.add(v.targetId)
+        for (const b of v.bindings ?? [])
+          for (const driver of [b.driveId, b.otherId])
+            if (driver && driver !== v.targetId) drivers.push(['sound', v.targetId, driver])
+      }
+    const items = p.items.map((n) => {
+      const flags = [
+        selection.has(n.id) ? '*' : '',
+        n.visible ? '' : '!',
+        n.mirror ? '~' + n.mirror : '',
+        counts.has(n.id) ? 't' + counts.get(n.id) : '',
+        sources.has(n.id) ? 's' : '',
+        bodies.has(n.id) ? 'p' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+      const row = [
+        n.id,
+        n.parentId,
+        n.sourceId ? '@' + n.sourceId : (n.geometry?.kind ?? 'group'),
+        n.inheritMaterial ? '=' : (n.materialId ?? n.material?.shared ?? (n.material ? '+' : null)),
+        flags || null,
+        n.name === n.id ? null : n.name,
+      ]
+      while (row.length > 3 && row.at(-1) === null) row.pop()
+      return row
+    })
+    return {
+      ...p,
+      items,
+      columns: ['id', 'parent', 'shape or @source', 'finish', 'flags', 'name if different'],
+      key: '= follows source, + local, null native. * selected, ! hidden locally, ~axis mirrored, tN tracks, s sound, p body. Drivers [type,target,input].',
+      drivers: drivers.slice(0, 64),
+      driverCount: drivers.length,
+      selectedCount: d.selection.length,
+      activeId: d.selection.at(-1) ?? null,
+      sampleTime: time,
+      estimatedBounds: dimensions(bounds?.combined(filter)),
+      missingBounds: bounds?.unavailable,
+      tracks: d.motions.length,
+      sources: d.sound?.sources.length ?? 0,
+      materials: palette(d).size,
+    }
+  }
   if (detail === 'pins' && matrices) {
     const pins = page(
       (d.pins ?? []).filter((pin) => !filter || filter.has(pin.targetId)),
@@ -411,6 +483,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       parentId,
       visible,
       kind: geometry?.kind ?? (sourceId ? 'instance' : 'group'),
+      mirror: n.mirror,
       sourceId,
     }
     if (detail === 'nodes') return { ...n, geometry: compact(geometry) }

@@ -47,6 +47,134 @@ function fixture(overrides: Partial<AgentPorts> = {}) {
 }
 
 describe('studio tool contracts', () => {
+  it('walks an assembly in 300-row pages without leaking geometry or motion arrays', async () => {
+    const f = fixture()
+    const instances = Array.from({ length: 300 }, (_, j) => ({
+      op: 'create',
+      node: { id: 'unit' + j, sourceId: 'wheel', name: 'Unit ' + j, mirror: 'z' },
+    }))
+    expect(
+      await f.apply(
+        create,
+        ...instances,
+        {
+          op: 'motion',
+          motion: { id: 'input', targetId: 'unit0', sourceId: 'wheel', kind: 'link', ratio: 1 },
+        },
+        {
+          op: 'sound',
+          ids: ['unit1'],
+          patch: { preset: 'steel', bindings: [{ kind: 'motor', driveId: 'unit0' }] },
+        },
+        { op: 'select', ids: ['unit1'] },
+      ),
+    ).toMatchObject({ ok: true })
+    const result = await f.call('scene_inspect', { detail: 'tree' })
+    expect(result).toMatchObject({
+      total: 301,
+      nextOffset: 300,
+      selectedCount: 1,
+      drivers: [
+        ['motion', 'unit0', 'wheel'],
+        ['sound', 'unit1', 'unit0'],
+      ],
+    })
+    expect((result.items as string[][])[2]).toEqual(['unit1', null, '@wheel', '=', '* ~z s', 'Unit 1'])
+    expect(JSON.stringify(result)).not.toContain('width')
+    expect(await f.call('scene_inspect', { detail: 'tree', offset: 300 })).toMatchObject({
+      nextOffset: null,
+      items: [['unit299', null, '@wheel', '=', '~z', 'Unit 299']],
+    })
+    expect(await f.call('scene_inspect', { detail: 'world', limit: 300 })).toMatchObject({
+      ok: false,
+      code: 'invalid',
+    })
+  })
+  it('reports the precise strict-schema field, valid alternatives and recovery topic', async () => {
+    const f = fixture()
+    const result = await f.apply({ ...create, node: { ...create.node, materialID: 'green' } })
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'invalid',
+      issues: [
+        {
+          path: 'commands.0.node.materialID',
+          allowed: expect.arrayContaining(['materialId']),
+          suggestion: 'materialId',
+          topic: 'materials',
+        },
+      ],
+    })
+    expect(
+      await f.apply({ ...create, node: { ...create.node, geometry: { ...geometry, width: '4mm' } } }),
+    ).toMatchObject({
+      ok: false,
+      issues: [{ path: 'commands.0.node.geometry.width', expected: 'number', topic: 'geometry' }],
+    })
+    expect(f.store.getSnapshot().revision).toBe(0)
+  })
+  it('batches actual Sculta definitions and isolates failed candidates', async () => {
+    const engine = await loadSculta()
+    const f = fixture({ evaluateGeometry: async (g) => compileGeometry(engine, g).diagnostics })
+    const ref = await f.call('studio_describe', { topic: 'sculta' })
+    const { axle } = (await f.call('studio_describe', { topic: 'wheel' })) as {
+      axle: { node: { geometry: unknown } }[]
+    }
+    expect(await f.call('geometry_eval', ref.batch)).toMatchObject({ ok: true, passed: 2 })
+    const rows = [
+      { id: 'moulding', geometry: ref.multi },
+      { id: 'bad', geometry: { kind: 'source', source: 'unknown_recipe()' } },
+      { id: 'badSize', geometry: { ...geometry, depth: -1 } },
+      { id: 'wrongKind', geometry: { kind: 'spher' } },
+      { id: 'complete', geometry: axle[0].node.geometry },
+    ]
+    const result = await f.call('geometry_eval', { geometries: rows })
+    expect(result).toMatchObject({
+      ok: true,
+      revision: 0,
+      passed: 2,
+      failed: 3,
+      results: [
+        { id: 'moulding', ok: true, diagnostics: { parts: 2 } },
+        { id: 'bad', ok: false, topic: 'sculta' },
+        { id: 'badSize', ok: false, issues: [{ path: 'geometries.2.geometry.depth' }] },
+        { id: 'wrongKind', ok: false },
+        { id: 'complete', ok: true, diagnostics: { watertight: true, parts: 12 } },
+      ],
+    })
+    expect(await f.call('geometry_eval', { geometries: [rows[0], rows[0]] })).toMatchObject({ ok: false })
+    expect(await f.call('geometry_eval', { geometry, geometries: rows })).toMatchObject({ ok: false })
+    expect(await f.call('geometry_eval', { geometries: Array(17).fill(rows[0]) })).toMatchObject({
+      ok: false,
+    })
+    expect(await f.apply(...axle)).toMatchObject({ ok: true, nodes: 2 })
+    const { atomic } = (await f.call('studio_describe', { topic: 'materials' })) as { atomic: object[] }
+    expect(await f.apply(...atomic)).toMatchObject({ ok: true, nodes: 4 })
+  })
+  it('cancels a preview between entries and releases the batch slot', async () => {
+    const cancel = new AbortController()
+    let runs = 0
+    const f = fixture({
+      evaluateGeometry: async () => {
+        runs++
+        cancel.abort()
+        return info
+      },
+    })
+    const tool = f.inventory.find((t) => t.name === 'geometry_eval')!
+    const args = {
+      geometries: [
+        { id: 'one', geometry },
+        { id: 'two', geometry },
+      ],
+    }
+    expect(await tool.execute(args, { signal: cancel.signal })).toMatchObject({
+      ok: false,
+      code: 'cancelled',
+    })
+    expect(runs).toBe(1)
+    expect(await tool.execute(args)).toMatchObject({ ok: true, passed: 2 })
+  })
   it('creates, inspects, protects and replaces named finishes atomically', async () => {
     const f = fixture()
     const paint = { op: 'material', id: 'blue', material: { color: '#0055ee' } }

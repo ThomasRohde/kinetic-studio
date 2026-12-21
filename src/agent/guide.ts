@@ -1,6 +1,7 @@
 import type { SceneDocument } from '../core/schema'
 import { defaultGeometry, defaultOperation } from '../geometry/schema'
 
+import { wheel } from '../examples/wheel'
 import { recipes } from '../surface/recipes'
 import { presets, bindingKinds } from '../sound/schema'
 export const topics = [
@@ -10,6 +11,7 @@ export const topics = [
   'geometry',
   'motion',
   'sculta',
+  'wheel',
   'planetary',
   'selection',
   'materials',
@@ -114,6 +116,25 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       return {
         scope:
           'Use material_apply with projectId, revision and one of ids, setId or selectionRevision (current selection). Use only solid IDs. Selection changes conflict even if the user reselects the same parts. Read scene_inspect detail materials or selection first.',
+        atomic: [
+          { op: 'material', id: 'satin', material: { color: '#8597aa', metalness: 0.84, roughness: 0.36 } },
+          {
+            op: 'create',
+            node: {
+              id: 'right',
+              name: 'Right blade',
+              geometry: { kind: 'source', source: 'blade=box(12,4,2) | rot(0,0,20) | move(10,0,0)' },
+              materialId: 'satin',
+            },
+          },
+          { op: 'create', node: { id: 'left', name: 'Left blade', sourceId: 'right', mirror: 'x' } },
+        ],
+        palette:
+          'Use scene_apply for the atomic example. Inspect scene_inspect detail palette with materialId for users. To reassign many, send {op:"finish",ids:["left","right"],materialId:"satin"}. A second material definition requires replace:true and replaces all its fields. removeMaterial by id fails while referenced.',
+        rules:
+          'On create, omitted material on a sourceId instance follows the source. An owner with none uses native Sculta colors. material:null always reveals native parts. materialId selects a shared definition. An explicit local material overrides the entire solid. To edit, update with patch.material (sparse, detaches), patch.materialId:null (detach and keep value), or patch.inheritMaterial:true (follow again).',
+        mirror:
+          'Optional node mirror x, y or z reflects only this solid about its local zero plane, before pose and pivot. Instances reuse the original geometry. Set mirror independently on each copy. Update mirror:null to clear.',
         library: recipes.map((r) => r.id),
         examples: [
           { ids: ['left', 'right'], preset: 'brass', shareAs: 'endcaps' },
@@ -224,6 +245,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         selection: d.selection.slice(0, 100),
         units:
           'mm, Z up, right handed, XYZ degrees, seconds. Position and pivot are parent-local and object-local respectively.',
+        inspect:
+          'Start with scene_inspect detail tree for up to 300 rows. Use palette, motionSummary, selection, world and sound_inspect compact to drill down. Inspect images with scene_capture views and times.',
         workflow:
           'Inspect first. Copy projectId and revision from each result into the next write. For selection edits copy selectionRevision too. Re-inspect on conflicts. Discover material_apply, asset_import, simulation_control and sound_apply through materials, assets, physics and sound.',
         safety:
@@ -389,12 +412,76 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         note: 'Try geometry_eval with {geometry:{kind:"source",source:"..."}}. Commit the same geometry in scene_apply after diagnostics pass. Each source is self-contained. Last solid by default, scene:true for a multi-part component.',
         source: 'flange = cyl(16, 5, segs=64) | bevel(all, 0.3) | cut(cyl(3, 10))',
         recipes: [
-          'body = box(24,16,6) | bevel(vertical,1,3) | cut(cyl(3,10))',
+          'panel = extrude2d([(-14,-4),(9,-4),(14,0),(9,4),(-14,4)],z0=-1,z1=1) | bevel(vertical,.4,2)',
+          'hood = loft([(0,[(-12,-7),(12,-7),(12,7),(-12,7)]),(7,[(-7,-3),(7,-3),(7,6),(-7,6)])],segs=12)',
+          'hub = revolve([(9,-4),(11,-2),(11,2),(9,4),(5,4),(5,6)],segs=48) | cut(cyl(2,16))',
+          'hose = tube([(0,0,0),(0,0,9),(3,0,12),(12,0,12)],r=.9)',
+          'rail = sweep([(-1,-.5),(1,-.5),(1,.5),(-1,.5)],[(0,0,0),(0,0,8),(2,0,10),(10,0,10)])',
+          'eye = box(12,6,3) | add(cyl(4,3,at=(5,0,0))) | cut(cyl(1.7,7,at=(5,0,0))) | intersect(box(16,12,8))',
+          'shoulder = cyl(8,4,segs=36) | bevel(top_rim,.5,2)',
+          'arm = box(20,4,3) | scale(.9,1,1) | rot(0,0,30) | move(12,5,0)',
+          'vents = box(1,7,.6) | pattern_linear(6,(2,0,0))',
           'spokes = box(12,1,1) | move(9,0,0) | pattern_radial(6,r=0)',
-          'wheel = gear(30, module=1, h=6, bore=3) | mat("brass",color=(0.85,0.6,0.24),metallic=0.85,roughness=0.3)',
+          'returnArm = box(9,3,2) | rot(0,0,28) | move(8,0,0) | mirror(x,false)',
+          'cover = box(12,10,6) | shell(.8,open_top=true)',
         ],
+        multi: {
+          kind: 'source',
+          scene: true,
+          source:
+            'rim = pipe(10,8,4,segs=48) | mat("brass",color=(.85,.6,.24),metallic=.85,roughness=.3)\ntire = pipe(14,10,6,segs=48) | bevel(all,.55) | mat("rubber",color=(.12,.14,.16),metallic=0,roughness=.75)',
+        },
+        batch: {
+          geometries: [
+            {
+              id: 'hub',
+              geometry: {
+                kind: 'source',
+                source: 'hub = revolve([(9,-4),(11,-2),(11,2),(9,4),(5,4),(5,6)],segs=48) | cut(cyl(2,16))',
+              },
+            },
+            {
+              id: 'cover',
+              geometry: { kind: 'source', source: 'cover = box(12,10,6) | shell(.8,open_top=true)' },
+            },
+          ],
+        },
         syntax:
-          'Pipe moves and rotations use | move(x,y,z) and | rot(x,y,z). Operations include add, cut, intersect, bevel, shell. Profiles include extrude2d, revolve, loft, tube, sweep. Local solids only. No imports, scripts or external files.',
+          'XY profiles use ordered (x,y) pairs. extrude2d spans z0 to z1. loft takes (height,profile) sections. revolve closes a radius,z profile to the Z axis. tube and sweep follow 3D points. Use | to chain transforms left to right, relative to the origin at each stage. Distances mm, angles degrees.',
+        edges:
+          'Choose bevel(all, width), vertical, top_rim, bottom_rim, outer_rim or sharp. Keep width below the smallest adjacent feature. Boolean cutters should cross the target. For a ring of copies first offset the part then use pattern_radial(n,r=0). mirror(x,false) reflects only, mirror(x) also keeps the original.',
+        library:
+          'Prefix hidden helpers with _. Use scene:true with multiple named solids. Leave material:null to preserve individual mat colors. See topic wheel for a complete tire and rim. No files, imports or external scripts.',
+        limits:
+          'Send geometry or geometries with up to 16 unique IDs and 300,000 total JSON characters in a batch. Check each result.ok and retry failed definitions separately. 20 seconds per part, 30 per batch.',
+      }
+    case 'wheel':
+      return {
+        note: 'A 64 mm tire with a recessed rotor, seven swept spokes and paired chevron lugs. +Z is outboard. Set scene:true and material:null to keep the separate finishes. Test axle[0].node.geometry with geometry_eval first. Send axle as scene_apply commands.',
+        axle: [
+          {
+            op: 'create',
+            node: {
+              id: 'wheel-R',
+              name: 'Starboard',
+              position: [57, 0, 32],
+              rotation: [0, 90, 0],
+              material: null,
+              geometry: wheel,
+            },
+          },
+          {
+            op: 'create',
+            node: {
+              id: 'wheel-L',
+              name: 'Port',
+              position: [-57, 0, 32],
+              rotation: [0, 90, 0],
+              sourceId: 'wheel-R',
+              mirror: 'z',
+            },
+          },
+        ],
       }
     case 'planetary':
       return {
