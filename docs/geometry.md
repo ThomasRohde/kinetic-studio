@@ -4,6 +4,8 @@ Kinetic Studio uses [Sculta 0.4.7](https://github.com/wrong-nebula/sculta/tree/v
 
 ## Choose a recipe
 
+For computed sections, start with [profiles and parameters](profiles.md). See [tessellation and crease angles](precision.md) for measurements on a turned spool, a loft, a tube and a flange.
+
 Start with the [typed geometry definitions](../src/geometry/schema.ts) for dimensions you want to edit from the inspector. Use a self-contained Sculta-Pipe script for custom solids. A linked node uses `sourceId` to share an existing solid while retaining its own transform and animation. A new copy inherits the owner’s finish unless you specify a finish or an explicit null. Place pieces that need independent motion on separate nodes.
 
 For example, the following geometry cuts an axial bore in a bevelled plate. Use it as the `geometry` field of a node or in [`geometry_eval`](webmcp.md) before committing a change.
