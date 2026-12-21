@@ -1,16 +1,28 @@
-import { Quaternion } from 'three'
+import { Euler, Quaternion } from 'three'
 import { acousticFrames, type AcousticFrame } from '../physics/acoustic'
 import { resolveVoice } from './author'
 import { db, clamp, instruments, pitchOf, type Instrument, type Measures } from './materials'
-import { soundDuration, type Binding } from './schema'
+import {
+  MAX_MOTION_POINTS,
+  MAX_STRIKES,
+  MAX_SUSTAINS,
+  MAX_CURVE_POINTS,
+  MAX_DRIVER_STEPS,
+  productionDuration,
+  soundDuration,
+  type Binding,
+  type FrictionMaterial,
+} from './schema'
+import { isContinuous } from './workload'
+import { controls, MotionCurve } from './curves'
+import { includeMechanics, mechanicalChannels, mechanicalTurns } from '../mechanics/graph'
+import { requireMechanicalPose } from '../mechanics/solve'
 import type { SceneDocument, Vec3, Camera } from '../core/schema'
 import { evaluate, worldMatrices } from '../core/motion'
 import { dependencies } from '../core/graph'
 import { keyTimes } from '../core/keys'
 
-export const MAX_STRIKES = 8192,
-  MAX_SUSTAINS = 8192,
-  MAX_CURVE_POINTS = 160000
+export { MAX_STRIKES, MAX_SUSTAINS, MAX_CURVE_POINTS } from './schema'
 export interface Strike {
   sourceId: string
   hz: number
@@ -34,14 +46,20 @@ export interface SurfacePoint {
   speed: number
   slip: number
   load: number
+  direction?: number
 }
 export interface Stream {
-  kind: 'surface' | 'motor' | 'travel' | 'bed'
+  kind: 'surface' | 'motor' | 'travel' | 'bed' | 'friction'
   sourceId: string
   otherId?: string
   time: number
   end: number
   points: SurfacePoint[]
+  /** Production uses packed motion data in place of explicit points.
+   * Consumers read both representations through controls(stream). */
+  motion?: MotionCurve
+  material?: FrictionMaterial
+  bindingIndex?: number
   gain: number
   rough: number
   hz: number
@@ -234,10 +252,45 @@ function rotations(values: number[], hz: number, initial: Vec3) {
 type Track = {
   voice: Instrument
   b: Binding
+  index: number
   last?: { value: number; point: Vec3; delta: number; time: number }
   stream?: Stream
 }
-function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, explode?: number) {
+/** Constrained transforms are solved into Euler angles on each frame. Keep
+ * the shortest relative rotation, except for explicit winch turns. */
+function trackedRotation() {
+  const q = new Quaternion(),
+    previous = new Quaternion(),
+    angles = new Euler()
+  let total: Vec3 | undefined
+  return ([x, y, z]: Vec3) => {
+    const r = Math.PI / 180
+    q.setFromEuler(angles.set(x * r, y * r, z * r, 'XYZ'))
+    if (!total) total = [x, y, z]
+    else {
+      previous.invert().premultiply(q)
+      const { x: a, y: b, z: c, w } = previous
+      const size = Math.hypot(a, b, c)
+      if (size > 1e-12) {
+        const k = (Math.atan2(size, Math.abs(w)) * (w < 0 ? -360 : 360)) / (Math.PI * size)
+        total[0] += a * k
+        total[1] += b * k
+        total[2] += c * k
+      }
+    }
+    previous.copy(q)
+    return total
+  }
+}
+type PlanOptions = {
+  until?: number
+  audition?: string
+  frictionIndex?: number
+  explode?: number
+  production?: boolean
+  progress?: (value: number) => void
+}
+function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, options: PlanOptions) {
   const rows: Track[] = []
   const keep = new Set<string>()
   const tracks = new Map<string, typeof doc.motions>()
@@ -250,15 +303,20 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, explo
     }
   for (const id of active) {
     const voice = score.instruments.get(id)!
-    for (const b of voice.settings.bindings ?? []) {
+    for (const [index, b] of (voice.settings.bindings ?? []).entries()) {
       if (b.kind === 'collision') continue
-      rows.push({ b, voice })
+      rows.push({ b, voice, index })
       keep.add(id)
       if (b.otherId) keep.add(b.otherId)
       if (b.driveId) keep.add(b.driveId)
     }
   }
-  if (!rows.length && !tracks.has('$camera')) {
+  if (
+    !rows.length &&
+    !tracks.has('$camera') &&
+    !doc.shots?.length &&
+    !doc.constraints?.some((c) => c.enabled && c.targetId === '$camera')
+  ) {
     score.cameras.push({ time: 0, view: doc.camera })
     return
   }
@@ -272,6 +330,7 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, explo
   const phys = doc.physics
   const slim: SceneDocument = {
     ...doc,
+    ...includeMechanics(doc, keep),
     nodes: doc.nodes.filter((n) => keep.has(n.id)),
     motions: doc.motions.filter((m) => m.enabled && (m.targetId === '$camera' || keep.has(m.targetId))),
     physics: phys?.bake
@@ -281,6 +340,11 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, explo
   Object.freeze(slim.nodes)
   Object.freeze(slim.motions)
   const spins = new Map<string, ReturnType<typeof rotations>>()
+  const solved = new Map<string, ReturnType<typeof trackedRotation>>()
+  const turns = new Map(mechanicalTurns(slim).map((r) => [r.id, 'xyz'.indexOf(r.axis)]))
+  const angle = new Map<string, Vec3>()
+  for (const [id, channels] of mechanicalChannels(slim))
+    if (channels.has('rotation') && id !== '$camera') solved.set(id, trackedRotation())
   if (phys?.enabled && phys.bake)
     for (const track of slim.physics?.bake?.tracks ?? []) {
       spins.set(track.targetId, rotations(track.values, phys.bake.hz, nodes.get(track.targetId)!.rotation))
@@ -293,39 +357,51 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, explo
   for (const m of slim.motions)
     if (m.kind === 'keys' && m.targetId !== '$camera')
       for (const time of keyTimes(m)) if (time > 0 && time < score.duration) samples.add(time)
-  if (samples.size * (keep.size + rows.length) > 4500000)
+  if (samples.size * (keep.size + rows.length) > MAX_DRIVER_STEPS)
     throw Error('Too many moving sound drivers. Reduce the number of sources or render a shorter take.')
   const schedule = Array.from(samples).sort((a, b) => a - b)
-  let pointCount = 0
+  const controlsCount = samples.size * rows.filter((r) => isContinuous(r.b.kind)).length
+  if (controlsCount > MAX_MOTION_POINTS)
+    throw Error('Motion sound curves exceed three million points. Choose an earlier out point.')
+  const packed = options.production || controlsCount > MAX_CURVE_POINTS
   for (let k = 0; k < schedule.length; k++) {
     const t = schedule[k]
-    const frame = evaluate(slim, t, explode)
+    if (k % 128 === 0) options.progress?.(k / schedule.length)
+    const frame = evaluate(slim, t, options.explode)
+    requireMechanicalPose(frame, t)
     if (t === score.duration || t === score.cameras.length / 40)
       score.cameras.push({ time: t, view: frame.camera })
     if (!rows.length) continue
     const matrices = worldMatrices(slim, frame)
+    for (const [id, integrate] of solved) angle.set(id, integrate(frame.transforms.get(id)!.rotation))
     for (const row of rows) {
       const { b, voice, last } = row
       const s = voice.settings,
         id = s.targetId,
         drive = b.driveId ?? id
       const point = origin(matrices, id)
-      const pose = frame.transforms.get(drive)!
-      const property = b.property ?? (['travel', 'cross', 'turn'].includes(b.kind) ? 'position' : 'rotation')
+      const property =
+        b.property ?? (['travel', 'cross', 'turn', 'friction'].includes(b.kind) ? 'position' : 'rotation')
       const axis = 'xyz'.indexOf(b.axis ?? 'z')
+      const channel = (key: string) => {
+        const pose = frame.transforms.get(key)!
+        if (property === 'position') return pose.position[axis]
+        if (turns.get(key) === axis) return pose.rotation[axis]
+        return angle.get(key)?.[axis] ?? spins.get(key)?.(t, axis) ?? pose.rotation[axis]
+      }
       const value =
         b.kind === 'distance'
           ? dist(point, origin(matrices, b.otherId!))
           : b.kind === 'pulse'
             ? t
-            : property === 'rotation'
-              ? (spins.get(drive)?.(t, axis) ?? pose.rotation[axis])
-              : pose.position[axis]
+            : channel(drive) - (b.kind === 'friction' && b.otherId ? channel(b.otherId) : 0)
       const delta = last ? value - last.value : 0
       const velocity = last && t > last.time ? Math.abs(delta) / (t - last.time) : 0
       row.last = { time: t, point, value, delta: delta || last?.delta || 0 }
       const amp = db(b.gain)
-      if (b.kind === 'motor' || b.kind === 'travel' || b.kind === 'bed') {
+      if (b.kind === 'motor' || b.kind === 'travel' || b.kind === 'bed' || b.kind === 'friction') {
+        const friction = b.kind === 'friction'
+        const load = friction ? (b.pressure ?? 1) : 1
         if (!row.stream) {
           if (score.streams.length >= MAX_SUSTAINS) {
             score.dropped++
@@ -337,22 +413,28 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, explo
             time: 0,
             end: score.duration,
             points: [],
+            ...(packed ? { motion: new MotionCurve(schedule, load) } : {}),
+            ...(friction ? { otherId: b.otherId, material: b.material, bindingIndex: row.index } : {}),
             gain: amp * db(s.gain),
             rough: voice.body.rough,
             hz: b.note ? pitchOf(voice, b.note) : s.note ? pitchOf(voice) : 76 * 2 ** ((s.pitch ?? 0) / 12),
           }
           score.streams.push(row.stream)
         }
-        if (pointCount >= MAX_CURVE_POINTS)
-          throw Error(
-            'Motion sound curves exceed the point budget. Reduce continuous sources or timeline duration.',
-          )
         const driveScale = b.reference ?? (property === 'rotation' ? 360 : 300)
-        const speed = b.kind === 'bed' ? 1 : clamp(velocity / driveScale, 0, 6)
-        const p = { time: t, point, speed, slip: 0, load: 1 }
-        if (k === 1) row.stream.points[0].speed = speed
-        row.stream.points.push(p)
-        pointCount++
+        const filtered =
+          friction &&
+          (load === 0 || (b.direction === 'down' && delta > 0) || (b.direction === 'up' && delta < 0))
+        const speed = b.kind === 'bed' ? 1 : filtered ? 0 : clamp(velocity / driveScale, 0, 6)
+        const direction = friction ? Math.sign(delta) : 1
+        if (row.stream.motion) row.stream.motion.set(k, point, speed * direction)
+        else {
+          if (k === 1) {
+            row.stream.points[0].speed = speed
+            if (friction) row.stream.points[0].direction = direction
+          }
+          row.stream.points.push({ time: t, point, speed, slip: 0, load, ...(friction ? { direction } : {}) })
+        }
         continue
       }
       const play = (u: number) => {
@@ -414,16 +496,15 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, explo
     }
   }
 }
-export function planSound(
-  doc: SceneDocument,
-  measures: Measures = {},
-  options: { until?: number; audition?: string; explode?: number } = {},
-): Score {
+export function planSound(doc: SceneDocument, measures: Measures = {}, options: PlanOptions = {}): Score {
   const duration = options.audition
     ? Math.min(soundDuration, options.until ?? 3)
     : Math.min(options.until ?? doc.timeline.duration, doc.timeline.duration)
-  if (duration > soundDuration)
-    throw Error('Render a sound take up to 120 seconds. Shorten the project or choose an earlier range.')
+  const limit = options.production ? productionDuration : soundDuration
+  if (duration > limit + 1e-5)
+    throw Error(
+      'Render a sound take up to ' + limit + ' seconds. Shorten the project or choose an earlier range.',
+    )
   const rows = (doc.sound?.sources ?? []).map((s) => resolveVoice(doc.sound, s))
   const voices = instruments(doc, rows, measures)
   const score: Score = {
@@ -442,13 +523,53 @@ export function planSound(
     const v = voices.get(options.audition)
     if (!v) throw Error('Choose a sound source to audition.')
     score.cameras = [{ time: 0, view: doc.camera }]
+    if (options.frictionIndex !== undefined) {
+      const b = v.settings.bindings?.[options.frictionIndex]
+      if (!b || b.kind !== 'friction') throw Error('Choose a friction binding to audition.')
+      const point = doc.camera.target
+      const points = [
+        [0, 0],
+        [0.04, 0],
+        [0.21, 0.32],
+        [0.55, 0.65],
+        [0.72, 0],
+        [0.91, 0],
+        [1.14, 1.3],
+        [1.48, 0.65],
+        [1.52, -0.7],
+        [1.98, -1.2],
+        [2.25, -0.28],
+        [2.6, 0],
+        [3, 0],
+      ].map(([time, v]) => ({
+        time,
+        point,
+        speed: Math.abs(v),
+        direction: Math.sign(v),
+        slip: 0,
+        load: b.pressure ?? 1,
+      }))
+      score.streams.push({
+        kind: 'friction',
+        material: b.material,
+        bindingIndex: options.frictionIndex,
+        sourceId: options.audition,
+        time: 0,
+        end: duration,
+        points,
+        gain: db(b.gain) * db(v.settings.gain),
+        rough: v.body.rough,
+        hz: 0,
+      })
+      return score
+    }
     score.hits.push({ kind: 'audition', time: 0.015, point: doc.camera.target, strikes: [eventVoice(v, 1)] })
     return score
   }
   impulses(score, doc, active)
-  mechanisms(score, doc, active, options.explode)
+  mechanisms(score, doc, active, options)
   score.hits = score.hits.filter((h) => h.time < duration).sort((a, b) => a.time - b.time)
-  score.streams = score.streams.filter((s) => s.points.length > 0 && s.end > s.time)
+  score.streams = score.streams.filter((s) => controls(s).length > 0 && s.end > s.time)
   if (score.dropped)
     score.warnings.push(
       'Event budget exceeded. ' +

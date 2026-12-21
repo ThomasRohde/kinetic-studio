@@ -1,7 +1,17 @@
 import { z } from 'zod'
 import { idSchema, type SceneDocument } from '../core/schema'
 import { invalid } from '../core/errors'
-import { sourcePatch, presets, voiceFields, MAX_SOURCES, type SoundCommand } from '../sound/schema'
+import {
+  sourcePatch,
+  presets,
+  frictionMaterials,
+  productionDuration,
+  soundDuration,
+  voiceFields,
+  MAX_SOURCES,
+  type SoundCommand,
+} from '../sound/schema'
+import { audioPlan } from '../sound/workload'
 import { timelineActivity, reviewBindings } from '../sound/metering'
 import { tune } from '../sound/author'
 import type { AgentPorts, Result } from './ports'
@@ -11,12 +21,7 @@ const ids = z.array(idSchema).min(1).max(MAX_SOURCES)
 export const soundFields = {
   ids: ids.optional(),
   setId: idSchema.optional(),
-  patch: z
-    .looseObject({})
-    .optional()
-    .describe(
-      'Only changed sound fields. See studio_describe sound for controls, recordings and motion bindings.',
-    ),
+  patch: z.looseObject({}).optional().describe('Changed fields only. See studio_describe sound.'),
   scale: z
     .enum(['major', 'minor', 'pentatonic'])
     .optional()
@@ -87,6 +92,7 @@ export const soundQuery = z.strictObject({
       'streams',
       'levels',
       'profiles',
+      'workload',
     ])
     .default('summary'),
   ids: ids.optional(),
@@ -94,11 +100,8 @@ export const soundQuery = z.strictObject({
   offset: z.int().min(0).max(8192).default(0),
   limit: z.int().min(1).max(40).default(12),
   includeAuthored: z.boolean().optional(),
-  time: z
-    .number()
-    .min(0)
-    .optional()
-    .describe('For levels, sample the live take here. For events and streams, start here.'),
+  time: z.number().min(0).optional().describe('Levels time or start for events, streams and workload.'),
+  duration: z.number().positive().optional(),
 })
 const unavailable = { ok: false, code: 'unavailable', message: 'Sound is unavailable in this editor.' }
 function timeline(doc: SceneDocument, selectionRevision: number) {
@@ -112,7 +115,22 @@ export async function inspectSound(
   const doc = ports.preview?.() ?? ports.store.getSnapshot(),
     desk = ports.sound
   const { detail, selected, time, limit, offset } = args
-  if (detail === 'presets') return { presets }
+  if (detail === 'presets') return { presets, frictionMaterials }
+  if (detail === 'workload') {
+    if (selected || args.ids) invalid('Workload covers the whole output mix. Omit ids and selected.')
+    const plan = audioPlan(doc, { start: time, duration: args.duration })
+    const sizes = (rate: number) => {
+      const samples = Math.max(0, Math.round(plan.duration * rate))
+      return { 16: 44 + 4 * samples, 24: 44 + 6 * samples }
+    }
+    return {
+      ...timeline(doc, ports.store.selectionRevision),
+      ...plan,
+      wavBytes: { 44100: sizes(44100), 48000: sizes(48000) },
+      tip: 'Stereo WAV byte counts by sample rate and bit depth. Continuous voice-seconds include the prefix. Triggered voices are evaluated during synthesis.',
+    }
+  }
+  if (args.duration !== undefined) invalid('Use duration with workload.')
   if (!desk) return unavailable
   if (args.ids && selected) invalid('Use ids or selected.')
   const ids = selected ? doc.selection : args.ids
@@ -174,6 +192,7 @@ export async function inspectSound(
           rms: pcm.rms,
           preLimiter: pcm.inputPeak,
           compressed: pcm.over,
+          compressedFrames: pcm.compressedFrames,
           maxVoices: pcm.maxVoices,
           limited: pcm.limited,
         }
@@ -288,15 +307,10 @@ export async function inspectSound(
 }
 
 export const renderFields = {
-  start: z.number().min(0).max(120).default(0),
-  duration: z.number().min(0.001).max(120).optional(),
+  start: z.number().min(0).max(productionDuration).default(0),
+  duration: z.number().min(0.001).max(productionDuration).optional(),
   play: z.boolean().default(false).describe('Only if the user has enabled sound. Never unlocks a speaker.'),
-  inline: z
-    .boolean()
-    .default(false)
-    .describe(
-      'Up to 3 s of WAV as an audio content block. Only for clients that can process binary results outside chat.',
-    ),
+  inline: z.boolean().default(false).describe('Up to 3 s WAV. Only for audio-aware clients.'),
 }
 const request = z.strictObject(renderFields)
 export async function renderSound(
@@ -310,9 +324,10 @@ export async function renderSound(
   const doc = ports.preview?.() ?? store.getSnapshot(),
     previewId = ports.simulation?.previewId
   const selectionRevision = store.selectionRevision
-  const duration = args.duration ?? Math.min(doc.timeline.duration - start, inline ? 3 : play ? 10 : 120)
-  if (duration < 0.001 || start + duration > Math.min(120, doc.timeline.duration) + 0.00001)
-    invalid('Choose a section inside the first 120 s.')
+  const duration =
+    args.duration ?? Math.min(doc.timeline.duration - start, inline ? 3 : play ? 10 : productionDuration)
+  if (duration < 0.001 || start + duration > Math.min(productionDuration, doc.timeline.duration) + 0.00001)
+    invalid('Choose a section inside the first ' + productionDuration + ' s.')
   if ((inline && duration > 3) || (play && duration > 10))
     invalid('Limit inline previews to 3 s and playback previews to 10 s.')
   const locked = () => inline && !desk.shareClips && doc.sound?.sources.some((s) => s.clip)
@@ -330,7 +345,21 @@ export async function renderSound(
       message:
         'Ask the user to click Enable sound and unmute the mix first. Offline analysis works without playback.',
     }
-  const pcm = await desk.render(doc, { rate: 48000, signal, start, duration })
+  const budget = AbortSignal.timeout(90000)
+  const options = { rate: 48000 as const, signal: AbortSignal.any([signal, budget]), start, duration }
+  const run = async () => {
+    try {
+      return duration > soundDuration ? await desk.measure(doc, options) : await desk.render(doc, options)
+    } catch (error) {
+      if (!signal.aborted && budget.aborted)
+        throw new DOMException(
+          'Sound measurement exceeded 90 s. Choose a shorter section or use project_export format wav for a background job.',
+          'TimeoutError',
+        )
+      throw error
+    }
+  }
+  const pcm = await run()
   const info = {
     ok: true,
     ...timeline(doc, selectionRevision),
@@ -338,13 +367,17 @@ export async function renderSound(
     start,
     duration,
     rate: pcm.rate,
-    samples: pcm.left.length,
+    samples: 'samples' in pcm ? pcm.samples : pcm.left.length,
     energy: pcm.energy,
     peak: pcm.peak,
     rms: pcm.rms,
     preLimiter: pcm.inputPeak,
     compressed: pcm.over,
+    compressedFrames: pcm.compressedFrames,
     maxVoices: pcm.maxVoices,
+    voiceSeconds: pcm.seconds,
+    limited: pcm.limited,
+    activeChannels: pcm.channels.filter((channel) => channel.peak > 0).length,
     loudest: pcm.channels
       .slice()
       .sort((a, b) => b.peak - a.peak)
@@ -354,7 +387,7 @@ export async function renderSound(
     inline,
   }
   let data = ''
-  if (inline) {
+  if (inline && 'left' in pcm) {
     const { encodeWav } = await import('../render/audio')
     const bytes = new Uint8Array(await encodeWav(pcm.left, pcm.right, pcm.rate).arrayBuffer())
     let binary = ''
@@ -371,7 +404,7 @@ export async function renderSound(
     locked()
   )
     return { ok: false, code: 'stale', message: 'The sound changed during rendering. Inspect it again.' }
-  if (play) desk.preview(pcm)
+  if (play && 'left' in pcm) desk.preview(pcm)
   return inline
     ? {
         content: [

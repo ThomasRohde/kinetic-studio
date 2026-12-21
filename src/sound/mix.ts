@@ -1,15 +1,16 @@
-import { baseRate as R, type Mix } from './schema'
+import { baseRate as R, MAX_VOICES, type Mix } from './schema'
 import { clamp, db } from './materials'
-import { lerp, type Hit, type Score, type Stream, type SurfacePoint } from './events'
-import { Pickup, motor, sampleVoice, sampleIndex } from './sdt'
+import { lerp, type Score } from './events'
+import { sampleIndex, type MonoReader } from './sdt'
 import type { Camera, Vec3 } from '../core/schema'
+import type { Stems, Segment } from './voices'
+import { cursor } from './curves'
+import { delivery, type Block, type Range } from './resample'
 
-export const MAX_VOICES = 40
-export const MAX_VOICE_SECONDS = 480
+export { MAX_VOICES } from './schema'
+export { generate, type Bank, type Stems } from './voices'
+export { section } from './resample'
 export const meterRate = 25
-export type Bank = Map<string, Float32Array>
-type Segment = { offset: number; data: Float32Array; id: string; point: Vec3; path?: SurfacePoint[] }
-export type Stems = { parts: Segment[]; limited: number; seconds: number; maxVoices: number }
 export type AudioResult = {
   energy?: ReturnType<typeof import('./metering').energy>
   left: Float32Array
@@ -19,79 +20,18 @@ export type AudioResult = {
   rms: number
   inputPeak: number
   over: number
+  /** Stereo sample frames above the linked soft knee. */
+  compressedFrames?: number
   limited: number
   maxVoices: number
   seconds: number
   channels: { id: string; peak: number; levels: Float32Array }[]
 }
-export function generate(
-  score: Score,
-  module: WebAssembly.Module,
-  mix: Mix,
-  bank: Bank = new Map(),
-  progress?: (f: number) => void,
-): Stems {
-  const kernel = new Pickup(module)
-  const parts: Segment[] = []
-  let limited = 0,
-    seconds = 0,
-    maxVoices = 0,
-    work = 0
-  const active: number[] = []
-  const cues: ({ time: number; hit: Hit } | { time: number; stream: Stream })[] = [
-    ...score.hits.map((hit) => ({ time: hit.time, hit })),
-    ...score.streams.map((stream) => ({ time: stream.time, stream })),
-  ]
-  cues.sort((a, b) => a.time - b.time)
-  for (const cue of cues) {
-    const { time } = cue
-    if (work++ % 16 === 0) progress?.(work / cues.length)
-    for (let i = active.length - 1; i >= 0; i--) if (active[i] <= time) active.splice(i, 1)
-    const produce = (id: string, point: Vec3, render: () => Float32Array, path?: SurfacePoint[]) => {
-      if (seconds >= MAX_VOICE_SECONDS || active.length >= MAX_VOICES) {
-        limited++
-        return
-      }
-      const data = render()
-      if (!data.length) return
-      if (seconds + data.length / R > MAX_VOICE_SECONDS) {
-        limited++
-        return
-      }
-      parts.push({ offset: sampleIndex(time), data, id, point, path })
-      active.push(time + data.length / R)
-      maxVoices = Math.max(maxVoices, active.length)
-      seconds += data.length / R
-    }
-    const seed = (mix.seed ?? 45985) ^ Math.imul(Math.round(time * 1000000), 2654435761)
-    if ('hit' in cue) {
-      const { hit } = cue
-      for (const v of hit.strikes) {
-        const id = v.sourceId,
-          inst = score.instruments.get(id)!,
-          clip = inst.settings.clip
-        if (clip)
-          produce(id, hit.point, () =>
-            sampleVoice(bank.get(clip.assetId)!, inst, v.strength, score.duration - time),
-          )
-        if (!clip || clip.layer) produce(id, hit.point, () => kernel.strike(hit, v, inst, seed))
-      }
-    } else {
-      const { stream: s } = cue,
-        inst = score.instruments.get(s.sourceId)!,
-        clip = inst.settings.clip
-      const put = (fn: () => Float32Array) => produce(s.sourceId, s.points[0].point, fn, s.points)
-      const driven = s.kind === 'motor' || s.kind === 'travel'
-      if (driven && !s.points.some((p) => p.speed > 1e-8)) continue
-      if (clip && s.kind !== 'surface')
-        put(() => sampleVoice(bank.get(clip.assetId)!, inst, s.gain, s.end - s.time, driven ? s : undefined))
-      if (!clip || clip.layer || s.kind === 'surface') {
-        if (s.kind === 'motor' || s.kind === 'bed') put(() => motor(s, seed))
-        else put(() => kernel.surface(s, inst, seed))
-      }
-    }
-  }
-  return { parts, limited, seconds, maxVoices }
+type Statistics = Omit<AudioResult, 'energy' | 'left' | 'right' | 'rate'>
+type RenderControl = {
+  blockSize?: number
+  strict?: boolean
+  progress?: (value: number) => void
 }
 
 function cameraAt(views: Score['cameras'], t: number): Camera {
@@ -138,198 +78,235 @@ const reflections = [
   [0.2911, 0.009],
   [0.363, 0.006],
 ]
-function finish(left: Float32Array, right: Float32Array, mix: Mix, first: number, last: number) {
-  const count = left.length
-  const room = mix.room ?? 0.22
-  if (room) {
-    // Causal early reflections. Reverse iteration preserves dry inputs and
-    // requires no second stereo pair. No feedback into the start of the movie.
-    for (const [d, amp] of reflections) {
-      const lag = sampleIndex(d),
-        fac = amp * room * 1.75
-      if (lag % 2) {
-        for (let i = count - 1; i >= lag; i--) {
-          left[i] += right[i - lag] * fac
-          right[i] += left[i - lag] * fac
+
+/** Each tap reads the input of that stage, before its own delayed copy.
+ * A short circular buffer per tap reproduces the previous whole-take
+ * reverse traversal, including cross-channel paths and their tails. */
+function roomStage(room: number) {
+  const taps = room
+    ? reflections.map(([d, amp]) => {
+        const lag = sampleIndex(d)
+        return { lag, fac: amp * room * 1.75, l: new Float32Array(lag), r: new Float32Array(lag), cursor: 0 }
+      })
+    : []
+  return (left: Float32Array, right: Float32Array) => {
+    for (const tap of taps) {
+      const { l, r, fac, lag } = tap
+      let k = tap.cursor
+      for (let i = 0; i < left.length; i++) {
+        const a = left[i],
+          b = right[i]
+        left[i] += l[k] * fac
+        right[i] += r[k] * fac
+        l[k] = lag % 2 ? b : a
+        r[k] = lag % 2 ? a : b
+        if (++k === lag) k = 0
+      }
+      tap.cursor = k
+    }
+  }
+}
+
+function spatialVoice(
+  score: Score,
+  segment: Segment,
+  voice: MonoReader,
+  length: number,
+  envelope: Float32Array,
+  first: number,
+  last: number,
+  space: number,
+  view?: Camera,
+) {
+  const { offset, point, path } = segment
+  const stationary = !path && (view || score.cameras.length === 1)
+  const position = path && cursor(path)
+  function gains(i: number) {
+    const t = (offset + i) / R
+    let at = point
+    if (position) {
+      const { a, b, u } = position.seek(t)
+      at = a === b ? a.point : lerp(a.point, b.point, u)
+    }
+    return stereo(view ?? cameraAt(score.cameras, t), at, space)
+  }
+  let [l, r] = gains(0)
+  let i = 0,
+    until = 0,
+    dl = 0,
+    dr = 0
+  return (start: number, left: Float32Array, right: Float32Array, scratch: Float32Array) => {
+    const stop = Math.min(length, start + left.length - offset)
+    const begin = i
+    voice.read(scratch.subarray(0, stop - begin))
+    while (i < stop) {
+      // Pan ramps stay anchored at this voice's original attack. A worker
+      // request can end anywhere inside a ramp without moving its endpoints.
+      if (i === until) {
+        until = Math.min(length, i + 384)
+        const [a, b] = stationary ? [l, r] : gains(until)
+        dl = (a - l) / (until - i)
+        dr = (b - r) / (until - i)
+      }
+      const end = Math.min(stop, until)
+      for (; i < end; i++) {
+        const j = offset + i,
+          s = scratch[i - begin]
+        left[j - start] += l * s
+        right[j - start] += r * s
+        if (j >= first && j < last) {
+          const cell = Math.floor((j - first) / (R / meterRate))
+          envelope[cell] = Math.max(envelope[cell], Math.abs(s) * Math.max(l, r))
         }
-      } else {
-        for (let i = count - 1; i >= lag; i--) {
-          left[i] += left[i - lag] * fac
-          right[i] += right[i - lag] * fac
-        }
+        l += dl
+        r += dr
       }
     }
+    return i < length
   }
+}
+
+/** Pull-based, deterministic stereo mixer. Work for the next block begins
+ * only when its consumer asks for it. No timeline-length dry arrays and
+ * no resets of oscillators, controls or spatial and room history. */
+export function* mixBlocks(
+  score: Score,
+  stems: Stems,
+  mix: Mix = {},
+  view?: Camera,
+  range?: Range,
+  control: RenderControl = {},
+): Generator<Block, Statistics> {
+  const blockSize = control.blockSize ?? 12000
+  if (!Number.isInteger(blockSize) || blockSize < 1 || blockSize > R)
+    throw Error('Choose an audio block from one sample through one second.')
+  const n = sampleIndex(score.duration)
+  const { first, last, add } = delivery(n, range ?? { rate: R, start: 0, duration: score.duration })
+  const room = roomStage(mix.room ?? 0.22)
   const gain = mix.mute ? 0 : db(mix.gain ?? -1.5)
-  let peak = 0,
+  const levels = new Map<string, Float32Array>()
+  const scratch = new Float32Array(blockSize)
+  const ends: number[] = []
+  let playing: ReturnType<typeof spatialVoice>[] = []
+  let next = 0,
+    limited = 0,
+    maxVoices = 0,
+    seconds = 0,
     inputPeak = 0,
     over = 0,
-    sum = 0
-  for (let i = 0; i < count; i++) {
-    const k = gain * Math.min(1, i / 50, (count - 1 - i) / 480)
-    const l = left[i] * k,
-      r = right[i] * k
-    const raw = Math.max(Math.abs(l), Math.abs(r))
-    if (!Number.isFinite(raw))
-      throw Error('An unstable voice exceeded the audio range. Reduce the pitch or level.')
-    if (i >= first && i < last) {
-      inputPeak = Math.max(inputPeak, raw)
-      if (raw > 1) over++
+    compressedFrames = 0,
+    peak = 0,
+    sum = 0,
+    count = 0
+  for (let base = 0; base < n; base += blockSize) {
+    const stop = Math.min(n, base + blockSize)
+    const left = new Float32Array(stop - base),
+      right = new Float32Array(stop - base)
+    playing = playing.filter((play) => play(base, left, right, scratch))
+    // Same cue order and Float32 summation as in a one-shot render.
+    while (next < stems.parts.length && stems.parts[next].offset < stop) {
+      const part = stems.parts[next++]
+      const { id, offset } = part
+      for (let j = ends.length - 1; j >= 0; j--) if (ends[j] <= offset) ends.splice(j, 1)
+      if (ends.length >= MAX_VOICES) {
+        if (control.strict)
+          throw Error(
+            'More than ' +
+              MAX_VOICES +
+              ' simultaneous voices at ' +
+              (offset / R).toFixed(3) +
+              ' s. Shorten overlapping decays or separate the cues.',
+          )
+        limited++
+        continue
+      }
+      const voice = part.open()
+      const length = Math.min(n - offset, voice.length)
+      if (length <= 0) continue
+      ends.push(offset + length)
+      const from = Math.max(first, offset),
+        to = Math.min(last, offset + length)
+      if (to > from) {
+        seconds += (to - from) / R
+        maxVoices = Math.max(maxVoices, ends.filter((t) => t > from).length)
+      }
+      let envelope = levels.get(id)
+      if (!envelope) {
+        envelope = new Float32Array(Math.ceil((last - first) / (R / meterRate)))
+        levels.set(id, envelope)
+      }
+      const play = spatialVoice(score, part, voice, length, envelope, first, last, mix.spatial ?? 0.95, view)
+      if (play(base, left, right, scratch)) playing.push(play)
     }
-    // Linked stereo soft knee, flat below -5 dB. The reconstructed movie
-    // gets additional headroom for intersample peaks and lossy encoding.
-    const post = raw <= 0.56 ? raw : 0.56 + 0.302 * Math.tanh((raw - 0.56) / 0.302)
-    const factor = raw ? post / raw : 1
-    left[i] = l * factor
-    right[i] = r * factor
-    peak = Math.max(peak, post)
-    sum += left[i] * left[i] + right[i] * right[i]
+    room(left, right)
+    for (let i = 0; i < left.length; i++) {
+      const frame = base + i
+      const k = gain * Math.min(1, frame / 50, (n - 1 - frame) / 480)
+      const l = left[i] * k,
+        r = right[i] * k
+      const raw = Math.max(Math.abs(l), Math.abs(r))
+      if (!Number.isFinite(raw))
+        throw Error('An unstable voice exceeded the audio range. Reduce the pitch or level.')
+      if (frame >= first && frame < last) {
+        inputPeak = Math.max(inputPeak, raw)
+        if (raw > 1) over++
+        if (raw > 0.56) compressedFrames++
+      }
+      const post = raw <= 0.56 ? raw : 0.56 + 0.302 * Math.tanh((raw - 0.56) / 0.302)
+      const factor = raw ? post / raw : 1
+      left[i] = l * factor
+      right[i] = r * factor
+      if (!range) peak = Math.max(peak, post)
+    }
+    const block = add(base, left, right)
+    control.progress?.(stop / n)
+    if (!block) continue
+    for (let i = 0; i < block.left.length; i++) {
+      const l = block.left[i],
+        r = block.right[i]
+      if (range) peak = Math.max(peak, Math.abs(l), Math.abs(r))
+      sum += l * l + r * r
+    }
+    count += block.left.length
+    yield block
   }
-  return { peak, inputPeak, over, rms: Math.sqrt(sum / (2 * count)) }
+  const channels = Array.from(levels, ([id, levels]) => ({ id, levels, peak: Math.max(...levels) })).filter(
+    (c) => !range || c.peak > 0,
+  )
+  return {
+    peak,
+    rms: Math.sqrt(sum / (2 * count)),
+    inputPeak,
+    over,
+    compressedFrames,
+    limited,
+    maxVoices,
+    seconds,
+    channels,
+  }
 }
+
+/** Only short monitor buffers and inspection windows collect a PCM pair.
+ * Movie and WAV exports consume mixBlocks directly. */
 export function mixdown(
   score: Score,
   stems: Stems,
   mix: Mix = {},
   view?: Camera,
-  range?: { start: number; duration: number; rate: number },
+  range?: Range,
+  control?: RenderControl,
 ): AudioResult {
-  const n = sampleIndex(score.duration)
-  // The renderer generates the prefix through the requested out point to
-  // retain tails. Meter only the requested section, including active voices
-  // sustained across the in point.
-  const first = sampleIndex(range?.start ?? 0)
-  const last = range ? Math.min(n, first + sampleIndex(range.duration)) : n
-  if (first < 0 || last <= first || !Number.isSafeInteger(last))
-    throw Error('Choose a non-empty sound range inside the timeline.')
-  const ends: number[] = []
-  let maxVoices = 0,
-    seconds = 0
-  const left = new Float32Array(n),
-    right = new Float32Array(n)
-  const levels = new Map<string, Float32Array>()
-  const space = mix.spatial ?? 0.95,
-    levelWidth = R / meterRate
-  for (const { data, offset, id, point, path } of stems.parts) {
-    let envelope = levels.get(id)
-    if (!envelope) {
-      envelope = new Float32Array(Math.ceil((last - first) / levelWidth))
-      levels.set(id, envelope)
-    }
-    const end = Math.min(n - offset, data.length)
-    const from = Math.max(first, offset)
-    const to = Math.min(last, offset + end)
-    if (to > from) {
-      for (let j = ends.length - 1; j >= 0; j--) if (ends[j] <= from) ends.splice(j, 1)
-      ends.push(to)
-      seconds += (to - from) / R
-      maxVoices = Math.max(maxVoices, ends.length)
-    }
-    const stationary = !path && (view || score.cameras.length === 1)
-    let k = 0
-    function gains(i: number) {
-      const t = (offset + i) / R
-      let pos = point
-      if (path) {
-        while (k + 1 < path.length && path[k + 1].time <= t) k++
-        const a = path[k],
-          b = path[k + 1]
-        pos = b ? lerp(a.point, b.point, clamp((t - a.time) / (b.time - a.time))) : a.point
-      }
-      return stereo(view ?? cameraAt(score.cameras, t), pos, space)
-    }
-    let [l, r] = gains(0)
-    for (let i = 0; i < end;) {
-      const until = Math.min(end, i + 384)
-      const [a, b] = stationary ? [l, r] : gains(until)
-      const dl = (a - l) / (until - i),
-        dr = (b - r) / (until - i)
-      for (; i < until; i++) {
-        const j = offset + i,
-          s = data[i],
-          cell = Math.floor((j - first) / levelWidth)
-        left[j] += l * s
-        right[j] += r * s
-        if (cell >= 0 && j < last) envelope[cell] = Math.max(envelope[cell], Math.abs(s) * Math.max(l, r))
-        l += dl
-        r += dr
-      }
-    }
+  const rate = range?.rate ?? R
+  const frames = Math.round((range?.duration ?? score.duration) * rate)
+  const blocks = mixBlocks(score, stems, mix, view, range, control)
+  let result = blocks.next()
+  const left = new Float32Array(frames),
+    right = new Float32Array(frames)
+  while (!result.done) {
+    const b = result.value
+    left.set(b.left, b.offset)
+    right.set(b.right, b.offset)
+    result = blocks.next()
   }
-  const channels = Array.from(levels, ([id, levels]) => ({ id, levels, peak: Math.max(...levels) })).filter(
-    (c) => !range || c.peak > 0,
-  )
-  const result = {
-    left,
-    right,
-    rate: R,
-    ...finish(left, right, mix, first, last),
-    limited: stems.limited,
-    maxVoices,
-    seconds,
-    channels,
-  }
-  return range ? { ...result, ...section(result, range.rate, range.start, range.duration) } : result
-}
-// Output sample clocks other than 48 kHz use band-limited interpolation.
-// Always render from t=0 before cropping, preserving excitation and tails.
-export function section(
-  audio: AudioResult,
-  rate: number,
-  start: number,
-  duration: number,
-): Pick<AudioResult, 'left' | 'right' | 'rate' | 'peak' | 'rms'> {
-  const size = Math.round(duration * rate),
-    first = sampleIndex(start)
-  if (rate === R && first === 0 && size === audio.left.length) return audio
-  if (
-    !Number.isSafeInteger(size) ||
-    size <= 0 ||
-    first < 0 ||
-    first + sampleIndex(duration) > audio.left.length + 1
-  )
-    throw Error('Choose a non-empty sound range inside the timeline.')
-  const left = new Float32Array(size),
-    right = new Float32Array(size)
-  if (rate === R) {
-    left.set(audio.left.subarray(first, first + size))
-    right.set(audio.right.subarray(first, first + size))
-  } else {
-    const filters = Array.from({ length: 512 }, (_, p) => {
-      const weights = new Float32Array(24)
-      let sum = 0
-      for (let i = 0; i < 24; i++) {
-        const delta = i - 11 - p / 512,
-          x = ((Math.PI * delta * rate) / R) * 0.96
-        const w = (x === 0 ? 1 : Math.sin(x) / x) * (0.5 + 0.5 * Math.cos((Math.PI * delta) / 12))
-        weights[i] = w
-        sum += w
-      }
-      return weights.map((w) => w / sum)
-    })
-    for (let i = 0; i < size; i++) {
-      const p = first + (i * R) / rate,
-        j = Math.floor(p),
-        w = filters[Math.min(511, Math.floor(512 * (p - j)))]
-      let l = 0,
-        r = 0
-      for (let u = 0; u < 24; u++) {
-        const index = j + u - 11
-        if (index < 0 || index >= audio.left.length) continue
-        l += audio.left[index] * w[u]
-        r += audio.right[index] * w[u]
-      }
-      left[i] = clamp(l, -0.96, 0.96)
-      right[i] = clamp(r, -0.96, 0.96)
-    }
-  }
-  let peak = 0,
-    sum = 0
-  for (let i = 0; i < size; i++) {
-    const l = left[i],
-      r = right[i]
-    peak = Math.max(peak, Math.abs(l), Math.abs(r))
-    sum += l * l + r * r
-  }
-  return { rate, left, right, peak, rms: Math.sqrt(sum / (2 * size)) }
+  return { left, right, rate, ...result.value }
 }

@@ -1,8 +1,7 @@
-import * as T from 'three'
 import {
   AudioBufferSource,
-  BufferTarget,
-  CanvasSource,
+  VideoSampleSource,
+  VideoSample,
   canEncodeAudio,
   getFirstEncodableVideoCodec,
   Mp4OutputFormat,
@@ -10,35 +9,36 @@ import {
   Quality,
   WebMOutputFormat,
 } from 'mediabunny'
-import { evaluate, type SceneDocument } from '../core'
-import { baseRate, soundDuration } from '../sound/schema'
+import type { SceneDocument } from '../core'
+import { baseRate } from '../sound/schema'
+import type { SoundDesk } from '../sound/desk'
+import { moviePlan, movieClock, storageAdvice, type MovieRange } from '../cinema/workload'
+import { movieSink, type MovieSink } from '../cinema/output'
+import { captureFilm, filmFrames } from '../cinema/frames'
+import type { Film } from '../cinema/stage'
 import type { StereoPcm } from './audio'
-import { cloneAssembly } from './glb'
-import { assignPose } from './assembly'
-import { LightStage } from './lights'
-import { focusDepth } from './lens'
-import { Rig } from './rig'
-import { machined } from './finish'
 import type { Viewport } from './viewport'
 
-const maxMovieBytes = 160 * 1024 * 1024
-const sizeLimit = 'Movie exceeds 160 MiB. Choose Compact, reduce the width or shorten the timeline.'
-
 export type MovieContainer = 'auto' | 'mp4' | 'webm'
-export type VideoOptions = {
-  container?: MovieContainer
-  compact?: boolean
-  sound?: (signal: AbortSignal, progress: (value: number) => void) => Promise<StereoPcm>
-}
+export type VideoOptions = Omit<MovieRange, 'includeSound'> &
+  Pick<Film, 'background' | 'camera' | 'quality'> & {
+    container?: MovieContainer
+    /** null pins the project timeline. Omission samples the live override. */
+    explode?: number | null
+    audio?: Pick<SoundDesk, 'stream'>
+    /** Compatibility for callers already holding a short PCM mix. */
+    sound?: (signal: AbortSignal, progress: (value: number) => void) => Promise<StereoPcm>
+  }
 
 async function encoders(
   options: VideoOptions,
   video: { width: number; height: number; frameRate: number; quality: Quality },
   audio: Quality,
 ) {
-  if (typeof VideoEncoder === 'undefined')
+  const withSound = !!(options.audio || options.sound)
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined')
     throw Error('This browser does not support WebCodecs video encoding. Try animated GLB and WAV.')
-  if (options.sound && (typeof AudioEncoder === 'undefined' || typeof AudioBuffer === 'undefined'))
+  if (withSound && (typeof AudioEncoder === 'undefined' || typeof AudioBuffer === 'undefined'))
     throw Error(
       'This browser cannot encode movie sound. Export WAV, or clear Include sound for a silent movie.',
     )
@@ -46,7 +46,7 @@ async function encoders(
     if (options.container && options.container !== 'auto' && options.container !== ext) continue
     const audioCodec: 'aac' | 'opus' = ext === 'mp4' ? 'aac' : 'opus'
     if (
-      options.sound &&
+      withSound &&
       !(await canEncodeAudio(audioCodec, {
         numberOfChannels: 2,
         sampleRate: baseRate,
@@ -57,8 +57,8 @@ async function encoders(
     const codec = await getFirstEncodableVideoCodec(ext === 'mp4' ? ['avc'] : ['vp9', 'vp8'], video)
     if (codec) return { ext, codec, audioCodec } as const
   }
-  const mp4 = options.sound ? 'MP4 with AAC' : 'MP4'
-  const webm = options.sound ? 'WebM with Opus' : 'WebM'
+  const mp4 = withSound ? 'MP4 with AAC' : 'MP4'
+  const webm = withSound ? 'WebM with Opus' : 'WebM'
   const format = options.container === 'mp4' ? mp4 : options.container === 'webm' ? webm : mp4 + ' or ' + webm
   const alternate =
     options.container === 'mp4'
@@ -71,10 +71,75 @@ async function encoders(
       format +
       ' at these settings. ' +
       alternate +
-      (options.sound
-        ? ', export WAV, or clear Include sound for a silent movie.'
-        : ' or export animated GLB.'),
+      (withSound ? ', export WAV, or clear Include sound for a silent movie.' : ' or export animated GLB.'),
   )
+}
+
+async function* soundtrack(
+  doc: SceneDocument,
+  options: VideoOptions,
+  plan: ReturnType<typeof moviePlan>,
+  signal: AbortSignal,
+  progress: (value: number) => void,
+): AsyncGenerator<StereoPcm, void> {
+  const { start, duration } = plan
+  if (options.audio) {
+    yield* options.audio.stream(doc, {
+      signal,
+      rate: baseRate,
+      start,
+      duration,
+      view: options.camera,
+      explode: options.explode,
+      progress,
+    })
+    return
+  }
+  const mix = await options.sound!(signal, progress)
+  if (
+    !mix ||
+    mix.rate !== baseRate ||
+    mix.left.length !== mix.right.length ||
+    mix.left.length !== Math.round(duration * baseRate)
+  )
+    throw Error('The rendered stereo mix does not match the movie timeline. Render the sound again.')
+  for (let i = 0; i < mix.left.length; i += baseRate / 4)
+    yield {
+      rate: baseRate,
+      left: mix.left.subarray(i, i + baseRate / 4),
+      right: mix.right.subarray(i, i + baseRate / 4),
+    }
+}
+
+// Treat a stalled codec as a failed job. The deadline is per operation,
+// independent of the total sequence length or hardware render speed.
+function encoding<T>(work: Promise<T>, signal: AbortSignal) {
+  return new Promise<T>((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', cancel)
+    }
+    const cancel = () => {
+      done()
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      done()
+      reject(Error('The encoder stopped responding. Retry with another format or a smaller resolution.'))
+    }, 120000)
+    signal.addEventListener('abort', cancel, { once: true })
+    work.then(
+      (value) => {
+        done()
+        resolve(value)
+      },
+      (error) => {
+        done()
+        reject(error)
+      },
+    )
+    if (signal.aborted) cancel()
+  })
 }
 
 /** Isolated render, deterministic timestamps. Concurrent edits to the live viewport
@@ -88,164 +153,185 @@ export async function video(
   options: VideoOptions = {},
 ) {
   signal.throwIfAborted()
-  const { duration, fps } = doc.timeline
-  // Avoid a zero-length final frame from e.g. 1.1 * 100 = 110.00000000000001.
-  const frames = Math.ceil(duration * fps - 1e-8)
-  if (frames > 1800) throw Error('Use a shorter timeline or lower fps to stay within 1,800 frames.')
-  if (options.sound && duration > soundDuration)
-    throw Error('Shorten the timeline to ' + soundDuration + ' seconds for sound, or clear Include sound.')
-  const height = Math.max(2, 2 * Math.round(width / view.rig.aspect / 2))
-  if (height > 2160)
-    throw Error('Widen your viewport or reduce the export width. Maximum height is 2,160 px.')
-  const bitrate = Math.round(
-    options.compact
-      ? Math.min(9e6, Math.max(1e6, width * height * fps * 0.1))
-      : Math.min(21e6, Math.max(3e6, width * height * fps * 0.23)),
-  )
-  const audioRate = options.compact ? 128000 : 192000
-  if ((duration * (bitrate + (options.sound ? audioRate : 0))) / 8 > maxMovieBytes) throw Error(sizeLimit)
-
-  const { basis, anchors, dispose } = cloneAssembly(view.model)
-  const { explode } = view.timeline()
-  const stageBox = view.model.stage(doc, explode)
-  let renderer: T.WebGLRenderer | undefined, camera: Rig | undefined, lights: LightStage | undefined
-  let output: Output | undefined
-  const cancel = () => {
-    if (output?.state === 'started') void output.cancel().catch(() => {})
-  }
-  let encoded = 0
+  const includeSound = !!(options.audio || options.sound)
+  const plan = moviePlan(doc, width, { ...options, includeSound })
+  if (plan.blockers.length) throw Error(plan.blockers[0])
+  const { height, duration, fps, frames, bitrate, audioRate } = plan
+  progress(0, 'Checking encoders')
+  const film = captureFilm(view, doc, width, height, options)
+  const stop = new AbortController()
+  const job = AbortSignal.any([stop.signal, signal])
+  let output: Output | undefined,
+    sink: MovieSink | undefined,
+    stage: ReturnType<typeof filmFrames> | undefined
+  let audio: ReturnType<typeof soundtrack> | undefined
+  let encoded = 0,
+    videoPackets = 0,
+    audioPackets = 0,
+    initial = true
   function count(packet: { byteLength: number }) {
     encoded += packet.byteLength
-    if (encoded > maxMovieBytes) throw Error(sizeLimit)
+    if (sink && encoded > sink.limit)
+      throw Error(
+        sink.storage === 'file'
+          ? 'Movie exceeds 4 GiB. Choose Compact or a shorter range.'
+          : 'Movie exceeds the 160 MiB memory limit. ' + storageAdvice,
+      )
   }
   try {
-    progress(0, 'Checking encoders')
+    // Capture sound diagnostics before the first await. At most one quarter
+    // second of PCM can be waiting while codecs and storage are provisioned.
+    if (includeSound)
+      audio = soundtrack(doc, { ...options, explode: film.explode ?? null }, plan, job, (f) => {
+        if (initial) progress(0.02 * f, 'Rendering sound')
+      })
+    let pending = audio?.next()
+    pending?.catch(() => {})
     const quality = new Quality({ bitrate })
-    const audioQuality = new Quality({ bitrate: audioRate })
-    const { ext, codec, audioCodec } = await encoders(
-      options,
-      { width, height, frameRate: fps, quality },
-      audioQuality,
+    const audioQuality = new Quality({ bitrate: audioRate || 192000 })
+    const { ext, codec, audioCodec } = await encoding(
+      encoders(options, { width, height, frameRate: fps, quality }, audioQuality),
+      job,
     )
-    signal.throwIfAborted()
-    const mix = await options.sound?.(signal, (p) => progress(p * 0.15, 'Rendering sound'))
-    signal.throwIfAborted()
-    if (
-      options.sound &&
-      (!mix ||
-        mix.rate !== baseRate ||
-        mix.left.length !== mix.right.length ||
-        Math.abs(mix.left.length - duration * baseRate) > 1)
-    )
-      throw Error('The rendered stereo mix does not match the movie timeline. Render the sound again.')
-
-    const root = basis.children[0]
-    root.traverseVisible((o) => {
-      if (o instanceof T.Mesh)
-        for (const m of [o.material].flat()) if (m instanceof T.MeshStandardMaterial) machined(m)
-    })
-    const scene = new T.Scene()
-    scene.add(root)
-    renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
-    renderer.setSize(width, height, false)
-    renderer.toneMapping = view.renderer.toneMapping
-    renderer.toneMappingExposure = view.renderer.toneMappingExposure
-    camera = new Rig(
-      renderer.domElement,
-      () => {},
-      () => {},
-    )
-    lights = new LightStage(scene, renderer)
-    const target = new BufferTarget()
+    job.throwIfAborted()
+    sink = await movieSink(plan, job)
+    job.throwIfAborted()
     output = new Output({
-      format: ext === 'mp4' ? new Mp4OutputFormat() : new WebMOutputFormat(),
-      target,
+      format: ext === 'mp4' ? new Mp4OutputFormat({ fastStart: false }) : new WebMOutputFormat(),
+      target: sink.target,
     })
-    const source = new CanvasSource(renderer.domElement, { codec, quality, onEncodedPacket: count })
-    // Setting frameRate snaps *all* durations to whole frames, including a partial last frame.
+    const source = new VideoSampleSource({
+      codec,
+      quality,
+      onEncodedPacket: (p) => {
+        videoPackets++
+        count(p)
+      },
+    })
+    // Frame-rate snapping would extend a fractional final frame.
     output.addVideoTrack(source, Math.abs(duration * fps - frames) < 1e-8 ? { frameRate: fps } : {})
-    let packets = 0
-    // Warm up AAC before frame zero. Some encoders attenuate the first ~10 ms
-    // even after delay compensation. MP4 carries the negative start as an edit list.
+    // Warm up AAC before frame zero. MP4 carries negative priming as an edit list.
     const prefix = audioCodec === 'aac' ? 2048 : 0
     const track =
-      mix &&
+      audio &&
       new AudioBufferSource(
         {
           codec: audioCodec,
           quality: audioQuality,
-          onEncodedPacket: (packet) => {
-            count(packet)
-            packets++
+          onEncodedPacket: (p) => {
+            audioPackets++
+            count(p)
           },
         },
         { startTimestamp: -prefix / baseRate },
       )
     if (track) output.addAudioTrack(track)
-    const stage =
-      'Encoding ' + ext.toUpperCase() + (track ? ' + ' + (audioCodec === 'aac' ? 'AAC' : 'Opus') : '')
-    const start = mix ? 0.15 : 0
-    progress(start, stage)
-    signal.throwIfAborted()
-    signal.addEventListener('abort', cancel)
-    await output.start()
-    signal.throwIfAborted()
+    await encoding(output.start(), job)
     if (track && prefix)
-      await track.add(new AudioBuffer({ numberOfChannels: 2, length: prefix, sampleRate: baseRate }))
+      await encoding(
+        track.add(new AudioBuffer({ numberOfChannels: 2, length: prefix, sampleRate: baseRate })),
+        job,
+      )
+    const format = ext.toUpperCase() + (track ? ' + ' + (audioCodec === 'aac' ? 'AAC' : 'Opus') : '')
+    stage = filmFrames(film, job)
+    const samples = Math.round(duration * baseRate)
     let cursor = 0
+
     for (let i = 0; i < frames; i++) {
-      signal.throwIfAborted()
-      const end = Math.min(duration, (i + 1) / fps)
-      // Consecutive buffers let Mediabunny compensate codec priming once. Interleave
-      // by sample index, without rounding each video frame to a number of audio samples.
-      if (track && mix) {
-        while (cursor < mix.left.length && cursor < end * baseRate) {
-          const next = Math.min(mix.left.length, cursor + baseRate / 4)
-          const block = new AudioBuffer({ numberOfChannels: 2, length: next - cursor, sampleRate: baseRate })
-          block.getChannelData(0).set(mix.left.subarray(cursor, next))
-          block.getChannelData(1).set(mix.right.subarray(cursor, next))
-          await track.add(block)
-          signal.throwIfAborted()
-          cursor = next
+      job.throwIfAborted()
+      const { time, pts, end } = movieClock(plan, i)
+      // Interleave on absolute sample indices. Never round each frame to
+      // its own number of samples. A partial final frame ends at duration.
+      if (track && audio) {
+        while (cursor < samples && cursor < end * baseRate) {
+          const block = await (pending ?? audio.next())
+          pending = undefined
+          job.throwIfAborted()
+          if (block.done) throw Error('The rendered stereo mix ended before the movie.')
+          const { left, right, rate } = block.value
+          if (
+            !left.length ||
+            left.length !== right.length ||
+            rate !== baseRate ||
+            cursor + left.length > samples
+          )
+            throw Error('A stereo block does not match the movie clock. Render again.')
+          const buffer = new AudioBuffer({ numberOfChannels: 2, length: left.length, sampleRate: baseRate })
+          buffer.getChannelData(0).set(left)
+          buffer.getChannelData(1).set(right)
+          await encoding(track.add(buffer), job)
+          cursor += left.length
         }
       }
-      const frame = evaluate(doc, i / fps, explode)
-      for (const [id, anchor] of anchors) assignPose(anchor, anchor.children[0], frame.transforms.get(id)!)
-      camera.write(frame.camera, width / height)
-      root.updateMatrixWorld(true)
-      focusDepth(camera.camera, root, camera.camera.position.distanceTo(camera.controls.target))
-      if (!i) lights.update(doc.lighting, stageBox)
-      lights.render(camera.camera)
-      await source.add(i / fps, end - i / fps)
-      progress(start + ((0.98 - start) * (i + 1)) / frames, stage)
-      if (i % 5 === 0) await new Promise((r) => setTimeout(r, 0))
+      initial = false
+      const position = i + 1 + ' / ' + frames
+      progress(0.02 + (0.96 * i) / frames, 'Rendering ' + position)
+      const frame = await stage.expose({ time, pts, end })
+      try {
+        job.throwIfAborted()
+        const sample = new VideoSample(frame, { timestamp: pts, duration: end - pts })
+        try {
+          progress(0.02 + (0.96 * (i + 0.5)) / frames, 'Encoding ' + format + ' · ' + position)
+          await encoding(source.add(sample), job)
+        } finally {
+          sample.close()
+        }
+      } finally {
+        frame.close()
+      }
+      if (!stage.offscreen && !(i % 3)) await new Promise((resolve) => setTimeout(resolve, 0))
     }
+    if (audio && (cursor !== samples || !(await audio.next()).done))
+      throw Error('The stereo mix and movie sample counts differ. Render again.')
     source.close()
     track?.close()
-    signal.throwIfAborted()
-    progress(0.99, 'Finishing movie')
-    await output.finalize()
-    signal.throwIfAborted()
-    if (track && !packets)
-      throw Error('The sound encoder returned no packets. Try another format or export WAV.')
-    progress(1, 'Ready')
-    return { ext, blob: new Blob([target.buffer!], { type: 'video/' + ext }) }
-  } catch (e) {
-    if (output && output.state !== 'finalized') await output.cancel().catch(() => {})
-    signal.throwIfAborted()
-    if (output && e instanceof DOMException)
+    job.throwIfAborted()
+    progress(0.99, 'Finishing ' + format)
+    await encoding(output.finalize(), job)
+    job.throwIfAborted()
+    if (videoPackets !== frames)
       throw Error(
-        e.message +
-          ' Try another movie format or a smaller resolution.' +
-          (options.sound ? ' You can also export WAV.' : ''),
+        'The video encoder returned ' +
+          videoPackets +
+          ' frames instead of ' +
+          frames +
+          '. Try another format.',
       )
-    throw e
+    if (track && !audioPackets)
+      throw Error('The sound encoder returned no packets. Try another format or export WAV.')
+    const result = await sink.complete('video/' + ext)
+    job.throwIfAborted()
+    progress(1, 'Ready')
+    return { ext, ...result }
+  } catch (error) {
+    stop.abort()
+    const cleanup = async () => {
+      if (output && output.state !== 'finalized') await output.cancel().catch(() => {})
+      await sink?.discard()
+    }
+    // A broken native flush must not hold the next job hostage. Keep the
+    // pending cleanup alive even if the driver exceeds the grace period.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      cleanup(),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, 3000)
+      }),
+    ])
+    clearTimeout(timer)
+    signal.throwIfAborted()
+    if (error instanceof DOMException)
+      throw Error(
+        error.name === 'QuotaExceededError'
+          ? 'Browser storage filled during encoding. Free space or use Compact.'
+          : error.message +
+              ' Try another movie format or a smaller resolution.' +
+              (includeSound ? ' You can also export WAV.' : ''),
+      )
+    throw error
   } finally {
-    signal.removeEventListener('abort', cancel)
-    dispose()
-    camera?.dispose()
-    lights?.dispose()
-    renderer?.dispose()
-    renderer?.forceContextLoss()
+    stop.abort()
+    stage?.dispose()
+    await audio?.return().catch(() => {})
   }
 }

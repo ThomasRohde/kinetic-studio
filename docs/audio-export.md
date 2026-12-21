@@ -5,30 +5,31 @@
 **Export → Animation → Include sound** adds the same offline mix to a movie. The checkbox starts on when the scene has sound sources. Clear it to create a movie with just a video track. A muted master or a mix with all sources muted produces a silent track if you leave the box checked.
 
 1. Bake any active simulation or reset it first. [Recorded contacts](physics-sound.md) drive impacts, rolling and slip. Older physics recordings may contain motion alone. Run and bake again if contact data is missing.
-2. Set the project duration to leave room for the last note to decay. WAV and movies start at zero and end at the full timeline duration. Preview speed, the playhead, looping and preview ranges do not crop or repeat the export. Room reflections and resonances decay within the pass. The mixer fades the final 10 ms and discards tails past the end.
-3. For movies choose a resolution, container and quality. The output follows the viewport aspect ratio and project frame rate. **Cancel export** stops the job and leaves the dialog open to try other settings.
+2. Leave room for the last note to decay. Preview speed, playhead and looping do not crop or repeat the export. An explicit range carries earlier resonances and oscillator phase into the first frame. The mixer fades the final 10 ms of the pass and discards tails past the end.
+3. For movies choose an output frame, a frame rate, camera, container and quality. The output composition stays fixed when the editor window changes. Cancel a running job to try other settings.
 
 | Setting | Video                                             | Stereo sound |
 | ------- | ------------------------------------------------- | ------------ |
 | Auto    | First supported pair, MP4 before WebM             | 48 kHz       |
 | MP4     | AVC / H.264                                       | AAC          |
 | WebM    | VP9, then VP8                                     | Opus         |
-| High    | Target 3–21 Mbit/s, scaled to frame size and rate | 192 kbit/s   |
-| Compact | Target 1–9 Mbit/s                                 | 128 kbit/s   |
+| High    | Target 3–60 Mbit/s, scaled to frame size and rate | 192 kbit/s   |
+| Compact | Target 1–20 Mbit/s                                | 128 kbit/s   |
 
 The [movie exporter](../src/render/video.ts) checks [WebCodecs support](https://developer.mozilla.org/en-US/docs/Web/API/AudioEncoder/isConfigSupported_static) for the actual configuration via [Mediabunny](https://mediabunny.dev/guide/supported-formats-and-codecs). Encoding depends on the browser, operating system and available resources. Use HTTPS or localhost. If one pair is unavailable, try Auto or select the other container. When neither pair works, save WAV separately and choose a silent movie or animated GLB. The studio never drops a requested track to make a download succeed. An export prepared through WebMCP still requires the user's Download action.
 
 ## Timing, memory and cancellation
 
-The [WAV writer](../src/render/audio.ts) packs the two channels into interleaved little-endian PCM in blocks. The sound renderer places events on the 48 kHz sample clock and resamples the complete mix for 44.1 kHz. The WAV contains exactly `round(duration × sampleRate)` stereo frames. The browser never records the speakers or microphone for an export.
+The [WAV writer](../src/render/audio.ts) packs two channels into interleaved little-endian PCM in blocks. The sound renderer places events on a 48 kHz sample clock and carries the resampling filter across blocks for 44.1 kHz. The WAV contains exactly `round(duration × sampleRate)` stereo frames. The browser never records the speakers or microphone for an export.
 
-For movies, the renderer snapshots the visible scene and submits each frame at `i / fps`. The last frame can be shorter than its predecessors. Setting the [Mediabunny frame rate hint](https://mediabunny.dev/guide/writing-media-files) would round that partial frame, so the exporter supplies the hint only for complete frame counts. It feeds successive quarter-second blocks to an [AudioBufferSource](https://mediabunny.dev/guide/media-sources) with one sample cursor, keeping audio independent of render speed and avoiding cumulative rounding at rates such as 17 fps.
+For movies, the [frame renderer](../src/cinema/frames.ts) snapshots the visible scene. It samples motion at `start + i / fps` and submits each frame at `i / fps`. The last frame can be shorter than its predecessors. Setting the [Mediabunny frame rate hint](https://mediabunny.dev/guide/writing-media-files) would round that partial frame, so the exporter supplies the hint only for complete frame counts. It feeds successive quarter-second blocks to an [AudioBufferSource](https://mediabunny.dev/guide/media-sources) with one sample cursor, keeping audio independent of render speed and avoiding cumulative rounding at rates such as 17 fps.
 
 Mediabunny [measures encoder delay](https://mediabunny.dev/blog/project-sync). On Windows, a first-sample attack could still be attenuated by the AAC encoder. The exporter gives AAC two silent 1,024-sample blocks starting at a negative timestamp. The MP4 edit list excludes this lead-in. Opus carries its own pre-skip. A player may report a slightly negative first Opus packet or a little silence after the last video frame. Lossy codecs use complete packets, so decoded length and file duration can differ slightly from the project. WAV is the exact-length choice for editing and seamless looping.
 
-- Sound exports support up to 120 seconds. At 48 kHz that is 5,760,000 stereo frames, 43.95 MiB in float32 and 21.97 or 32.96 MiB of WAV data. There is also memory for the mix, project and browser buffers.
-- Movies allow up to 1,800 frames and 2,160 pixels in height. The estimated payload and actual encoded packet bytes each have a 160 MiB limit. Container metadata adds a small overhead. The browser assembles the file in memory. Reduce resolution, frame rate or duration if memory is tight.
-- The sound worker has a separate lifetime for each export. Cancellation stops pending synthesis and encoding, releases the snapshot, renderer and codecs, and prevents a partial download. Render failures due to missing recordings or exhausted voice budgets require fixing the project before retrying.
+- [Offline sound](audio-production.md) covers the first 600 seconds. The 120-second limit applies to a whole live monitor buffer. At 48 kHz a ten-minute stereo WAV requires 109.9 MiB at 16 bits or 164.8 MiB at 24 bits. The browser retains the encoded WAV as Blob parts.
+- Movies use even sides up to 4,096 pixels within a total area of 4,096 × 2,160 pixels and 1–240 fps, subject to the encoder and GPU. [Planning](../src/cinema/workload.ts) bounds storage and the estimated media index separately. There is no 1,800-frame cap. The index budget is 96 MiB. Estimates exclude the scene itself, driver allocations and other tabs.
+- The [movie sink](../src/cinema/output.ts) prefers a temporary private browser file from an estimated 24 MiB. It writes seekable 1 MiB chunks and checks quota headroom before starting. The encoded file limit is 4 GiB. If private storage is unavailable or denied, the memory fallback allows up to 160 MiB. Compact or a shorter range can help. Actual packet and file sizes are checked too.
+- An OffscreenCanvas worker renders one frame per request. A separate local canvas can take over at startup on hosts without worker rendering. Each frame awaits the encoder before the next request. Cancellation stops synthesis and encoding, releases the snapshot, renderer and codecs, and discards the partial output. A later file job clears abandoned temporary renders older than 24 hours.
 - FFmpeg is a development check only. No desktop encoder or server is required by the app.
 
 ## Verification
@@ -62,9 +63,10 @@ Run the [film verifier](../scripts/verify-films.mjs) from the project root with 
 ```powershell
 node scripts/verify-films.mjs --project Aria.kinetic --wav Aria.wav --movie Aria.mp4 --fps 60 --size 1920x1080 --strikes strikes.json --json .test/aria-av.json
 node scripts/verify-films.mjs --project Cascade.kinetic --wav Cascade.wav --movie Cascade.mp4 --fps 60 --size 1920x1080 --json .test/cascade-av.json
+node scripts/verify-films.mjs --project scene.kinetic.json --wav motion.wav --movie motion.mp4 --fps 24 --size 1920x1080 --driven --json .test/motion-av.json
 ```
 
-The verifier reads the package through the studio importer, checks the embedded asset digests and derives the impact schedule from the sound planner. Each impact must have a positive impulse in the corresponding recorded tick and body pair. The optional `--strikes` file is a JSON array of planned impact events including their contacts and strikes. The verifier compares tick, participants, source, time and pitch. Use the same software revision that produced the movie.
+The verifier reads the package through the studio importer, checks embedded asset digests and derives the impact schedule from the sound planner. Each impact must have a positive impulse in the corresponding recorded tick and body pair. The optional `--strikes` file is a JSON array of planned impact events including their contacts and strikes. The verifier compares tick, participants, source, time and pitch. For a mechanically driven project without a physics bake, use `--driven` to check triggers and moving controls instead. Use the same software revision that produced the movie.
 
 Every distinct pitched impact time is tested. Simultaneous notes share one observable attack in a mixed waveform. The test can confirm the scheduled chord onset, while identifying every component pitch in the finished mix requires a separate listening or spectral check. For projects without pitched impacts it tests all physical impact times and reports the observed waveform edges without enforcing the pitch-specific attack threshold.
 

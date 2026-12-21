@@ -46,7 +46,7 @@ function check(condition, message) {
   if (!condition) failures.push(message)
 }
 const run = (program, args) =>
-  execFileSync(program, ['-v', 'error', ...args], { maxBuffer: 64 * 1024 * 1024, windowsHide: true })
+  execFileSync(program, ['-v', 'error', ...args], { maxBuffer: 256 * 1024 * 1024, windowsHide: true })
 const movie = path.resolve(values.movie)
 
 // Use the same versioned 16-byte envelope and document validation as the
@@ -71,7 +71,10 @@ async function readProject() {
   const {
     module: { planSound },
   } = await runnerImport(path.resolve('src/sound/events.ts'))
-  const score = planSound(doc)
+  const {
+    module: { controls },
+  } = await runnerImport(path.resolve('src/sound/curves.ts'))
+  const score = planSound(doc, {}, { production: true })
   assert(!score.dropped, 'The sound planner dropped events.')
   if (values.driven) {
     // At 48 kHz the trigger clock is the rounded sample index. Overlapping
@@ -84,13 +87,13 @@ async function readProject() {
       if (!groups.has(tick)) groups.set(tick, { tick, sources: [] })
       for (const strike of hit.strikes) groups.get(tick).sources.push(strike.sourceId)
     }
-    // A motor-only take has no attacks. Sample the planner's regular
-    // 120 Hz grid every 100 ms while shafts turn. Ignore near-zero
+    // A continuous take has no attacks. Sample the planner's regular
+    // 120 Hz grid every 100 ms while drives move. Ignore near-zero
     // speeds to avoid correlating silence or a residual reverb tail.
-    const motors = !score.hits.length && score.streams.every((s) => s.kind === 'motor')
-    if (motors) {
+    const continuous = !score.hits.length
+    if (continuous) {
       for (const stream of score.streams) {
-        for (const { time, speed } of stream.points) {
+        for (const { time, speed } of controls(stream)) {
           const tick = Math.round(time * rate)
           if (tick % (rate / 10) !== 0 || speed < 0.05 || time + 0.028 > doc.timeline.duration) continue
           if (!groups.has(tick)) groups.set(tick, { tick, sources: [] })
@@ -99,7 +102,7 @@ async function readProject() {
         }
       }
     }
-    assert(groups.size >= 3, 'Expected at least three distinct triggers or active motor samples.')
+    assert(groups.size >= 3, 'Expected at least three distinct triggers or active drive samples.')
     return {
       project: {
         name: doc.name,
@@ -107,7 +110,7 @@ async function readProject() {
         duration: doc.timeline.duration,
         authoredFps: doc.timeline.fps,
         triggerRate: rate,
-        timing: motors ? 'active motors at 100 ms intervals' : 'triggers',
+        timing: continuous ? 'active drives at 100 ms intervals' : 'triggers',
         events: score.hits.length,
         streams: score.streams.length,
         distinctTimes: groups.size,
@@ -246,8 +249,9 @@ function probe(duration, samples) {
     [a.duration, format.duration].every((d) => Math.abs(Number(d) - duration) < 0.045),
     'Unexpected audio or container tail.',
   )
-  const maxVideoError = Math.max(
-    ...video.map((f, i) => Math.abs(Number(f.best_effort_timestamp_time) - i / fps)),
+  const maxVideoError = video.reduce(
+    (max, f, i) => Math.max(max, Math.abs(Number(f.best_effort_timestamp_time) - i / fps)),
+    0,
   )
   let expected = 0,
     maxAudioError = 0

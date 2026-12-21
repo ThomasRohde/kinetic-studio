@@ -2,6 +2,8 @@ import type { Score } from './events'
 import type { AudioResult } from './mix'
 import type { AcousticSource } from './schema'
 import type { SceneDocument } from '../core/schema'
+import { controls } from './curves'
+import { mechanicalChannels } from '../mechanics/graph'
 
 export const bins = 24
 const rounded = (x: number) => +x.toFixed(6)
@@ -14,11 +16,12 @@ export function activity(score: Score) {
   const sources = new Map<string, Uint8Array>()
   for (const s of score.streams) {
     const row = sources.get(s.sourceId) ?? new Uint8Array(bins)
-    for (let i = 0; i < s.points.length; i++) {
-      const p = s.points[i]
+    const path = controls(s)
+    for (let i = 0; i < path.length; i++) {
+      const p = path.at(i)!
       if (p.speed <= 1e-6 && p.slip <= 1e-6 && s.kind !== 'bed') continue
-      const first = bucket(Math.max(s.time, s.points[i - 1]?.time ?? s.time), score.duration)
-      const last = bucket(Math.min(s.end, s.points[i + 1]?.time ?? s.end) - 1e-9, score.duration)
+      const first = bucket(Math.max(s.time, i > 0 ? path.at(i - 1)!.time : s.time), score.duration)
+      const last = bucket(Math.min(s.end, path.at(i + 1)?.time ?? s.end) - 1e-9, score.duration)
       row.fill(1, first, Math.max(first, last) + 1)
     }
     sources.set(s.sourceId, row)
@@ -39,9 +42,9 @@ export function timelineActivity(
   return { binSeconds: rounded(duration / bins), events, sustainedSources: moving }
 }
 
-/** Linked stereo levels after room and limiter. Analyze the cropped
- * delivery samples, including tails from events before the crop. */
-export function energy({ left, right, rate }: Pick<AudioResult, 'left' | 'right' | 'rate'>) {
+/** Linked stereo levels after room and limiter. The 24 bins and the 20 ms
+ * quiet detector use the output clock, independent of delivery block sizes. */
+export function energyMeter(rate: number, frames: number) {
   const peak: number[] = [],
     rms: number[] = [],
     quiet: number[][] = []
@@ -50,7 +53,10 @@ export function energy({ left, right, rate }: Pick<AudioResult, 'left' | 'right'
     r = 0,
     from = -1,
     high = 0,
-    count = 0
+    count = 0,
+    top = 0,
+    sum = 0,
+    i = 0
   const stop = (end: number) => {
     if (from >= 0 && end - from >= window * 3) {
       count++
@@ -58,42 +64,59 @@ export function energy({ left, right, rate }: Pick<AudioResult, 'left' | 'right'
     }
     from = -1
   }
-  for (let bin = 0; bin < bins; bin++) {
-    const a = Math.floor((bin * left.length) / bins),
-      b = Math.floor(((bin + 1) * left.length) / bins)
-    let top = 0,
-      sum = 0
-    for (let i = a; i < b; i++) {
-      const x = left[i],
-        y = right[i]
-      l += x * x
-      r += y * y
-      sum += x * x + y * y
-      const v = Math.max(Math.abs(x), Math.abs(y))
-      top = Math.max(top, v)
-      high = Math.max(high, v)
-      if ((i + 1) % window === 0 || i + 1 === left.length) {
-        const edge = i - (i % window)
-        if (high < 0.001) {
-          if (from < 0) from = edge
-        } else stop(edge)
-        high = 0
-      }
-    }
+  let edge = 0,
+    end = Math.floor(frames / bins)
+  function closeBin() {
     peak.push(rounded(top))
-    rms.push(rounded(Math.sqrt(sum / Math.max(1, 2 * (b - a)))))
+    rms.push(rounded(Math.sqrt(sum / Math.max(1, 2 * (end - edge)))))
+    top = sum = 0
+    edge = end
+    end = Math.floor(((peak.length + 1) * frames) / bins)
   }
-  stop(left.length)
   return {
-    binSeconds: rounded(left.length / rate / bins),
-    peak,
-    rms,
-    stereoRms: [rounded(Math.sqrt(l / left.length)), rounded(Math.sqrt(r / left.length))],
-    quiet,
-    quietCount: count,
-    units:
-      'Linear full scale, L/R. Quiet ranges are seconds from start of this section, peaks below −60 dBFS for at least 60 ms in 20 ms windows.',
+    add({ left, right }: Pick<AudioResult, 'left' | 'right'>) {
+      if (left.length !== right.length || i + left.length > frames)
+        throw Error('Meter input exceeds the requested stereo range.')
+      for (let j = 0; j < left.length; j++, i++) {
+        while (i >= end) closeBin()
+        const x = left[j],
+          y = right[j]
+        l += x * x
+        r += y * y
+        sum += x * x + y * y
+        const v = Math.max(Math.abs(x), Math.abs(y))
+        top = Math.max(top, v)
+        high = Math.max(high, v)
+        if ((i + 1) % window === 0 || i + 1 === frames) {
+          const start = i - (i % window)
+          if (high < 0.001) {
+            if (from < 0) from = start
+          } else stop(start)
+          high = 0
+        }
+      }
+    },
+    finish() {
+      if (i !== frames) throw Error('Meter input ended before the requested stereo range.')
+      stop(frames)
+      while (peak.length < bins) closeBin()
+      return {
+        binSeconds: rounded(frames / rate / bins),
+        peak,
+        rms,
+        stereoRms: [rounded(Math.sqrt(l / frames)), rounded(Math.sqrt(r / frames))],
+        quiet,
+        quietCount: count,
+        units:
+          'Linear full scale, L/R. Quiet ranges are seconds from start of this section, peaks below −60 dBFS for at least 60 ms in 20 ms windows.',
+      }
+    },
   }
+}
+export function energy(pcm: Pick<AudioResult, 'left' | 'right' | 'rate'>) {
+  const meter = energyMeter(pcm.rate, pcm.left.length)
+  meter.add(pcm)
+  return meter.finish()
 }
 
 function side(id: string) {
@@ -117,10 +140,11 @@ export function reviewBindings(doc: SceneDocument, source: AcousticSource) {
     }
     if (id !== driveId && side(id) && side(driveId) && side(id) !== side(driveId))
       out.push({ ...location, reason: 'Opposite side labels. Confirm the remote drive is intentional.' })
-    if (
-      !doc.motions.some((m) => m.enabled && m.targetId === driveId) &&
-      !doc.physics?.bodies.some((body) => body.targetId === driveId)
-    )
+    const moves = (id: string) =>
+      doc.motions.some((m) => m.enabled && m.targetId === id) ||
+      doc.physics?.bodies.some((body) => body.targetId === id) ||
+      mechanicalChannels(doc).has(id)
+    if (!moves(driveId) && !(b.kind === 'friction' && b.otherId && moves(b.otherId)))
       out.push({
         ...location,
         reason: 'No active local track or body. Parent motion alone will not drive this binding.',

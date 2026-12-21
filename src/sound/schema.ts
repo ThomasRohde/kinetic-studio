@@ -39,6 +39,17 @@ const acoustic = {
   velocity: unit,
 }
 export const voiceFields = z.strictObject(acoustic).partial()
+export const frictionMaterials = [
+  'fabric',
+  'nylon',
+  'leather',
+  'rubber',
+  'slidingMetal',
+  'cable',
+  'scrape',
+  'belt',
+] as const
+export type FrictionMaterial = (typeof frictionMaterials)[number]
 export const bindingKinds = [
   'gear',
   'motor',
@@ -50,6 +61,7 @@ export const bindingKinds = [
   'collision',
   'travel',
   'bed',
+  'friction',
 ] as const
 export const bindingSchema = z.strictObject({
   kind: z.enum(bindingKinds),
@@ -65,6 +77,8 @@ export const bindingSchema = z.strictObject({
   otherId: id.optional(),
   driveId: id.optional(),
   reference: z.number().min(0.001).max(1e7).optional(),
+  material: z.enum(frictionMaterials).optional(),
+  pressure: amount.optional(),
 })
 const clip = z.strictObject({
   assetId: id,
@@ -126,4 +140,13 @@ export type Preset = (typeof presets)[number]
 export type Mix = z.infer<typeof mixSchema>
 export type SoundCommand = z.infer<(typeof soundCommands)[number]>
 export const soundDuration = 120
+// Live Web Audio buffers use soundDuration. Offline production pulls PCM
+// blocks and retains only motion controls, delay lines and active voices.
+export const productionDuration = 600
+export const MAX_VOICES = 40
+export const MAX_MOTION_POINTS = 3_000_000
+export const MAX_STRIKES = 8192
+export const MAX_SUSTAINS = 8192
+export const MAX_CURVE_POINTS = 160000
+export const MAX_DRIVER_STEPS = 12_000_000
 export const baseRate = 48000

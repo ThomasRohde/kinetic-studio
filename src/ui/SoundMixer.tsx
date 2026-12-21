@@ -51,7 +51,7 @@ export function SoundStatus() {
       ))}
       {a.pcm && a.pcm.over > 0 && (
         <small className="warn">
-          {a.pcm.over} peaks over full scale. Lower the master gain to ease limiting.
+          {a.pcm.over} frames over full scale before limiting. Lower the master gain to ease limiting.
         </small>
       )}
       {s.simulation.previewing && (
@@ -224,6 +224,11 @@ export function MixPanel() {
       {a.pcm && (
         <small>
           Peak {peakDb(a.pcm.peak)} · {a.pcm.maxVoices} voices · {Math.round(a.ms)} ms
+          {!!a.pcm.compressedFrames && (
+            <span title="Stereo sample frames above the limiter knee before output">
+              {' · Limiter active for ' + short((a.pcm.compressedFrames / a.pcm.rate) * 1000, 2) + ' ms'}
+            </span>
+          )}
         </small>
       )}
       {all.length > 0 && <Channels sources={all} />}

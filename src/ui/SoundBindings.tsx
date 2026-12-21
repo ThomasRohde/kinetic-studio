@@ -1,6 +1,12 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { Play, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { type AcousticSource, type Binding, type SoundPatch, bindingKinds } from '../sound/schema'
+import {
+  type AcousticSource,
+  type Binding,
+  type SoundPatch,
+  bindingKinds,
+  frictionMaterials,
+} from '../sound/schema'
 import { Group, IconButton, NumberField, TextField } from './controls'
 import { useStudio } from './state'
 import { effectiveGeometry } from '../core'
@@ -16,6 +22,7 @@ const names: Record<Binding['kind'], string> = {
   travel: 'Travel',
   bed: 'Continuous',
   collision: 'Contact accent',
+  friction: 'Friction',
 }
 
 export function asNote(value: string) {
@@ -40,6 +47,7 @@ export function SoundBindings({
   const add = () => {
     const next: Binding = { kind }
     if (kind === 'distance') next.otherId = other[0]?.id
+    if (kind === 'friction') next.material = 'fabric'
     change({ bindings: [...bindings, next] })
   }
   const different = s.doc.selection.some(
@@ -56,12 +64,13 @@ export function SoundBindings({
         const update = (patch: Partial<Binding>) =>
           change({ bindings: bindings.map((item, k) => (k === i ? { ...item, ...patch } : item)) })
         const driven = !['pulse', 'collision', 'distance', 'bed'].includes(b.kind)
-        const variable = ['travel', 'turn', 'cross', 'tick', 'motor'].includes(b.kind)
+        const friction = b.kind === 'friction'
+        const variable = ['travel', 'turn', 'cross', 'tick', 'motor', 'friction'].includes(b.kind)
         const property =
-          b.property ?? (['travel', 'turn', 'cross'].includes(b.kind) ? 'position' : 'rotation')
+          b.property ?? (['travel', 'turn', 'cross', 'friction'].includes(b.kind) ? 'position' : 'rotation')
         const units = b.kind === 'pulse' ? 's' : b.kind === 'distance' || property === 'position' ? 'mm' : '°'
         const single = ['distance', 'cross'].includes(b.kind)
-        const speed = ['motor', 'travel'].includes(b.kind)
+        const speed = ['motor', 'travel', 'friction'].includes(b.kind)
         return (
           <div key={i} className="binding">
             <div className="soundBar">
@@ -72,6 +81,56 @@ export function SoundBindings({
                 onClick={() => change({ bindings: bindings.filter((_, k) => k !== i) })}
               />
             </div>
+            {friction && (
+              <>
+                <label className="pair">
+                  <span>Surface</span>
+                  <select
+                    aria-label="Friction material"
+                    value={b.material}
+                    onChange={(e) => update({ material: e.target.value as Binding['material'] })}
+                  >
+                    {frictionMaterials.map((m) => (
+                      <option value={m} key={m}>
+                        {m === 'slidingMetal' ? 'Sliding metal' : m[0].toUpperCase() + m.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="pair">
+                  <span>Pressure</span>
+                  <NumberField
+                    label="Friction pressure"
+                    value={b.pressure ?? 1}
+                    min={0}
+                    max={4}
+                    step={0.05}
+                    suffix="×"
+                    commit={(pressure) => update({ pressure })}
+                  />
+                </label>
+                <button
+                  className="secondary"
+                  disabled={source.mute || s.doc.sound?.mix?.mute}
+                  title="Hear the surface start, reverse and stop at test speeds"
+                  onClick={() =>
+                    s.run(async () => {
+                      await s.sound.enable()
+                      await s.sound.audition(source.targetId, { ...source, clip: undefined }, i)
+                    })
+                  }
+                >
+                  <Play />
+                  Audition surface
+                </button>
+                <small>Test strokes use the voice roughness. Playback follows the local track below.</small>
+                {source.clip && !source.clip.layer && (
+                  <small className="warn">
+                    Set the recording to Layer to hear this surface during playback.
+                  </small>
+                )}
+              </>
+            )}
             {driven && (
               <>
                 <label className="pair">
@@ -79,7 +138,15 @@ export function SoundBindings({
                   <select
                     aria-label="Sound driver"
                     value={b.driveId ?? ''}
-                    onChange={(e) => update({ driveId: e.target.value || undefined })}
+                    onChange={(e) => {
+                      const driveId = e.target.value || undefined
+                      update({
+                        driveId,
+                        ...(friction && b.otherId === (driveId ?? source.targetId)
+                          ? { otherId: undefined }
+                          : {}),
+                      })
+                    }}
                   >
                     <option value="">This object</option>
                     {s.doc.nodes.map((n) => (
@@ -89,6 +156,25 @@ export function SoundBindings({
                     ))}
                   </select>
                 </label>
+                {friction && (
+                  <label className="pair">
+                    <span>Relative to</span>
+                    <select
+                      aria-label="Friction partner"
+                      value={b.otherId ?? ''}
+                      onChange={(e) => update({ otherId: e.target.value || undefined })}
+                    >
+                      <option value="">Fixed</option>
+                      {(b.driveId ? s.doc.nodes : other)
+                        .filter((n) => n.id !== b.driveId)
+                        .map((n) => (
+                          <option key={n.id} value={n.id}>
+                            {n.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
                 <div className="pair">
                   <span>Track</span>
                   <div className="soundControls">
@@ -187,7 +273,7 @@ export function SoundBindings({
                 />
               </label>
             )}
-            {(single || ['turn', 'gear', 'tick'].includes(b.kind)) && (
+            {(single || ['turn', 'gear', 'tick', 'friction'].includes(b.kind)) && (
               <label className="pair">
                 <span>Direction</span>
                 <select
@@ -201,7 +287,7 @@ export function SoundBindings({
                 </select>
               </label>
             )}
-            {b.kind !== 'travel' && (
+            {b.kind !== 'travel' && !friction && (
               <label className="pair">
                 <span>Note or Hz</span>
                 <TextField

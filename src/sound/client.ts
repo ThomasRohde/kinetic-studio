@@ -1,7 +1,7 @@
 import { isAudio, type Camera, type SceneDocument } from '../core/schema'
 import type { Studio } from '../studio'
 import type { RenderOptions, Request, Reply, Response } from './protocol'
-import { soundDuration } from './schema'
+import { productionDuration, soundDuration } from './schema'
 import type { Bank } from './mix'
 import type { Measures } from './materials'
 
@@ -12,6 +12,7 @@ export function requestFor(
   eventsOnly = false,
   cache = false,
   view?: Camera,
+  production?: 'stream' | 'measure',
 ) {
   const start = o.start ?? 0,
     duration = o.duration ?? doc.timeline.duration - start
@@ -19,10 +20,16 @@ export function requestFor(
     !Number.isFinite(start + duration) ||
     start < 0 ||
     duration < 0.001 ||
-    start + duration > soundDuration + 0.00001 ||
+    start + duration > productionDuration + 0.00001 ||
     (!o.audition && start + duration > doc.timeline.duration + 0.00001)
   )
-    throw Error('Choose a sound range inside the first 120 seconds of the timeline.')
+    throw Error('Choose a sound range inside the first ' + productionDuration + ' seconds of the timeline.')
+  if (!production && !eventsOnly && duration > soundDuration + 1e-5)
+    throw Error(
+      'Live and analysis buffers support ' +
+        soundDuration +
+        ' seconds. Choose a section or export a longer WAV or movie.',
+    )
   const measures: Measures = Object.create(null)
   const clips: Bank = new Map()
   const uses = new Set<string>()
@@ -32,7 +39,7 @@ export function requestFor(
     if (s.clip) uses.add(s.clip.assetId)
   }
   const request: Request = {
-    mode: eventsOnly ? 'events' : 'render',
+    mode: production ?? (eventsOnly ? 'events' : 'render'),
     doc,
     measures,
     clips,
@@ -42,8 +49,9 @@ export function requestFor(
     until: start + duration,
     cache,
     audition: o.audition,
-    view,
-    explode: studio.view.timeline().explode,
+    frictionIndex: o.frictionIndex,
+    view: view ?? o.view,
+    explode: o.explode === undefined ? studio.view.timeline().explode : (o.explode ?? undefined),
   }
   return async () => {
     if (!eventsOnly)
@@ -93,10 +101,10 @@ export class Renderer {
         reject(reason)
         this.dispose()
       }
-      const timer = setTimeout(
-        () => fail(Error('Audio took over 60 seconds. Reduce the number or length of voices.')),
-        60000,
-      )
+      // Extend the watchdog only on actual worker progress. Pull-based
+      // production has no timer while waiting for a movie encoder.
+      const stalled = () => fail(Error('Audio stopped responding for 60 seconds. Retry a shorter range.'))
+      let timer = setTimeout(stalled, 60000)
       const cancel = (this.pending = () =>
         fail(signal.reason ?? new DOMException('Stopped sound rendering.', 'AbortError')))
       signal.addEventListener('abort', cancel, { once: true })
@@ -104,6 +112,8 @@ export class Renderer {
         fail(Error('Could not load the audio worker. Reload the studio to retry.'))
       w.onmessage = ({ data: r }: MessageEvent<Reply>) => {
         if ('progress' in r) {
+          clearTimeout(timer)
+          timer = setTimeout(stalled, 60000)
           progress?.(r.progress)
           return
         }

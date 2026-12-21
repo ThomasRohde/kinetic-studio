@@ -5,6 +5,8 @@ import { Renderer, requestFor } from './client'
 import type { Summary, RenderOptions } from './protocol'
 import type { AudioResult } from './mix'
 import { baseRate, soundDuration } from './schema'
+import { audioPlan } from './workload'
+import type { Block } from './resample'
 import type { TimelineState } from '../agent'
 
 // Soften only the two edges of a user-cut loop. Keep the offline samples
@@ -301,6 +303,9 @@ export class SoundDesk {
       old.id !== doc.id ||
       old.nodes !== doc.nodes ||
       old.motions !== doc.motions ||
+      old.attachments !== doc.attachments ||
+      old.constraints !== doc.constraints ||
+      old.shots !== doc.shots ||
       old.physics?.bake !== doc.physics?.bake ||
       old.physics?.enabled !== doc.physics?.enabled ||
       old.sound !== doc.sound ||
@@ -337,7 +342,12 @@ export class SoundDesk {
     }
     if (!listener && camera && old?.id === scene.id && old.revision === scene.revision)
       this.ignoreCameraTrack = true
-    if (old?.motions !== scene.motions) this.ignoreCameraTrack = false
+    if (
+      old?.motions !== scene.motions ||
+      old?.shots !== scene.shots ||
+      old?.constraints !== scene.constraints
+    )
+      this.ignoreCameraTrack = false
     // Orbiting the camera should never cancel an expensive dry render.
     // Coalesce intermediate views and reuse its stems for the last pose.
     if (!force && !changed && camera && this.busy) {
@@ -360,6 +370,9 @@ export class SoundDesk {
       changed &&
       (old?.physics?.bake !== scene.physics?.bake ||
         old?.timeline.duration !== scene.timeline.duration ||
+        old?.attachments !== scene.attachments ||
+        old?.constraints !== scene.constraints ||
+        old?.shots !== scene.shots ||
         old?.motions !== scene.motions)
     ) {
       this.clear()
@@ -383,10 +396,11 @@ export class SoundDesk {
     const controller = (this.job = new AbortController()),
       signal = controller.signal
     try {
-      const view =
-        !doc.motions.some((m) => m.targetId === '$camera' && m.enabled) || this.ignoreCameraTrack
-          ? doc.camera
-          : undefined
+      const tracked =
+        doc.shots?.length ||
+        doc.motions.some((m) => m.targetId === '$camera' && m.enabled) ||
+        doc.constraints?.some((c) => c.enabled && c.targetId === '$camera')
+      const view = !tracked || this.ignoreCameraTrack ? doc.camera : undefined
       const res = await this.worker.call(
         remix
           ? { mode: 'remix', view }
@@ -488,7 +502,7 @@ export class SoundDesk {
         throw Error(
           'The soundtrack exceeded its event or voice budget. Reduce overlapping sounds before exporting.',
         )
-      if (doc.physics?.bake?.acoustic?.overflow)
+      if (doc.physics?.enabled && doc.physics.bake?.acoustic?.overflow)
         throw Error(
           'The recording is missing pressure samples. Shorten it and bake again before exporting sound.',
         )
@@ -499,7 +513,67 @@ export class SoundDesk {
       this.renderJob = undefined
     }
   }
-  async audition(targetId: string, patch?: import('./schema').AcousticSource) {
+  /** One demand-driven worker. A slow encoder cannot queue an entire film
+   * of PCM on the UI thread. All outputs check the same absolute sample clock. */
+  async *stream(doc: SceneDocument, o: RenderOptions): AsyncGenerator<Block, void> {
+    if (this.renderJob)
+      throw new SceneError('conflict', 'A sound export is running. Finish or cancel it first.')
+    const plan = audioPlan(doc, o)
+    if (plan.blockers.length) throw Error(plan.blockers[0])
+    const task = (this.renderJob = new AbortController())
+    const signal = AbortSignal.any([o.signal, task.signal])
+    const worker = new Renderer()
+    let frames = 0
+    try {
+      const request = await requestFor(this.studio, doc, { ...o, signal }, false, false, o.view, 'stream')()
+      while (true) {
+        const { block } = await worker.call(frames ? { mode: 'next' } : request, signal, o.progress)
+        signal.throwIfAborted()
+        if (!block) break
+        if (
+          !block.left.length ||
+          block.offset !== frames ||
+          block.rate !== plan.rate ||
+          block.left.length !== block.right.length ||
+          frames + block.left.length > plan.frames
+        )
+          throw Error('A sound block arrived outside the requested sample range. Render again.')
+        frames += block.left.length
+        yield block
+      }
+      if (frames !== plan.frames) throw Error('The rendered stereo mix ended early. Render again.')
+      o.progress?.(1)
+    } finally {
+      worker.dispose()
+      this.renderJob = undefined
+    }
+  }
+  async wav(doc: SceneDocument, o: RenderOptions & { bits: 16 | 24 }) {
+    const { waveBlocks } = await import('../render/audio')
+    return waveBlocks(this.stream(doc, o), o.rate, o.bits, o.signal)
+  }
+  async measure(doc: SceneDocument, o: RenderOptions) {
+    if (this.renderJob)
+      throw new SceneError('conflict', 'A sound export is running. Finish or cancel it first.')
+    const plan = audioPlan(doc, o)
+    if (plan.blockers.length) throw Error(plan.blockers[0])
+    const task = (this.renderJob = new AbortController())
+    const signal = AbortSignal.any([o.signal, task.signal])
+    const worker = new Renderer()
+    try {
+      const request = await requestFor(this.studio, doc, { ...o, signal }, false, false, o.view, 'measure')()
+      const { measured } = await worker.call(request, signal, o.progress)
+      signal.throwIfAborted()
+      if (!measured || measured.samples !== plan.frames)
+        throw Error('Could not measure the full stereo output. Render again.')
+      o.progress?.(1)
+      return measured
+    } finally {
+      worker.dispose()
+      this.renderJob = undefined
+    }
+  }
+  async audition(targetId: string, patch?: import('./schema').AcousticSource, frictionIndex?: number) {
     if (!this.audible) throw Error('Enable sound and unmute the mix first.')
     const scene = this.studio.simulation.scene()
     const source = patch ??
@@ -515,6 +589,7 @@ export class SoundDesk {
         rate: baseRate,
         duration: Math.min(soundDuration, source.clip ? 6 : 3),
         audition: targetId,
+        frictionIndex,
       })()
       const { pcm } = await worker.call(request, task.signal)
       if (pcm && this.audible && !task.signal.aborted) this.preview(pcm)

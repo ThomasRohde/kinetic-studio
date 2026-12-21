@@ -81,7 +81,12 @@ export function checkSound(doc: SceneDocument, nodes: Map<string, SceneNode>) {
     }
     for (const binding of source.bindings ?? []) {
       if (binding.kind === 'distance' && !binding.otherId) invalid('A distance trigger needs another object.')
-      if (binding.otherId && (!nodes.has(binding.otherId) || binding.otherId === targetId))
+      const friction = binding.kind === 'friction'
+      if (friction && !binding.material) invalid('Choose the friction material.')
+      if (!friction && (binding.material || binding.pressure !== undefined))
+        invalid('Use material and pressure with a friction binding.')
+      const drive = friction ? (binding.driveId ?? targetId) : targetId
+      if (binding.otherId && (!nodes.has(binding.otherId) || binding.otherId === drive))
         invalid('Choose a different existing body for the sound partner.')
       if (binding.driveId && !nodes.has(binding.driveId))
         invalid('Missing sound driver “' + binding.driveId + '”.')

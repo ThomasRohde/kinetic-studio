@@ -1,6 +1,14 @@
 import { baseRate as R } from './schema'
 import { partials, clamp, type Instrument } from './materials'
 import type { Hit, Stream, Strike } from './events'
+import { controls, cursor } from './curves'
+
+/** One stateful dry voice. The caller requests exactly the remaining
+ * samples, or a smaller slice. Offsets and envelopes stay voice-relative. */
+export interface MonoReader {
+  length: number
+  read(out: Float32Array): void
+}
 
 interface Kernel {
   memory: WebAssembly.Memory
@@ -111,29 +119,28 @@ export class Pickup {
     }
     return out
   }
-  surface(stream: Stream, inst: Instrument, seed: number) {
-    const { points, rough } = stream
+  surface(stream: Stream, inst: Instrument, seed: number, release: () => void): MonoReader {
+    const { rough } = stream
+    const path = cursor(controls(stream))
     const w = this.w
     const f = clamp((inst.body.baseHz / 800) ** 0.21, 0.68, 1.77)
     const travel = stream.kind === 'travel'
     const scale = travel ? 0.35 : 0.001
-    const out = new Float32Array(sampleIndex(stream.end - stream.time))
+    const length = sampleIndex(stream.end - stream.time)
     const speed = (v: number) => Math.min(v * scale, 2)
-    w.init(1, rail.length, speed(points[0].speed), 0, 0, 0.012, seed)
+    w.init(1, rail.length, speed(path.a.speed), 0, 0, 0.012, seed)
     rail.forEach(([h, a, d], i) => w.mode(i, h * f, a, d * (0.86 + 0.25 * inst.body.hard)))
     w.start()
-    let k = 0,
+    let position = 0,
       low = 0,
       mid = 0,
       load = 0,
       grain = 0
     const noise = jitter(seed ^ 0xf61bc3)
-    for (let i = 0; i < out.length; i += 128) {
+    const frame = new Float32Array(128)
+    const advance = (i: number) => {
       const t = stream.time + (i + 128) / R
-      while (k + 1 < points.length && points[k + 1].time <= t) k++
-      const a = points[k],
-        b = points[k + 1] ?? a
-      const u = a === b ? 0 : clamp((t - a.time) / (b.time - a.time))
+      const { a, b, u } = path.seek(t)
       const speedMs = speed(a.speed + u * (b.speed - a.speed))
       const slip = clamp((a.slip + u * (b.slip - a.slip)) * 0.001, 0, 2)
       const force = clamp(a.load + u * (b.load - a.load), 0, 3)
@@ -142,7 +149,7 @@ export class Pickup {
       w.block(speedMs)
       const wind = Math.min(0.09, 0.062 * slip ** 0.8) * load * (0.31 + rough)
       const level = stream.gain * (0.77 + 0.34 * rough)
-      for (let j = 0; j < 128 && i + j < out.length; j++) {
+      for (let j = 0; j < 128 && i + j < length; j++) {
         const x = noise()
         grain += (x - grain) * (0.3 + 0.23 * rough)
         low += 0.056 * (grain - low)
@@ -151,63 +158,83 @@ export class Pickup {
         if (Math.abs(mid) < 1e-95) mid = 0
         const ring = 0.089 * Math.tanh((raw - 0.41 * mid) * (6600 / (1 + speedMs * 0.98)))
         const hiss = wind * (grain - low)
-        out[i + j] =
+        frame[j] =
           level *
           (hiss + ring + low * 0.047 * load * speedMs) *
-          Math.min(1, (i + j) / 220, (out.length - 1 - i - j) / 275)
+          Math.min(1, (i + j) / 220, (length - 1 - i - j) / 275)
       }
     }
-    w.drop()
-    return out
+    return {
+      length,
+      read(out) {
+        for (let j = 0; j < out.length;) {
+          const k = position % 128
+          if (!k) advance(position)
+          const n = Math.min(128 - k, out.length - j)
+          out.set(frame.subarray(k, k + n), j)
+          j += n
+          position += n
+        }
+        if (position === length) {
+          w.drop()
+          release()
+        }
+      },
+    }
   }
 }
 // Rotor, casing and brushes share a velocity curve. Integration is sample
 // continuous and has no dependency on the current viewport frame rate.
-export function motor(stream: Stream, seed: number) {
-  const out = new Float32Array(sampleIndex(stream.end - stream.time)),
+export function motor(stream: Stream, seed: number): MonoReader {
+  const length = sampleIndex(stream.end - stream.time),
     noise = jitter(seed)
-  const { points, gain, rough, hz } = stream
+  const { gain, rough, hz } = stream
+  const path = cursor(controls(stream))
   let phase = 0,
-    k = 0,
+    i = 0,
     z = 0,
     fan = 0,
     voice = 0,
     body = 0
-  for (let i = 0; i < out.length; i++) {
-    const t = stream.time + i / R
-    while (k + 1 < points.length && points[k + 1].time <= t) k++
-    const a = points[k],
-      b = points[k + 1] ?? a
-    const u = a === b ? 0 : clamp((t - a.time) / (b.time - a.time))
-    z += 0.0023 * (a.speed + (b.speed - a.speed) * u - z)
-    const f = clamp(hz * (0.22 + 0.78 * z), 18, 2800)
-    phase = (phase + (tau * f) / R) % tau
-    const x = noise()
-    fan += 0.241 * (x - fan)
-    voice += 0.041 * (fan - voice)
-    body += 0.006 * (voice - body)
-    // A stopped drive can stay idle for most of a long score. Preserve
-    // rotor phase and the seeded airflow filters. Below this velocity even
-    // the maximum gain would round to silence in the Float32 output.
-    if (z < 1e-110) {
-      z = 0
-      continue
-    }
-    const sin = Math.sin(phase),
-      drive = sin + 0.33 * Math.sin(2 * phase + 0.05 * sin) + 0.16 * Math.sin(3 * phase)
-    const teeth =
-      (0.184 * Math.cos(phase * 6 + 0.14 * sin) + 0.069 * Math.cos(phase * 12 + 0.11 * sin)) *
-      (0.8 + 0.2 * sin)
-    const air =
-      (0.46 * (fan - voice) + 0.46 * (voice - body)) * (0.62 + rough) * (0.87 + 0.22 * Math.sin(7 * phase))
-    out[i] =
-      gain *
-      0.072 *
-      (drive + teeth + air) *
-      Math.sqrt(Math.min(2, z)) *
-      Math.min(1, i / 480, (out.length - 1 - i) / 650)
+  return {
+    length,
+    read(out) {
+      for (let j = 0; j < out.length; j++, i++) {
+        const t = stream.time + i / R
+        const { a, b, u } = path.seek(t)
+        z += 0.0023 * (a.speed + (b.speed - a.speed) * u - z)
+        const f = clamp(hz * (0.22 + 0.78 * z), 18, 2800)
+        phase = (phase + (tau * f) / R) % tau
+        const x = noise()
+        fan += 0.241 * (x - fan)
+        voice += 0.041 * (fan - voice)
+        body += 0.006 * (voice - body)
+        // A stopped drive can stay idle for most of a long score. Preserve
+        // rotor phase and the seeded airflow filters. Below this velocity even
+        // the maximum gain would round to silence in the Float32 output.
+        if (z < 1e-110) {
+          z = 0
+          out[j] = 0
+          continue
+        }
+        const sin = Math.sin(phase),
+          drive = sin + 0.33 * Math.sin(2 * phase + 0.05 * sin) + 0.16 * Math.sin(3 * phase)
+        const teeth =
+          (0.184 * Math.cos(phase * 6 + 0.14 * sin) + 0.069 * Math.cos(phase * 12 + 0.11 * sin)) *
+          (0.8 + 0.2 * sin)
+        const air =
+          (0.46 * (fan - voice) + 0.46 * (voice - body)) *
+          (0.62 + rough) *
+          (0.87 + 0.22 * Math.sin(7 * phase))
+        out[j] =
+          gain *
+          0.072 *
+          (drive + teeth + air) *
+          Math.sqrt(Math.min(2, z)) *
+          Math.min(1, i / 480, (length - 1 - i) / 650)
+      }
+    },
   }
-  return out
 }
 export function sampleVoice(
   data: Float32Array,
@@ -215,33 +242,32 @@ export function sampleVoice(
   strength: number,
   seconds: number,
   drive?: Stream,
-) {
+): MonoReader {
   const { settings: s } = v,
     clip = s.clip!
   const a = clamp(sampleIndex(clip.start ?? 0), 0, data.length - 1),
     b = clamp(sampleIndex(clip.end ?? data.length / R), a + 1, data.length)
   const rate = (clip.rate ?? 1) * 2 ** ((s.pitch ?? 0) / 12)
   const length = clip.loop ? sampleIndex(seconds) : Math.min(sampleIndex(seconds), Math.ceil((b - a) / rate))
-  const out = new Float32Array(length)
-  let k = 0,
+  const path = drive && cursor(controls(drive))
+  let i = 0,
     speed = 0
-  for (let i = 0; i < length; i++) {
-    const p = (i * rate) % (b - a),
-      j = Math.floor(a + p),
-      u = p - Math.floor(p)
-    const edge = Math.min(1, p / 40, (b - a - p) / 60, (length - 1 - i) / 100, i / 28)
-    if (drive) {
-      const { points } = drive,
-        t = drive.time + i / R
-      while (k + 1 < points.length && points[k + 1].time <= t) k++
-      const first = points[k],
-        next = points[k + 1] ?? first
-      const fraction = first === next ? 0 : clamp((t - first.time) / (next.time - first.time))
-      speed += 0.0023 * (first.speed + fraction * (next.speed - first.speed) - speed)
-    }
-    if (speed < 1e-110) speed = 0
-    const level = drive ? Math.sqrt(Math.min(2, speed)) : 1
-    out[i] = strength * level * edge * (data[j] + u * (data[Math.min(j + 1, b - 1)] - data[j]))
+  return {
+    length,
+    read(out) {
+      for (let k = 0; k < out.length; k++, i++) {
+        const p = (i * rate) % (b - a),
+          j = Math.floor(a + p),
+          u = p - Math.floor(p)
+        const edge = Math.min(1, p / 40, (b - a - p) / 60, (length - 1 - i) / 100, i / 28)
+        if (path && drive) {
+          const { a: first, b: next, u: fraction } = path.seek(drive.time + i / R)
+          speed += 0.0023 * (first.speed + fraction * (next.speed - first.speed) - speed)
+        }
+        if (speed < 1e-110) speed = 0
+        const level = drive ? Math.sqrt(Math.min(2, speed)) : 1
+        out[k] = strength * level * edge * (data[j] + u * (data[Math.min(j + 1, b - 1)] - data[j]))
+      }
+    },
   }
-  return out
 }
