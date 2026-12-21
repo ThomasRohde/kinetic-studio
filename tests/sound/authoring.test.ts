@@ -201,7 +201,7 @@ test('a concurrent reselection cannot relabel event results', async () => {
   const before = store.getSnapshot()
   sound.analyze = vi.fn(async () => {
     store.select(bars)
-    return { ...planSound(before), voices: [], streams: [] }
+    return { ...planSound(before), voices: [], streams: [], activity: new Map() }
   })
   expect(await call('sound_inspect', { detail: 'events', selected: true })).toMatchObject({ code: 'stale' })
 })

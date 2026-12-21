@@ -6,6 +6,7 @@ import type { AudioResult, Bank } from './mix'
 export interface Summary {
   duration: number
   hits: Hit[]
+  activity: Map<string, Uint8Array>
   warnings: string[]
   dropped: number
   voices: Instrument[]

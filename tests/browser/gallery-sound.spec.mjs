@@ -5,6 +5,75 @@ test.use({
   launchOptions: { args: ['--mute-audio', '--enable-unsafe-swiftshader', '--enable-features=WebMCP'] },
 })
 
+test('Trace a remote actuator, measure quiet hold and return without audio permission', async ({ page }) => {
+  await go(page, './?new=1')
+  const call = (name, args = {}) => page.webmcp.callTool(name, args)
+  const { projectId, revision } = await call('scene_inspect')
+  const edit = await call('scene_apply', {
+    projectId,
+    revision,
+    commands: [
+      { op: 'create', node: { id: 'wing_L', name: 'Wing' } },
+      {
+        op: 'create',
+        node: { id: 'cover_R', name: 'Cover', geometry: { kind: 'box', width: 10, height: 1, depth: 5 } },
+      },
+      {
+        op: 'motion',
+        motion: {
+          id: 'open',
+          kind: 'keys',
+          targetId: 'wing_L',
+          property: 'position',
+          pingPong: { hold: [1, 3], returnEnd: 4 },
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [100, 0, 0] },
+          ],
+        },
+      },
+      { op: 'timeline', patch: { duration: 4, loop: true } },
+      { op: 'acousticProfile', id: 'case', patch: { preset: 'aluminum', note: 140 } },
+      {
+        op: 'sound',
+        ids: ['cover_R'],
+        patch: {
+          profile: 'case',
+          bindings: [{ kind: 'travel', axis: 'x', driveId: 'wing_L', reference: 100 }],
+        },
+      },
+      { op: 'mix', patch: { room: 0 } },
+    ],
+  })
+  expect(edit.ok, JSON.stringify(edit)).toBe(true)
+  const inspect = (detail, params = {}) => call('sound_inspect', { detail, ...params })
+  const compact = await inspect('compact')
+  expect(compact).toMatchObject({
+    items: [{ id: 'cover_R', preset: 'aluminum', bindings: [['travel', 'wing_L', 'x']] }],
+    review: [{ targetId: 'cover_R', driveId: 'wing_L', reason: expect.stringMatching(/Opposite side/) }],
+  })
+  expect((await inspect('bindings')).items[0].bindings[0].reference).toBe(100)
+  const details = await inspect('sources')
+  expect(details.items[0].authored).toBeUndefined()
+  expect(details.items[0].settings.note).toBe(140)
+  expect((await inspect('sources', { includeAuthored: true })).items[0].authored).toMatchObject({
+    profile: 'case',
+  })
+  const schedule = await inspect('activity')
+  expect(schedule.sustainedSources[1]).toBe(1)
+  expect(schedule.sustainedSources[12]).toBe(0)
+  expect(schedule.sustainedSources[22]).toBe(1)
+  expect(schedule.energy).toBeUndefined()
+  const audio = await call('sound_render', { projectId, revision: edit.revision })
+  expect(audio.played).toBe(false)
+  expect(audio.energy.peak).toHaveLength(24)
+  expect(audio.energy.peak[12]).toBe(0)
+  expect(Math.max(...audio.energy.peak)).toBeCloseTo(audio.peak, 5)
+  expect(audio.energy.rms[20]).toBeGreaterThan(0.001)
+  expect(audio.energy.quiet.some(([a, b]) => a < 1.6 && b > 2.9)).toBe(true)
+  expect((await inspect('summary')).playback.enabled).toBe(false)
+})
+
 test('Aria • open the public instrument, trace a strike and change one voice while preserving the take', async ({
   page,
 }, info) => {
@@ -47,6 +116,9 @@ test('Aria • open the public instrument, trace a strike and change one voice w
     resources: { workers: 1, bufferBytes: 9216000 },
   })
   expect(live.output.peak).toBeGreaterThan(0.1)
+  const activity = await call('sound_inspect', { detail: 'activity' })
+  expect(activity.energy.rms).toHaveLength(24)
+  expect(Math.max(...activity.energy.peak)).toBeCloseTo(live.output.peak, 5)
   await button(transport, 'Play (Space)').click()
   await expect(page.locator('.meterRow small')).toHaveText('Live stereo')
   await expect(transport.locator('.stereo')).toHaveAttribute('title', /L -?[\d.]+ dB · R -?[\d.]+ dB/)

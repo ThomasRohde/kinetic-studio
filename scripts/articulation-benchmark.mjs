@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { PNG } from 'pngjs'
 import { go, button } from '../tests/browser/ui.mjs'
 import { driver } from '../tests/host/phase2.mjs'
 
@@ -11,6 +12,26 @@ const base = process.env.STUDIO_URL ?? 'http://127.0.0.1:4173/kinetic-studio/'
 const out = process.env.STUDIO_OUT ?? '.test/articulation'
 const label = modern ? 'candidate' : 'baseline'
 const size = (obj) => Buffer.byteLength(JSON.stringify(obj))
+async function comparePictures() {
+  const load = async (path) => PNG.sync.read(await readFile(out + '/' + path + '.png'))
+  const sheet = await load('candidate-0')
+  const rmse = []
+  for (let i = 0; i < 4; i++) {
+    const { data, width, height } = await load('baseline-' + i)
+    assert.equal(sheet.width, width * 2)
+    assert.equal(sheet.height, height * 2)
+    let sum = 0
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        for (let c = 0; c < 3; c++) {
+          const offset = (y + Math.floor(i / 2) * height) * sheet.width + x + (i % 2) * width
+          sum += (data[(y * width + x) * 4 + c] - sheet.data[offset * 4 + c]) ** 2
+        }
+    rmse.push(Math.sqrt(sum / (3 * width * height)))
+  }
+  assert(Math.max(...rmse) < 3, 'Check view directions, lighting, framing or finishes')
+  return rmse
+}
 const paint = {
   nickel: { color: '#cfd5dc', metalness: 0.91, roughness: 0.31, clearcoat: 0.2 },
   tires: { color: '#1c2028', metalness: 0.04, roughness: 0.73 },
@@ -196,6 +217,13 @@ try {
   report.motion = await measure('scene_inspect', modern ? 'motionSummary' : 'motion', 'motions', 100)
   report.sound = await measure('sound_inspect', modern ? 'compact' : 'sources', null, 40)
   report.events = (await call('sound_inspect')).events
+  const onsets = []
+  for (let offset = 0; offset < report.events; offset += 40) {
+    const events = await call('sound_inspect', { detail: 'events', offset, limit: 40 })
+    for (const hit of events.items) onsets.push([hit.strikes[0].sourceId, hit.time])
+  }
+  onsets.sort(([a, x], [b, y]) => a.localeCompare(b) || x - y)
+  await writeFile(out + '/' + label + '-events.json', JSON.stringify(onsets))
   const poses = []
   for (const time of [0, 0.77, 2.4, 4.6, 6, 7.4, 8.05, 9.6, 11.23, 12]) {
     for (const offset of [0, 100]) {
@@ -227,7 +255,9 @@ try {
     if (!img) throw Error('Missing capture ' + JSON.stringify(r).slice(0, 200))
     return Buffer.from(img.data, 'base64')
   }
+  const cold = performance.now()
   await capture({})
+  report.firstPictureMs = Math.round(performance.now() - cold)
   const times = [],
     raw = [],
     single = []
@@ -273,6 +303,14 @@ try {
     const baseline = JSON.parse(await readFile(out + '/baseline.json', 'utf8'))
     assert.deepEqual(report.geometry, baseline.geometry)
     assert.equal(report.events, baseline.events)
+    report.rmse = await comparePictures()
+    const before = JSON.parse(await readFile(out + '/baseline-events.json', 'utf8'))
+    assert.deepEqual(
+      onsets.map(([id]) => id),
+      before.map(([id]) => id),
+    )
+    report.maxOnsetDelta = Math.max(...onsets.map(([, t], i) => Math.abs(t - before[i][1])))
+    assert(report.maxOnsetDelta < 0.0001)
   }
   assert.deepEqual(errors, [])
   await writeFile(out + '/' + label + '-poses.json', JSON.stringify(poses))

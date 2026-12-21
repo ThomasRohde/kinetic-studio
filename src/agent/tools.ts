@@ -406,7 +406,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'sound_apply',
-    'Edit sound, assign a motion binding or tune a scale in one undo. Use ids, setId or the current selection with selectionRevision. See studio_describe sound.',
+    'Tune a scale or apply sound to ids, setId or selection with selectionRevision. For multiple settings use scene_apply. See studio_describe sound.',
     false,
     z.strictObject({ ...commit, ...soundFields }),
     (args, signal) => applySound(ports, args, signal),
@@ -415,7 +415,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'sound_inspect',
-    'Inspect acoustic presets, sources, profiles, events, streams, playback and levels. Contact times in seconds. Use ids or selected to filter detail pages.',
+    'Read compact sources, bindings and activity, or inspect sources, events, streams and levels. Use ids or selected to filter.',
     true,
     soundQuery,
     (args, signal) => inspectSound(ports, args, signal),

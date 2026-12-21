@@ -1,3 +1,4 @@
+import { activity, energy } from './metering'
 import { planSound, type Score } from './events'
 import type { Request, Reply, Summary } from './protocol'
 import { generate, mixdown, type Stems } from './mix'
@@ -17,6 +18,7 @@ function load() {
 function summary(score: Score): Summary {
   return {
     hits: score.hits,
+    activity: activity(score),
     warnings: score.warnings,
     dropped: score.dropped,
     duration: score.duration,
@@ -65,6 +67,7 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
     const { stems, score, mix } = cached
     send({ progress: 0.8 })
     const pcm = mixdown(score, stems, mix, q.view, q.mode === 'remix' ? undefined : q)
+    pcm.energy = energy(pcm)
     if (q.mode !== 'remix' && !q.cache) cached = undefined
     if (stems.limited && info)
       info.warnings.push(stems.limited + ' voices exceeded the simultaneous or total audio budget.')

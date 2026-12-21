@@ -11,6 +11,7 @@ export type Bank = Map<string, Float32Array>
 type Segment = { offset: number; data: Float32Array; id: string; point: Vec3; path?: SurfacePoint[] }
 export type Stems = { parts: Segment[]; limited: number; seconds: number; maxVoices: number }
 export type AudioResult = {
+  energy?: ReturnType<typeof import('./metering').energy>
   left: Float32Array
   right: Float32Array
   rate: number

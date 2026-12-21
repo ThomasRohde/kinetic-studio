@@ -109,8 +109,10 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           { op: 'sound', ids: ['first'], patch: { profile: 'bells', note: 440 } },
           { op: 'timeline', patch: { loop: true, loopRange: [0.2, 2] } },
         ],
+        batching:
+          'For many sources send one scene_apply with sound, acousticProfile, mix and motion commands together. Each sound command takes ids and a sparse patch. Use replace:true for complete replacement or patch:null to remove. A binding measures local axes, except distance measures world-space origins. driveId reads another part while the sound follows its target.',
         review:
-          'Use sound_inspect detail sources, events, streams or levels. sound_render with start and duration reports peak and RMS. For audio-aware clients inline:true returns a WAV block up to 3 s. Never paste media data into chat. Only use play:true on request after the user enables listening. project_export format wav or video opens review. Bake physical previews before exporting files.',
+          'Start with sound_inspect detail compact, then bindings for possible opposite-side mistakes. Use sources with includeAuthored:true to compare saved and resolved values. Activity gives 24 bins of triggers and sustained sources. For measured peaks, RMS, L/R balance and quiet ranges use sound_render with start and duration. For audio-aware clients inline:true returns a WAV block up to 3 s. Never paste media data into chat. Only use play:true on request after the user enables listening. project_export format wav or video opens review. Bake physical previews before exporting files.',
       }
     case 'materials':
       return {

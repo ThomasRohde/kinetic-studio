@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { idSchema, type SceneDocument } from '../core/schema'
 import { invalid } from '../core/errors'
 import { sourcePatch, presets, voiceFields, MAX_SOURCES, type SoundCommand } from '../sound/schema'
+import { timelineActivity, reviewBindings } from '../sound/metering'
 import { tune } from '../sound/author'
 import type { AgentPorts, Result } from './ports'
 import { checkIds } from './inspection'
@@ -75,12 +76,24 @@ export async function applySound(ports: AgentPorts, args: z.output<typeof author
 }
 export const soundQuery = z.strictObject({
   detail: z
-    .enum(['summary', 'presets', 'sources', 'events', 'streams', 'levels', 'profiles'])
+    .enum([
+      'summary',
+      'presets',
+      'sources',
+      'compact',
+      'activity',
+      'bindings',
+      'events',
+      'streams',
+      'levels',
+      'profiles',
+    ])
     .default('summary'),
   ids: ids.optional(),
   selected: z.boolean().optional(),
   offset: z.int().min(0).max(8192).default(0),
   limit: z.int().min(1).max(40).default(12),
+  includeAuthored: z.boolean().optional(),
   time: z
     .number()
     .min(0)
@@ -106,7 +119,8 @@ export async function inspectSound(
   const bad = checkIds(doc, ids)
   if (bad) return bad
   if (time !== undefined && time > doc.timeline.duration) invalid('Use a time within this timeline.')
-  const choose = (id?: string) => !ids || (!!id && ids.includes(id))
+  const scope = ids && new Set(ids)
+  const choose = (id?: string) => !scope || (!!id && scope.has(id))
   const previewId = ports.simulation?.previewId
   const selectionRevision = ports.store.selectionRevision
   const summary = await desk.analyze(doc, signal)
@@ -167,6 +181,58 @@ export async function inspectSound(
     samplePreviews: desk.shareClips,
     selection: doc.selection.slice(0, 40),
   }
+  if (detail === 'activity')
+    return {
+      ...timeline(doc, selectionRevision),
+      duration: summary.duration,
+      masterMuted: !!doc.sound?.mix?.mute,
+      ...timelineActivity(summary.duration, hits, summary.activity, choose),
+      energy: ids ? undefined : pcm?.energy,
+      tip: ids
+        ? 'Filtered score. Counts mark triggers and active continuous sources, excluding tails. Measure the complete mix with sound_render.'
+        : pcm?.energy
+          ? 'Score counts and measured monitor levels.'
+          : 'Score counts exclude tails. Use sound_render to measure actual levels without playback.',
+    }
+  if (detail === 'compact' || detail === 'bindings') {
+    const rows = voices.filter((v) => choose(v.settings.targetId))
+    const counts = new Map<string, number>()
+    for (const hit of hits)
+      for (const strike of hit.strikes) counts.set(strike.sourceId, (counts.get(strike.sourceId) ?? 0) + 1)
+    const details = detail === 'bindings'
+    const list = rows.slice(offset, offset + limit)
+    const review = list.flatMap((v) => reviewBindings(doc, v.settings))
+    return {
+      ...timeline(doc, selectionRevision),
+      total: rows.length,
+      nextOffset: offset + limit < rows.length ? offset + limit : null,
+      items: list.map(({ settings: s, body }) =>
+        details
+          ? { id: s.targetId, bindings: s.bindings ?? [] }
+          : {
+              id: s.targetId,
+              preset: body.preset,
+              profile: s.profile,
+              note: s.note,
+              clip: s.clip?.assetId,
+              gain: s.gain,
+              mute: s.mute,
+              solo: s.solo,
+              hits: counts.get(s.targetId) ?? 0,
+              bindings: s.bindings?.map((b) =>
+                [b.kind, b.driveId, b.axis, b.otherId]
+                  .map((v) => v ?? null)
+                  .slice(0, b.otherId ? 4 : b.axis ? 3 : b.driveId ? 2 : 1),
+              ),
+            },
+      ),
+      review: review.length ? review.slice(0, 16) : undefined,
+      reviewCount: review.length,
+      tip: details
+        ? 'Advisories are heuristic. Cross-part drives can be intentional.'
+        : 'Bindings [kind,driveId,axis,otherId]. Missing drive means self. Use bindings or sources with ids for detail.',
+    }
+  }
   if (detail === 'summary') return info
   const page = (rows: unknown[]) => ({
     ...info,
@@ -202,7 +268,9 @@ export async function inspectSound(
           targetId: v.settings.targetId,
           name: names.get(v.settings.targetId),
           ...v,
-          authored: doc.sound?.sources.find((s) => s.targetId === v.settings.targetId),
+          ...(args.includeAuthored
+            ? { authored: doc.sound?.sources.find((s) => s.targetId === v.settings.targetId) }
+            : {}),
         })),
     )
   if (detail === 'events')
@@ -271,6 +339,7 @@ export async function renderSound(
     duration,
     rate: pcm.rate,
     samples: pcm.left.length,
+    energy: pcm.energy,
     peak: pcm.peak,
     rms: pcm.rms,
     preLimiter: pcm.inputPeak,
