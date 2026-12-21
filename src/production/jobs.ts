@@ -1,0 +1,355 @@
+import type { SceneDocument } from '../core/schema'
+import { SceneError } from '../core/errors'
+import type { StudyOutput } from '../spatial/study'
+import type { ExportFormat } from '../agent/ports'
+
+export type Product = ExportFormat | 'validation' | 'game'
+export type Status = 'queued' | 'running' | 'cancelling' | 'cancelled' | 'failed' | 'complete' | 'partial'
+export type Workload = Record<string, unknown> & {
+  feasible: boolean
+  estimatedBytes: number
+  workingBytes: number
+  warnings: string[]
+  blockers?: string[]
+}
+export type Deliverable = { blob: Blob; name: string; cleanup?: () => void | Promise<void> }
+export type Job = {
+  id: string
+  projectId: string
+  revision: number
+  title: string
+  format: Product
+  status: Status
+  progress: number
+  stage: string
+  created: number
+  updated: number
+  elapsedMs: number
+  estimate: Workload
+  options: Record<string, unknown>
+  time: number
+  explode?: number
+  camera?: SceneDocument['camera']
+  selection?: string[]
+  delivery?: {
+    time: number
+    attempts: number
+    state: 'initiated' | 'cancelled' | 'failed' | 'saved'
+    message: string
+  }
+  error?: { code: string; message: string; details?: Record<string, unknown> }
+  artifact?: Deliverable
+  output?: StudyOutput
+  summary?: Record<string, unknown>
+  checkpoint?: { rows: number; chunks: number; bytes: number; updated: number }
+  storageWarning?: string
+  fingerprint?: string
+}
+export type JobSeed = Pick<Job, 'title' | 'format' | 'estimate' | 'options' | 'time' | 'explode'>
+export type JobRunner = (
+  job: Job,
+  signal: AbortSignal,
+  progress: (value: number, stage: string) => void,
+) => Promise<{
+  artifact?: Deliverable
+  summary?: Record<string, unknown>
+  partial?: boolean
+}>
+export const retention = {
+  jobs: 12,
+  active: 4,
+  memoryBytes: 512 * 1024 ** 2,
+  fileBytes: 6 * 1024 ** 3,
+  ttlMs: 7200000,
+}
+export function active(j: Job) {
+  return ['queued', 'running', 'cancelling'].includes(j.status)
+}
+export function bound(j: Pick<Job, 'projectId' | 'revision'>, d: SceneDocument) {
+  return j.projectId === d.id && j.revision === d.revision
+}
+const stale = () =>
+  new SceneError(
+    'stale',
+    'The project changed. Completed evidence belongs to the previous revision. Recheck the latest revision and start a new job.',
+  )
+function failure(e: unknown) {
+  if (e instanceof SceneError) return { code: e.code, message: e.message, details: e.details }
+  const name = e instanceof Error ? e.name : ''
+  const code =
+    name === 'AbortError'
+      ? 'cancelled'
+      : name === 'TimeoutError'
+        ? 'timeout'
+        : ['QuotaExceededError', 'OutOfMemoryError', 'RangeError'].includes(name)
+          ? 'resource_limit'
+          : 'failed'
+  return { code, message: e instanceof Error ? e.message : String(e) }
+}
+function bytes(job: Job) {
+  const n = job.artifact?.blob.size ?? 0
+  return {
+    memoryBytes: (job.artifact?.cleanup ? 0 : n) + (job.output?.rows.length ?? 0) * 900,
+    fileBytes: job.artifact?.cleanup ? n : 0,
+  }
+}
+function reserve(seed: JobSeed) {
+  const { estimatedBytes, storage } = seed.estimate
+  const n = seed.format === 'validation' ? Math.ceil((estimatedBytes * 900) / 340) : estimatedBytes
+  return storage === 'file' ? { memoryBytes: 0, fileBytes: n } : { memoryBytes: n, fileBytes: 0 }
+}
+async function clean(file?: Deliverable) {
+  try {
+    await file?.cleanup?.()
+  } catch {
+    /* A stale file is reclaimed on the next movie storage sweep. */
+  }
+}
+
+/** Bound one expensive execution lane per tab. Enqueue never waits for a
+ * render. Each queued task captures its settings, lens and playhead. */
+export class ProductionJobs {
+  readonly list: Job[] = []
+  private runner?: { job: Job; abort: AbortController }
+  private stopped = false
+  private timer?: ReturnType<typeof setTimeout>
+  private pending = false
+  constructor(
+    private current: () => SceneDocument,
+    private run: JobRunner,
+    private notify: () => void,
+    private removeCheckpoint?: (id: string) => Promise<void>,
+  ) {}
+  private tick() {
+    if (this.stopped) return
+    this.notify()
+    clearTimeout(this.timer)
+    const expiry = Math.min(...this.list.filter((j) => !active(j)).map((j) => j.updated + retention.ttlMs))
+    if (isFinite(expiry))
+      this.timer = setTimeout(
+        () => {
+          this.expire()
+          this.tick()
+        },
+        Math.max(1, expiry - Date.now()),
+      )
+  }
+  private expire() {
+    for (const job of [...this.list])
+      if (!active(job) && Date.now() - job.updated >= retention.ttlMs) this.forget(job)
+  }
+  private forget(job: Job) {
+    const i = this.list.indexOf(job)
+    if (i < 0) return
+    this.list.splice(i, 1)
+    void clean(job.artifact)
+    job.artifact = undefined
+  }
+  totals(except?: Job, reservations = true) {
+    let memoryBytes = 0,
+      fileBytes = 0,
+      reservedMemoryBytes = 0,
+      reservedFileBytes = 0
+    for (const j of this.list) {
+      if (j === except) continue
+      const size = bytes(j)
+      memoryBytes += size.memoryBytes
+      fileBytes += size.fileBytes
+      if (reservations && active(j)) {
+        const cost = reserve(j)
+        reservedMemoryBytes += Math.max(0, cost.memoryBytes - size.memoryBytes)
+        reservedFileBytes += Math.max(0, cost.fileBytes - size.fileBytes)
+      }
+    }
+    return {
+      memoryBytes,
+      fileBytes,
+      reservedMemoryBytes,
+      reservedFileBytes,
+      items: this.list.length,
+      limits: retention,
+    }
+  }
+  get(id: string) {
+    const job = this.list.find((j) => j.id === id)
+    if (!job)
+      throw new SceneError(
+        'not_found',
+        'Unknown or expired job. List this tab’s work and available saved validation studies.',
+      )
+    return job
+  }
+  private capacity(seed: JobSeed, existing?: Job) {
+    this.expire()
+    if (!seed.estimate.feasible)
+      throw new SceneError(
+        'resource_limit',
+        seed.estimate.blockers?.join(' ') || 'Reduce the planned workload.',
+      )
+    const activeCount = this.list.filter(active).length
+    if (activeCount >= retention.active)
+      throw new SceneError('resource_limit', 'Four jobs are active. Cancel one or wait until a job finishes.')
+    if (!existing && this.list.length >= retention.jobs)
+      throw new SceneError('resource_limit', 'Release a saved result before starting more work.')
+    this.fit(reserve(seed), existing)
+  }
+  private fit(added: { memoryBytes: number; fileBytes: number }, existing?: Job, reservations = true) {
+    const size = this.totals(existing, reservations)
+    if (
+      size.fileBytes + size.reservedFileBytes + added.fileBytes > retention.fileBytes ||
+      size.memoryBytes + size.reservedMemoryBytes + added.memoryBytes > retention.memoryBytes
+    )
+      throw new SceneError(
+        'resource_limit',
+        'Release a result or choose a smaller output. This tab retains up to 512 MiB of memory results and 6 GiB of private files.',
+      )
+  }
+  start(seed: JobSeed) {
+    if (this.stopped) throw new SceneError('cancelled', 'This editor is closed.')
+    this.capacity(seed)
+    const doc = this.current(),
+      now = Date.now()
+    const job: Job = {
+      ...seed,
+      options: structuredClone(seed.options),
+      id: crypto.randomUUID(),
+      projectId: doc.id,
+      revision: doc.revision,
+      camera: doc.camera,
+      selection: doc.selection,
+      status: 'queued',
+      progress: 0,
+      stage: 'Queued',
+      created: now,
+      updated: now,
+      elapsedMs: 0,
+    }
+    this.list.unshift(job)
+    this.tick()
+    this.pump()
+    return job
+  }
+  restore(job: Job) {
+    if (
+      !bound(job, this.current()) ||
+      job.format !== 'validation' ||
+      this.list.some((j) => j.id === job.id) ||
+      this.list.length >= retention.jobs
+    )
+      return false
+    const storage = this.totals()
+    if (storage.memoryBytes + storage.reservedMemoryBytes + bytes(job).memoryBytes > retention.memoryBytes)
+      return false
+    this.list.push(job)
+    this.tick()
+    return true
+  }
+  resume(job: Job) {
+    if (!bound(job, this.current())) throw stale()
+    if (!this.list.includes(job) || Date.now() - job.updated >= retention.ttlMs)
+      throw new SceneError('not_found', 'This job expired. Open Jobs again to look for saved checkpoints.')
+    if (job.format !== 'validation' || !['cancelled', 'failed'].includes(job.status))
+      throw new SceneError(
+        'conflict',
+        'Only stopped validation jobs can resume. Start a fresh export to retry an encode.',
+      )
+    this.capacity(job, job)
+    job.status = 'queued'
+    job.stage = 'Resuming'
+    job.updated = Date.now()
+    job.error = undefined
+    this.tick()
+    this.pump()
+    return job
+  }
+  cancel(
+    job: Job,
+    reason: unknown = new SceneError('cancelled', 'Stopped by user. Completed chunks are still available.'),
+  ) {
+    if (!active(job) || job.status === 'cancelling') return job
+    if (this.runner?.job === job) {
+      job.status = 'cancelling'
+      job.stage = 'Stopping'
+      this.runner.abort.abort(reason)
+    } else {
+      job.status = 'cancelled'
+      job.stage = 'Cancelled'
+      job.error = failure(reason)
+    }
+    job.updated = Date.now()
+    this.tick()
+    return job
+  }
+  invalidate() {
+    for (const job of this.list) if (active(job) && !bound(job, this.current())) this.cancel(job, stale())
+  }
+  async release(job: Job) {
+    if (active(job))
+      throw new SceneError('conflict', 'Cancel the job and wait for it to stop before releasing it.')
+    if (job.format === 'validation' && this.removeCheckpoint) await this.removeCheckpoint(job.id)
+    this.forget(job)
+    this.tick()
+  }
+  private pump() {
+    if (this.stopped || this.runner || this.pending) return
+    this.pending = true
+    setTimeout(() => {
+      this.pending = false
+      if (this.stopped) return
+      const job = this.list.findLast((j) => j.status === 'queued')
+      if (job) void this.execute(job)
+    }, 0)
+  }
+  private async execute(job: Job) {
+    const abort = new AbortController(),
+      start = performance.now()
+    this.runner = { job, abort }
+    job.status = 'running'
+    job.stage = 'Starting'
+    let tick = start
+    const progress = (value: number, stage: string) => {
+      if (abort.signal.aborted || this.stopped || this.runner?.job !== job) return
+      job.progress = Math.max(job.progress, Math.min(1, Number.isFinite(value) ? value : 0))
+      job.stage = stage
+      job.updated = Date.now()
+      if (performance.now() - tick > 100) {
+        tick = performance.now()
+        this.notify()
+      }
+    }
+    let result: Awaited<ReturnType<JobRunner>> | undefined
+    try {
+      this.tick()
+      if (!bound(job, this.current())) throw stale()
+      // Earlier jobs may have outgrown their estimates. Give the oldest
+      // active request priority and recheck each actual result on completion.
+      this.fit(reserve(job), job, false)
+      result = await this.run(job, abort.signal, progress)
+      abort.signal.throwIfAborted()
+      if (!bound(job, this.current())) throw stale()
+      this.fit(bytes({ ...job, artifact: result.artifact }), job, false)
+      job.artifact = result.artifact
+      job.summary = result.summary
+      job.status = result.partial ? 'partial' : 'complete'
+      job.progress = 1
+      job.stage = result.partial ? 'Review unresolved work' : 'Ready'
+    } catch (error) {
+      await clean(result?.artifact)
+      job.error = failure(abort.signal.aborted ? abort.signal.reason : error)
+      job.status = abort.signal.aborted || job.error.code === 'cancelled' ? 'cancelled' : 'failed'
+      job.stage = job.status === 'failed' ? 'Failed' : 'Cancelled'
+    } finally {
+      job.elapsedMs += Math.round(performance.now() - start)
+      job.updated = Date.now()
+      this.runner = undefined
+      this.tick()
+      this.pump()
+    }
+  }
+  dispose() {
+    this.stopped = true
+    clearTimeout(this.timer)
+    this.runner?.abort.abort()
+    for (const j of [...this.list]) this.forget(j)
+  }
+}

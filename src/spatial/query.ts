@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { idSchema, MAX_TIME, vec3Schema, type SceneDocument } from '../core/schema'
 import { invalid } from '../core/errors'
 import { plan } from '../core/graph'
+import { mechanicalTargets } from '../mechanics/graph'
 
 const time = z.number().min(0).max(MAX_TIME)
 const distance = z.number().min(0).max(1e7)
@@ -40,7 +41,29 @@ export const validation = z.strictObject({
 })
 export type SpatialQuery = z.output<typeof validation>
 
-export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
+// The same semantics with larger request windows. Only the planner accepts
+// these. A single foreground worker request still has the original limits.
+export const studyQuery = validation.extend({
+  ids: ids.max(12000).optional(),
+  times: z.array(time).min(1).max(2048).optional(),
+  ground: validation.shape.ground
+    .unwrap()
+    .extend({ ids: ids.max(4096).optional() })
+    .optional(),
+  interference: validation.shape.interference
+    .unwrap()
+    .extend({
+      pairs: pairs.max(4096).optional(),
+      exclude: pairs.max(2048).optional(),
+    })
+    .optional(),
+})
+export const studySchema = z.strictObject({
+  cases: z.record(idSchema, studyQuery),
+})
+export type Study = z.output<typeof studySchema>
+
+export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number, planned = false) {
   const { nodes, parentsFirst } = plan(doc)
   if (q.times && q.time !== undefined) invalid('Choose time or times.')
   const times = q.times ?? [q.time ?? now]
@@ -53,6 +76,7 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
   const carriers = new Map<string, string>()
   if (spec?.movingOnly) {
     const active = new Set(doc.motions.filter((m) => m.enabled).map((m) => m.targetId))
+    for (const target of mechanicalTargets(doc)) active.add(target)
     if (doc.physics?.enabled) for (const t of doc.physics.bake?.tracks ?? []) active.add(t.targetId)
     for (const n of parentsFirst)
       carriers.set(n.id, active.has(n.id) ? n.id : (carriers.get(n.parentId ?? '') ?? ''))
@@ -62,6 +86,7 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
   const solids = doc.nodes.filter((n) => !!(n.geometry || n.sourceId)).map((n) => n.id)
   const bodies = new Set(solids)
   const sets = new Map<string, string[]>()
+  let groups: Map<string, string[]> | undefined
   function members(id: string) {
     if (!nodes.has(id)) invalid('Unknown validation target “' + id + '”. Inspect detail tree.')
     const cached = sets.get(id)
@@ -71,14 +96,26 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
       sets.set(id, [id])
       return [id]
     }
-    const nested = new Set([id])
-    for (const node of parentsFirst) if (node.parentId && nested.has(node.parentId)) nested.add(node.id)
-    const result = solids.filter((n) => nested.has(n))
+    if (!groups) {
+      groups = new Map()
+      // Build once, in document order, so an exact tie has a stable witness.
+      for (const solid of solids) {
+        let parent = nodes.get(solid)!.parentId
+        while (parent) {
+          const children = groups.get(parent) ?? []
+          children.push(solid)
+          groups.set(parent, children)
+          parent = nodes.get(parent)!.parentId
+        }
+      }
+    }
+    const result = groups.get(id) ?? []
     if (!result.length) invalid('“' + id + '” has no solids. Choose a populated assembly or solid.')
     sets.set(id, result)
     return result
   }
-  const selected = new Set(q.ids?.flatMap(members) ?? solids)
+  const selected = new Set(q.ids ? [] : solids)
+  for (const id of new Set(q.ids)) for (const member of members(id)) selected.add(member)
   if (!selected.size) invalid('Choose at least one solid for spatial validation.')
   const used = new Set<string>()
   const include = (id: string) => {
@@ -90,21 +127,28 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
     return part
   }
   const targets = ground ? (ground.ids ?? q.ids ?? ['$scene']) : []
-  if (targets.length * times.length > 480) invalid('Limit ground targets × times to 480.')
+  if (!planned && targets.length * times.length > 480)
+    invalid('For more than 480 ground samples use a validation job.')
+  if (planned && targets.length * times.length > 60000)
+    invalid('Limit validation jobs to 60,000 ground readings.')
   if (targets.includes('$scene')) sets.set('$scene', [...selected])
-  for (const id of targets)
+  for (const id of new Set(targets))
     if (id === '$scene') {
       for (const n of selected) used.add(n)
     } else include(id)
   let comparisons = 0
   if (spec) {
     if (spec.pairs) {
+      if (planned && spec.pairs.length * times.length > 60000)
+        invalid('Limit validation jobs to 60,000 explicit pair readings.')
       for (const [a, b] of spec.pairs) {
         const A = include(a),
           B = include(b)
         const group = new Set(B)
         if (A.some((n) => group.has(n))) invalid('Choose two disjoint targets for each pair.')
         comparisons += A.length * B.length
+        if (planned && comparisons * times.length > 300000000)
+          invalid('Request at most 300 million solid comparisons per job. Narrow ids or times.')
       }
     } else {
       for (const id of selected) used.add(id)
@@ -113,10 +157,12 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
     let exclusions = 0
     for (const [a, b] of spec.exclude ?? []) exclusions += members(a).length * members(b).length
     if (exclusions > 60000) invalid('Exclude at most 60,000 solid combinations.')
-    if (comparisons * times.length > 1500000)
-      invalid('Limit pair comparisons across samples to 1,500,000. Use ids or explicit pairs.')
+    if (!planned && comparisons * times.length > 1500000)
+      invalid(
+        'Limit foreground comparisons to 1,500,000. Use a validation job for automatic partitioning, ids or explicit pairs.',
+      )
   }
   // Time-only validation returns all scoped bounds and transform checks.
-  const meshIds = spec?.mode === 'mesh' ? used : new Set(targets.flatMap((id) => sets.get(id)!))
-  return { times, selected: [...selected], targets, sets, meshIds, carriers }
+  const meshIds = spec?.mode === 'mesh' ? used : new Set([...new Set(targets)].flatMap((id) => sets.get(id)!))
+  return { times, selected: [...selected], targets, sets, meshIds, carriers, comparisons }
 }

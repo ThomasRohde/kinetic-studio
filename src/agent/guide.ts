@@ -6,6 +6,7 @@ import { recipes } from '../surface/recipes'
 import { presets, bindingKinds } from '../sound/schema'
 import { mechanicsGuide } from '../mechanics/guide'
 export const topics = [
+  'production',
   'mechanics',
   'assemblies',
   'perception',
@@ -42,6 +43,51 @@ const operations = ['bevel', 'shell', 'linear', 'radial', 'union', 'subtract', '
 /** Static trusted guidance only. Project strings are never inserted into descriptions. */
 export function guide(topic: (typeof topics)[number], d: SceneDocument) {
   switch (topic) {
+    case 'production': {
+      const stamp = { projectId: d.id, revision: d.revision }
+      return {
+        use: 'Call project_export with current stamps. Estimate first. start returns a jobId immediately. list finds jobs for this project, including saved matching clearance studies. Poll status, then result. review opens the human delivery dialog. No tool starts a browser download or writes to a destination.',
+        actions:
+          'estimate, start or review use format and options. status, result, cancel, resume, release and review use jobId without format. Request fresh stamps after an edit. Results include their own source stamp and stale flag. Never apply old measurements to a changed rig.',
+        examples: [
+          {
+            ...stamp,
+            action: 'estimate',
+            format: 'video',
+            options: {
+              width: 1920,
+              height: 1080,
+              fps: 24,
+              quality: 'high',
+              includeSound: !!d.sound?.sources.length,
+            },
+          },
+          {
+            ...stamp,
+            action: 'start',
+            format: 'validation',
+            options: { cases: { floor: { times: [0, d.timeline.duration], ground: {} } } },
+          },
+          { ...stamp, action: 'result', jobId: 'replace-with-returned-id', offset: 0, limit: 20 },
+          {
+            ...stamp,
+            action: 'estimate',
+            format: 'game',
+            options: { profile: 'runtime', aspect: 16 / 9, lod: 'medium' },
+          },
+        ],
+        validation:
+          'options.cases maps names to scene_validate inputs. Use ground or interference, up to 2,048 times per case and 4,096 total samples, 4,096 explicit pairs per case, 60,000 readings, 300 million solid comparisons. All pair and ground readings are retained even above the foreground limit. Open searches retain alerts only. Page readings and unresolved with offset and limit 1–100. Sampled only.',
+        video:
+          'options include width, height (even), fps, start, duration, quality (draft, standard, high), background (#rrggbb), camera (complete fixed camera, omit for tracks and shots), container (auto, mp4, webm), compact, includeSound. WAV takes start, duration, rate 44100 or 48000, bits 16 or 24, optional camera. PNG takes width, height, time, background, camera, quality.',
+        interchange:
+          'Formats glb and animated accept aspect and fps. game supports profile articulated, static, runtime, clip, bundle or collision. Add lod full, medium or distant, ratio, maxErrorMm, preserveIds, suppressIds, separateIds, collisionIds, collision box/sphere/capsule/hull/compound/mesh/manual, aspect, fps, clipName, translationMm, rotationDeg, scaleError and batchVertices.',
+        retention:
+          'One heavy worker job at a time, four active requests, twelve retained in this tab for two hours, 512 MiB memory results and 6 GiB private files. Release when finished. Clearance studies checkpoint on supported origins for up to 24 h, six total and 128 MiB. Resume only a stopped validation job with matching content. Movie, GLB, image and audio encodes restart from zero.',
+        approval:
+          'Host approval before dispatch is invisible to Studio. After a host timeout inspect list or revision before retrying.',
+      }
+    }
     case 'mechanics':
       return mechanicsGuide()
     case 'assemblies':
@@ -110,6 +156,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'spatial':
       return {
+        large:
+          'Use project_export action estimate then start with format validation and options.cases. See studio_describe production.',
         use: 'Call scene_validate with time or up to 24 times in seconds. Use scene_inspect world for world matrices and conservative bounds of a group, selection or assembly. All dimensions in mm. Includes hidden parts. Solid IDs mean that solid, group IDs include descendants. Top-level ids scope the checks.',
         ground:
           'The plane is dot(world vertex, normalized normal) = height. Default normal +Z, height 0, tolerance 0.05 mm. Gap is signed. Check separate ground.ids for each wheel or foot. Otherwise the lowest part of the assembly can hide a floating foot.',

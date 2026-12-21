@@ -168,6 +168,7 @@ export async function video(
   let encoded = 0,
     videoPackets = 0,
     audioPackets = 0,
+    phase = 'checking encoders',
     initial = true
   function count(packet: { byteLength: number }) {
     encoded += packet.byteLength
@@ -194,6 +195,7 @@ export async function video(
       job,
     )
     job.throwIfAborted()
+    phase = 'opening storage'
     sink = await movieSink(plan, job)
     job.throwIfAborted()
     output = new Output({
@@ -226,6 +228,7 @@ export async function video(
         { startTimestamp: -prefix / baseRate },
       )
     if (track) output.addAudioTrack(track)
+    phase = 'starting the encoder'
     await encoding(output.start(), job)
     if (track && prefix)
       await encoding(
@@ -243,6 +246,7 @@ export async function video(
       // Interleave on absolute sample indices. Never round each frame to
       // its own number of samples. A partial final frame ends at duration.
       if (track && audio) {
+        phase = 'writing audio'
         while (cursor < samples && cursor < end * baseRate) {
           const block = await (pending ?? audio.next())
           pending = undefined
@@ -265,6 +269,7 @@ export async function video(
       }
       initial = false
       const position = i + 1 + ' / ' + frames
+      phase = 'rendering frame ' + position
       progress(0.02 + (0.96 * i) / frames, 'Rendering ' + position)
       const frame = await stage.expose({ time, pts, end })
       try {
@@ -272,6 +277,7 @@ export async function video(
         const sample = new VideoSample(frame, { timestamp: pts, duration: end - pts })
         try {
           progress(0.02 + (0.96 * (i + 0.5)) / frames, 'Encoding ' + format + ' · ' + position)
+          phase = 'encoding frame ' + position
           await encoding(source.add(sample), job)
         } finally {
           sample.close()
@@ -287,6 +293,7 @@ export async function video(
     track?.close()
     job.throwIfAborted()
     progress(0.99, 'Finishing ' + format)
+    phase = 'finalizing ' + format
     await encoding(output.finalize(), job)
     job.throwIfAborted()
     if (videoPackets !== frames)
@@ -299,10 +306,28 @@ export async function video(
       )
     if (track && !audioPackets)
       throw Error('The sound encoder returned no packets. Try another format or export WAV.')
+    phase = 'reading the completed movie'
     const result = await sink.complete('video/' + ext)
     job.throwIfAborted()
     progress(1, 'Ready')
-    return { ext, ...result }
+    return {
+      ext,
+      ...result,
+      summary: {
+        storage: sink.storage,
+        videoPackets,
+        audioPackets,
+        encodedBytes: encoded,
+        audioSamples: cursor,
+        codec,
+        audioCodec: track ? audioCodec : undefined,
+        width,
+        height,
+        duration,
+        fps,
+        offscreen: stage.offscreen,
+      },
+    }
   } catch (error) {
     stop.abort()
     const cleanup = async () => {
@@ -321,12 +346,20 @@ export async function video(
     clearTimeout(timer)
     signal.throwIfAborted()
     if (error instanceof DOMException)
-      throw Error(
-        error.name === 'QuotaExceededError'
-          ? 'Browser storage filled during encoding. Free space or use Compact.'
-          : error.message +
-              ' Try another movie format or a smaller resolution.' +
-              (includeSound ? ' You can also export WAV.' : ''),
+      throw new DOMException(
+        'Stopped while ' +
+          phase +
+          ' (' +
+          (sink?.storage ?? 'initialization') +
+          ', ' +
+          Math.ceil(encoded / 1048576) +
+          ' MiB). ' +
+          error.message +
+          (error.name === 'QuotaExceededError'
+            ? ' Free browser storage or close other encoders. Retry with Compact or a shorter range.'
+            : ' Try another movie format or a smaller resolution.' +
+              (includeSound ? ' You can also export WAV.' : '')),
+        error.name,
       )
     throw error
   } finally {

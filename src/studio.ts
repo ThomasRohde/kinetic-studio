@@ -19,6 +19,9 @@ import {
 } from './agent'
 import { GeometryClient, defaultGeometry, type Geometry } from './geometry'
 import { SpatialInspector } from './spatial/client'
+import { Production } from './production/service'
+import type { Job } from './production/jobs'
+import type { Measurement } from './spatial/study'
 import { Assembly } from './render/assembly'
 import { Viewport } from './render/viewport'
 import { galleryCamera } from './render/preview'
@@ -36,6 +39,7 @@ export type Sheet =
   | 'library'
   | 'saveAs'
   | 'export'
+  | 'shots'
   | 'shortcuts'
   | 'tools'
   | 'source'
@@ -106,6 +110,7 @@ export class Studio {
   readonly view: Viewport
   readonly simulation: Simulation
   readonly sound: SoundDesk
+  readonly production = new Production(this)
   bridge?: AgentBridge
   status: AgentStatus = { status: 'registering', count: 0 }
   events: AgentActivity[] = []
@@ -164,6 +169,7 @@ export class Studio {
     let previous = this.doc
     this.store.subscribe(() => {
       if (previous !== this.doc) {
+        this.production.jobs.invalidate()
         // A competing edit can win while a replacement is staging geometry.
         // Its autosave must survive even if the project switch then fails.
         this.schedule(previous.assets !== this.doc.assets)
@@ -244,6 +250,7 @@ export class Studio {
       frame: this.view.frame,
       diagnostic: this.model.diagnostics,
       spatial: this.spatial.inspect,
+      production: this.production.request,
       viewState: this.view.viewState,
       capture: this.view.capture,
       evaluateGeometry: async (g, signal, budget) =>
@@ -322,6 +329,8 @@ export class Studio {
       this.simulation.reset()
       this.view.showColliders = false
       this.view.reset()
+      this.production.review = undefined
+      void this.production.recover()
       session(activeKey, this.doc.id)
       this.unsavedSwitch = undefined
       this.motionId = undefined
@@ -372,6 +381,7 @@ export class Studio {
     await this.open({ ...doc, id: crypto.randomUUID(), revision: 0 })
   }
   show(sheet?: Sheet) {
+    if (sheet !== 'export') this.production.review = undefined
     if (sheet !== 'leaveUnsaved') this.unsavedSwitch = undefined
     if (sheet === 'source' && !this.selected?.geometry) return
     this.sheetSelection = sheet
@@ -379,6 +389,14 @@ export class Studio {
       : []
     this.sheet = sheet
     this.notify()
+  }
+  reviewMeasurement(job: Job, row: Measurement) {
+    if (job.projectId !== this.doc.id || job.revision !== this.doc.revision) return
+    const ids = row.b ? [row.a, row.b] : [row.a]
+    this.view.control({ time: row.time, playing: false, explode: job.explode })
+    this.store.select(ids)
+    this.view.frame(ids)
+    this.message(row.state + ' · ' + row.gap + ' mm at ' + row.time + ' s')
   }
   inspect(tab: InspectorTab) {
     this.tab = tab
@@ -560,6 +578,7 @@ export class Studio {
     this.sound.dispose()
     this.store.cancel()
     this.spatial.dispose()
+    this.production.dispose()
     this.model.dispose()
     this.view.dispose()
     this.client.dispose()

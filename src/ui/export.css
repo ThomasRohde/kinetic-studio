@@ -1,37 +1,247 @@
-.formats.exportFormats {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+dialog.wide:has(.production) {
+  width: min(940px, 96vw);
+  max-height: 94dvh;
+  overflow: hidden;
 }
-
-.formats.exportFormats button {
-  padding: 11px 3px;
-  min-height: 77px;
+.dialogBody:has(.production) {
+  padding: 0;
+  gap: 0;
+  max-height: calc(94dvh - 2px);
+  overflow: hidden;
 }
-
-.formats.exportFormats button:first-child {
-  grid-column: span 2;
+.dialogBody:has(.production) > .dialogTitle {
+  margin: 0;
+  padding: 13px 15px 13px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bar);
 }
-
-.formats.exportFormats svg {
-  height: 20px;
-  width: 20px;
-  margin-bottom: 2px;
+.production,
+.production * {
+  min-width: 0;
 }
-
-.exportSettings {
+.production {
   display: grid;
-  gap: 10px;
+  grid-template-columns: 172px minmax(0, 1fr);
+  height: min(637px, calc(94dvh - 125px));
+  min-height: 0;
+  background: var(--pane);
   font-variant-numeric: tabular-nums;
 }
-
-.exportSettings label {
-  min-height: 23px;
+.production .number > small {
+  white-space: nowrap;
+  flex: none;
+  overflow-wrap: normal;
 }
-
-.exportSettings small {
-  text-wrap: balance;
+.production nav,
+.productionBody {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
-
+.production nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 0 12px 10px;
+  background: #181b20;
+  border-right: 1px solid var(--line);
+}
+.production nav button,
+.jobList button {
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+  height: auto;
+  line-height: 1.28;
+  padding: 9px 10px;
+  gap: 10px;
+  min-height: 46px;
+  flex: none;
+  color: var(--mid);
+  font-size: 12px;
+}
+.production nav button:nth-last-child(2) {
+  margin-top: auto;
+}
+.production nav button span,
+.jobList button span {
+  display: block;
+}
+.production nav b,
+.jobList b {
+  font-weight: 550;
+}
+.production nav em {
+  margin-left: 6px;
+  color: var(--mint);
+  font-size: 11px;
+  font-style: normal;
+}
+.production nav svg,
+.jobList svg,
+.production .ready svg,
+.production .jobOld svg {
+  color: var(--muted);
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.production nav small,
+.jobList button small {
+  display: block;
+  font-size: 10.5px;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.production nav button[aria-pressed='true'],
+.jobList button[aria-pressed='true'],
+.cameraChoices button[aria-pressed='true'],
+.exportChoice button[aria-pressed='true'],
+.previewScrub button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--mint);
+}
+.production nav button[aria-pressed='true'] svg,
+.jobList button[aria-pressed='true'] svg,
+.production .ready,
+.production .ready svg,
+.statusJobs svg {
+  color: var(--mint);
+}
+.production nav button[aria-pressed='true'] small,
+.jobList button[aria-pressed='true'] small {
+  color: #b4d7d0;
+}
+.productionBody {
+  padding: 22px 16px 22px 23px;
+}
+.productionHead,
+.productionHead h3,
+.workPlan > strong,
+.jobActions,
+.previewScrub,
+.jobFile,
+.productionFooter > small {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.productionHead {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.productionHead h3 {
+  flex: none;
+  font-size: 18px;
+  margin: 0;
+  font-weight: 580;
+  letter-spacing: -0.4px;
+}
+.productionHead small,
+.reading strong,
+.reading small,
+.studyTarget span,
+.studyMatches small,
+.jobFile span,
+.workPlan dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.productionColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.53fr) minmax(222px, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.production small,
+.production p {
+  overflow-wrap: anywhere;
+  line-height: 1.46;
+}
+.production p {
+  color: var(--mid);
+  font-size: 12px;
+  margin: 0;
+}
+.workSetup,
+.workPlan,
+.workReport,
+.studySetup,
+.exportSettings,
+.jobDetail,
+.studyResults,
+.studyTarget,
+.studyJson {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.workSetup > fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.workReport {
+  padding: 14px 15px;
+  border: 1px solid var(--line);
+  background: #191c21;
+  border-radius: 9px;
+}
+.workReport .gameEstimate dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.workPlan > strong {
+  font-weight: 580;
+  font-size: 13px;
+}
+.workPlan dl:not(.gameEstimate dl) {
+  margin: 0;
+  display: grid;
+  gap: 11px;
+}
+.workPlan dl:not(.gameEstimate dl) > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.workPlan dl:not(.gameEstimate dl) dt {
+  color: var(--muted);
+}
+.workPlan dl:not(.gameEstimate dl) dd {
+  margin: 0;
+  font-weight: 540;
+}
+.production details {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.production details > summary {
+  cursor: pointer;
+  font-weight: 510;
+  color: var(--mid);
+}
+.production details > summary:hover {
+  color: var(--text);
+}
+.production details > small {
+  display: block;
+  margin-top: 8px;
+}
+.production .jobOld,
+.production .jobOld svg,
+.reading .warning * {
+  color: #ffb49a;
+}
+.production .review * {
+  color: #ecd39b;
+}
+.exportSettings label,
+.studySetup .row {
+  min-height: 25px;
+}
 .exportChoice {
   display: flex;
   padding: 2px;
@@ -39,64 +249,366 @@
   border: 1px solid var(--line);
   background: #14171c;
 }
-
 .exportChoice button {
   font-size: 11.5px;
   height: 24px;
-  min-width: 59px;
+  min-width: 52px;
+  flex: 1;
 }
-
-.exportChoice button[aria-pressed='true'] {
-  background: var(--selected);
-  color: var(--mint);
+.exportProgress {
+  padding: 10px 20px 14px;
 }
-
+.jobDetail .exportProgress {
+  padding: 4px 0;
+}
 .exportProgress progress {
   display: block;
-  margin-top: 5px;
-  height: 6px;
+  margin-top: 6px;
+  height: 7px;
 }
-
-@media (max-width: 412px) {
-  .formats.exportFormats {
+.exportSettings .number,
+.studySetup .number {
+  max-width: 100px;
+}
+.exportSettings .row select,
+.studySetup .row select {
+  max-width: 70%;
+}
+.cameraChoices,
+.studySetup .cameraChoices {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.gateOptions > *:not(summary) {
+  margin-top: 8px;
+}
+.gateOptions .row.cameraChoices button {
+  flex: auto;
+}
+.outputPreview {
+  overflow: hidden;
+  border-radius: 8px;
+  background: #131519;
+  border: 1px solid #383d46;
+}
+.previewMatte {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  max-height: 244px;
+  overflow: hidden;
+}
+.outputFrame {
+  position: relative;
+  max-height: 244px;
+}
+.outputFrame img {
+  height: 100%;
+  width: 100%;
+  display: block;
+  object-fit: contain;
+}
+.safeArea,
+.safeArea:before {
+  position: absolute;
+  inset: 5%;
+  border: 1px dashed #ffffffbb;
+  outline: 1px solid #0002;
+  pointer-events: none;
+}
+.safeArea:before {
+  content: '';
+  inset: 5.55555%;
+  border: 1px solid #ffffff80;
+}
+.previewScrub {
+  padding: 4px 7px 4px 11px;
+  font-size: 11px;
+  color: var(--mid);
+  border-top: 1px solid #2e343b;
+}
+.previewScrub span {
+  flex: none;
+}
+.previewScrub button {
+  height: 25px;
+  font-size: 11px;
+  flex: none;
+  margin-left: auto;
+}
+.previewScrub input {
+  flex: 1;
+}
+.previewScrub svg {
+  height: 13px;
+  width: 13px;
+}
+.dialogBody:has(.production) > pre[role='alert'] {
+  margin: 7px 18px;
+  max-height: 112px;
+}
+.dialogBody .actions.productionFooter {
+  margin: 0;
+  padding: 13px 18px;
+  flex: none;
+  flex-wrap: wrap;
+}
+.productionFooter > small {
+  margin-right: auto;
+  gap: 6px;
+}
+.productionFooter > small svg {
+  height: 13px;
+  width: 13px;
+}
+.studySetup > .exportChoice button {
+  flex: 1;
+}
+.studyTarget {
+  gap: 5px;
+}
+.studyTarget > button {
+  justify-content: flex-start;
+}
+.studyTarget > button small {
+  margin-left: auto;
+  flex: none;
+}
+.studyMatches {
+  overflow: auto;
+  max-height: 135px;
+}
+.studyMatches button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+}
+.studyMatches button span {
+  text-align: left;
+}
+.studyJson textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--base);
+  padding: 10px;
+  font:
+    12px/1.44 Consolas,
+    monospace;
+  resize: vertical;
+  min-height: 164px;
+  color: var(--mid);
+}
+.jobLog {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px 22px;
+}
+.jobList {
+  display: grid;
+  gap: 4px;
+}
+.jobList button {
+  padding: 9px;
+  white-space: normal;
+}
+.jobList button small {
+  font-size: 10px;
+}
+.jobDetail > .row > strong {
+  font-size: 16px;
+  letter-spacing: -0.35px;
+}
+.jobFile,
+.productionMetrics {
+  background: #15181c;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 12px;
+}
+.jobFile b {
+  margin-left: auto;
+  flex: none;
+}
+.jobActions {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.jobActions button {
+  font-size: 11.5px;
+}
+.jobActions button:last-child:not(:only-child) {
+  margin-left: auto;
+  color: var(--mid);
+}
+.retention {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.productionMetrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr;
+  gap: 6px;
+}
+.productionMetrics small,
+.productionMetrics strong,
+.reading strong,
+.reading small {
+  display: block;
+}
+.productionMetrics strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  margin-top: 3px;
+  font-weight: 570;
+}
+.studyResults {
+  gap: 9px;
+}
+.studyResults input {
+  flex: 1;
+}
+.studyResults select {
+  flex: none;
+  max-width: 40%;
+}
+.reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(93px, auto) 30px;
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.reading > div:nth-child(2) {
+  text-align: right;
+}
+.reading strong {
+  font-weight: 530;
+  font-size: 11.5px;
+}
+.reading small {
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+.dialogBody .jobJson {
+  color: var(--mid);
+  background: var(--base);
+  border-color: var(--line);
+  margin-top: 9px;
+}
+@media (max-width: 860px) {
+  .productionColumns {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .workReport .gameEstimate dl {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .formats.exportFormats button:first-child {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    min-height: 40px;
-    gap: 8px;
+  .jobLog {
+    grid-template-columns: 1fr;
   }
-
-  .exportChoice button {
-    min-width: 47px;
-    padding: 0 5px;
+  .jobList {
+    display: flex;
+    overflow: auto;
+    padding-bottom: 5px;
   }
-}
-
-@media (max-width: 412px), (max-height: 680px) {
-  .dialogBody:has(.exportFormats) {
-    gap: 11px;
-    padding: 14px;
+  .productionHead {
+    margin-bottom: 13px;
   }
-}
-
-@media (max-height: 610px) {
-  .dialogBody:has(.exportFormats) {
-    gap: 8px;
+  .productionBody {
+    padding: 16px;
   }
-
-  .formats.exportFormats button {
-    padding: 6px 2px;
-    min-height: 44px;
-  }
-
-  .formats.exportFormats svg {
+  .productionFooter > small {
     display: none;
   }
-
-  .exportSettings {
+  .production {
+    grid-template-columns: 148px minmax(0, 1fr);
+  }
+  .production nav button {
+    padding: 8px;
     gap: 7px;
+  }
+  .retention {
+    grid-column: auto;
+  }
+}
+@media (max-width: 600px), (max-height: 480px) {
+  .production {
+    display: flex;
+    flex-direction: column;
+  }
+  .production nav {
+    flex-direction: row;
+    flex: none;
+    max-width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 7px;
+    scrollbar-gutter: auto;
+  }
+  .production nav button {
+    min-height: 31px;
+    height: 31px;
+    gap: 5px;
+  }
+  .production nav small {
+    display: none;
+  }
+  .production nav button {
+    white-space: nowrap;
+  }
+  .productionBody {
+    padding: 13px;
+  }
+  .dialogBody:has(.production) > .dialogTitle {
+    padding: 7px 12px;
+  }
+  .dialogBody .actions.productionFooter {
+    padding: 8px 11px;
+    gap: 5px;
+  }
+  .production .exportChoice button {
+    min-width: 42px;
+    padding: 0 6px;
+  }
+  .production .number {
+    max-width: 86px;
+  }
+  .jobLog {
+    gap: 10px;
+  }
+  .productionMetrics {
+    padding: 8px;
+  }
+  .productionMetrics strong {
+    font-size: 12px;
+  }
+  .reading {
+    gap: 4px;
+  }
+  .jobActions button {
+    padding: 0 7px;
+  }
+  .studySetup .row,
+  .exportSettings .row {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .productionHead h3 {
+    font-size: 16px;
+  }
+}
+@media (max-height: 380px) {
+  .production {
+    height: auto;
+    min-height: 128px;
+  }
+  .dialogBody:has(.production) {
+    overflow: auto;
   }
 }

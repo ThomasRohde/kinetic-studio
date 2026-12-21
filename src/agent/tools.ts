@@ -6,6 +6,7 @@ import { importFields, materialFields } from '../surface/author'
 import { simulationFields } from '../simulation'
 import { applySound, inspectSound, renderSound, soundFields, soundQuery, renderFields } from './sound'
 import { validation } from '../spatial/query'
+import { actions } from '../production/contract'
 import { recovery, topicFor } from './recovery'
 import { captureScene } from './capture'
 import { captureSchema } from '../render/shots'
@@ -766,17 +767,29 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'project_export',
-    'Prepare an export for review. The user completes the download. Project preserves editable sources and motion. No file access or automatic external transfers.',
+    'Estimate, queue or review exports and validation jobs. See studio_describe production. The user completes downloads.',
     false,
     z.strictObject({
       ...target,
-      format: z
-        .enum(exportFormats)
-        .describe(
-          'glb is a static model. animated is a GLB with sampled motion. Video availability depends on the browser.',
-        ),
+      action: z.enum(actions).default('review'),
+      format: z.enum([...exportFormats, 'game', 'validation']).optional(),
+      options: z.looseObject({}).optional(),
+      jobId: idSchema.optional(),
+      offset: z.int().nonnegative().optional(),
+      limit: z.int().min(1).max(100).optional(),
     }),
     async (args, signal) => {
+      if (
+        args.action !== 'review' ||
+        args.jobId ||
+        args.options ||
+        args.format === 'game' ||
+        args.format === 'validation'
+      ) {
+        if (!ports.production) return unavailable('Production jobs')
+        return ports.production(args, signal)
+      }
+      if (!args.format) return { ok: false, code: 'invalid', message: 'Choose an export format or jobId.' }
       if (!ports.prepareExport) return unavailable('Export preparation')
       await ports.prepareExport(args.format, signal)
       return {
@@ -784,17 +797,10 @@ export function tools(ports: AgentPorts): Tool[] {
         message: 'The user can review and complete the download in the studio.',
       }
     },
-    ({ format }) =>
-      'Prepare ' +
-      {
-        animated: 'animated GLB',
-        wav: 'stereo WAV',
-        project: 'project file',
-        glb: 'GLB',
-        sculta: 'Sculta source',
-        png: 'PNG',
-        video: 'video',
-      }[format],
+    ({ format, action }) =>
+      (action === 'review' ? 'Prepare' : action[0].toUpperCase() + action.slice(1)) +
+      ' ' +
+      (format ?? 'production job'),
   )
   return catalog
 }

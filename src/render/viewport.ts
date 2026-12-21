@@ -72,6 +72,7 @@ export class Viewport {
     }
   }
   private readonly photographer: Photographer
+  private readonly thumbnails: Photographer
   readonly edit: Editing
   onError: (e: unknown) => void = console.error
   readonly scene = new T.Scene()
@@ -119,6 +120,7 @@ export class Viewport {
       store.setCamera(c)
     })
     this.photographer = new Photographer(model, () => this.rig.moving)
+    this.thumbnails = new Photographer(model, () => this.rig.moving)
     this.edit = new Editing(this)
     this.unsubscribe = store.subscribe(this.invalidate)
     this.resize = new ResizeObserver(this.resizeToCanvas)
@@ -265,20 +267,47 @@ export class Viewport {
   }
   capture = (plan: ShotPlan, signal: AbortSignal) =>
     this.photographer.take(plan, this.sample(), signal, true, this.time.explode)
-  still = async (width: number, signal: AbortSignal) => {
-    const d = this.sample()
+  still = async (
+    width: number,
+    signal: AbortSignal,
+    options?: {
+      height: number
+      time: number
+      explode?: number
+      camera?: SceneDocument['camera']
+      background?: string
+      doc: SceneDocument
+      quality?: 'draft' | 'standard' | 'high'
+      thumbnail?: boolean
+    },
+  ) => {
+    const original = options?.doc ?? this.sample()
+    const d =
+      options?.background || options?.quality === 'draft'
+        ? {
+            ...original,
+            lighting: {
+              ...original.lighting,
+              background: options?.background ?? original.lighting.background,
+              shadows: options?.quality === 'draft' ? false : original.lighting.shadows,
+            },
+          }
+        : original
+    const timeline = options ?? this.time
     const plan = planShots(
       d,
-      { inline: true, width },
+      { inline: true, width, height: options?.height, time: options?.time, camera: options?.camera },
       this.viewState(),
-      this.time,
+      timeline,
       this.model.diagnostics,
       true,
     )
-    return (await this.photographer.take(plan, d, signal, false, this.time.explode)).image
+    const camera = options?.thumbnail ? this.thumbnails : this.photographer
+    return (await camera.take(plan, d, signal, false, timeline.explode)).image
   }
   dispose() {
     this.photographer.dispose()
+    this.thumbnails.dispose()
     this.renderer.setAnimationLoop(null)
     this.resize.disconnect()
     this.unsubscribe()

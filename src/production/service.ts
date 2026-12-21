@@ -1,0 +1,265 @@
+import type { Studio } from '../studio'
+import { SceneError, invalid } from '../core/errors'
+import { studyWorker } from '../spatial/studyWorker'
+import { emptyStudy, planStudy, runStudy, studyNotice, type Coverage } from '../spatial/study'
+import { ProductionJobs, bound, type Job, type JobRunner, type Product, active, retention } from './jobs'
+import { StudyCheckpoints, geometryStamp } from './checkpoints'
+import { makeOutput, outputName, prepareWork } from './outputs'
+
+import type { ProductionRequest } from './contract'
+const warnings = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const page = <T>(items: T[], offset = 0, limit = 24) => ({
+  items: items.slice(offset, offset + limit),
+  offset,
+  total: items.length,
+  nextOffset: offset + limit < items.length ? offset + limit : undefined,
+})
+function stats(j: Job) {
+  if (!j.output) return
+  const { unresolved, ...c } = j.output.coverage
+  return {
+    ...c,
+    unresolved: unresolved.length,
+    firstIssue: unresolved[0],
+    rows: j.output.rows.length,
+    remainingChunks: Number(j.estimate.chunks) - c.completed,
+    solidComparisonsPending:
+      Number(j.estimate.comparisons) - c.tested - c.culled - c.excluded - c.sameCarrier,
+    pairReadingsPending: Number(j.estimate.pairs) - c.pairReadings - c.skippedPairs,
+    groundPending: Number(j.estimate.ground) - c.groundReadings,
+  }
+}
+export function batchStatus(job: Job, studio: Studio) {
+  return {
+    jobId: job.id,
+    format: job.format,
+    title: job.title,
+    source: { projectId: job.projectId, revision: job.revision },
+    stale: !bound(job, studio.doc),
+    status: job.status,
+    stage: job.stage,
+    progress: +job.progress.toFixed(5),
+    elapsedMs: job.elapsedMs,
+    created: job.created,
+    updated: job.updated,
+    coverage: stats(job),
+    bytes: job.artifact?.blob.size,
+    filename: job.artifact?.name,
+    downloadReady: !!job.artifact || !!job.output?.rows.length,
+    delivery: job.delivery,
+    error: job.error,
+    storageWarning: job.storageWarning,
+    checkpoint: job.checkpoint,
+    resumable:
+      job.format === 'validation' && bound(job, studio.doc) && ['failed', 'cancelled'].includes(job.status),
+    retention: active(job) ? undefined : job.updated + retention.ttlMs,
+  }
+}
+
+export class Production {
+  readonly jobs: ProductionJobs
+  readonly saved = new StudyCheckpoints()
+  private recovering?: Promise<void>
+  private disposed = false
+  review?: { job?: Job; format?: Product; options?: Record<string, unknown> }
+  constructor(private studio: Studio) {
+    this.jobs = new ProductionJobs(
+      () => studio.doc,
+      this.run,
+      () => studio.notify(),
+      async (id) => {
+        try {
+          await this.saved.remove(id)
+        } catch (error) {
+          if (this.jobs.get(id).checkpoint) throw error
+        }
+      },
+    )
+  }
+  estimate = (format: Product, options?: unknown) => prepareWork(this.studio, format, options)
+  start = (format: Product, options?: unknown) => this.jobs.start(this.estimate(format, options))
+  private run: JobRunner = async (job, signal, progress) => {
+    if (job.format !== 'validation') return makeOutput(this.studio, job, signal, progress)
+    const { doc, model } = this.studio
+    const plan = planStudy(doc, job.options, job.time, (id) => model.diagnostics(id)?.triangles)
+    const output = (job.output ??= emptyStudy())
+    if (output.coverage.cursor > plan.chunks.length) invalid('The saved coverage no longer matches the plan.')
+    const { run, stop } = studyWorker(model, doc, job.explode)
+    let lastSave = performance.now()
+    const checkpoint = async () => {
+      if (!job.fingerprint || this.disposed) return
+      try {
+        await this.saved.save(job)
+      } catch (error) {
+        job.storageWarning = 'Checkpoint is only in this tab. ' + warnings(error)
+      }
+      lastSave = performance.now()
+    }
+    try {
+      progress(job.progress, 'Checking project revision')
+      let fingerprint: string | undefined
+      try {
+        fingerprint = await geometryStamp(doc)
+      } catch {
+        job.storageWarning = 'Durable validation needs a secure browser context. Keep this tab open.'
+      }
+      if (job.fingerprint && job.fingerprint !== fingerprint)
+        throw new SceneError(
+          'stale',
+          'Saved validation geometry differs from this document. Start a new study.',
+        )
+      job.fingerprint = fingerprint
+      signal.throwIfAborted()
+      await runStudy(plan, output, run, signal, async (c, p: Coverage) => {
+        progress(
+          p.cursor / plan.chunks.length,
+          c.ctx.key + ' · ' + p.cursor + ' / ' + plan.chunks.length + ' · ' + +c.time.toFixed(5) + ' s',
+        )
+        if (performance.now() - lastSave >= 1800 || p.cursor === 1) await checkpoint()
+      })
+      const partial = output.coverage.unresolved.length > 0
+      return { partial, summary: { scope: studyNotice, coverage: stats(job) } }
+    } finally {
+      stop()
+      await checkpoint()
+    }
+  }
+  async recover() {
+    if (this.disposed) return
+    if (this.recovering) await this.recovering
+    const { doc } = this.studio
+    this.recovering = (async () => {
+      const rows = (await this.saved.matching(doc)).filter((e) => !this.jobs.list.some((j) => j.id === e.id))
+      if (!rows.length) return
+      const stamp = await geometryStamp(doc)
+      for (const row of rows) {
+        const job = await this.saved.load(row, stamp)
+        if (this.disposed || doc !== this.studio.doc) return
+        if (job) {
+          // A checkpoint is written by the runner before its final status
+          // transition. The verified cursor is authoritative on reopen.
+          const plan = planStudy(
+            doc,
+            job.options,
+            job.time,
+            (id) => this.studio.model.diagnostics(id)?.triangles,
+          )
+          if (
+            !job.output ||
+            job.output.coverage.cursor > plan.chunks.length ||
+            plan.chunks.length !== job.estimate.chunks
+          )
+            continue
+          job.estimate = plan.estimate
+          if (job.output.coverage.cursor === plan.chunks.length) {
+            job.status = job.output.coverage.unresolved.length ? 'partial' : 'complete'
+            job.stage = 'Restored results'
+            job.error = undefined
+            job.progress = 1
+          }
+          this.jobs.restore(job)
+        }
+      }
+    })().catch(() => {
+      /* Optional storage. The current session is independent. */
+    })
+    await this.recovering
+    this.recovering = undefined
+  }
+  show(job?: Job, format?: Product, options?: Record<string, unknown>) {
+    const s = this.studio
+    if (s.sheet) throw new SceneError('conflict', 'Close the current dialog before opening production.')
+    this.review = { job, format, options }
+    s.show('export')
+  }
+  request = async (args: ProductionRequest, signal: AbortSignal) => {
+    const { action, format, options, jobId, offset, limit } = args
+    const s = this.studio
+    const doc = s.doc
+    if (action === 'list') {
+      await this.recover()
+      signal.throwIfAborted()
+      if (doc.id !== s.doc.id || doc.revision !== s.doc.revision)
+        throw new SceneError('stale', 'The active project changed while checking saved jobs.')
+      return {
+        jobs: this.jobs.list.filter((j) => j.projectId === doc.id).map((j) => batchStatus(j, s)),
+        storage: this.jobs.totals(),
+      }
+    }
+    if (!jobId) {
+      if (!format || !['estimate', 'start', 'review'].includes(action))
+        invalid('Use format with estimate, start or review. Supply jobId to manage a job.')
+      const work = this.estimate(format, options)
+      if (action === 'estimate') return { estimate: work.estimate }
+      if (action === 'review') {
+        this.show(undefined, format, work.options)
+        return {
+          prepared: format,
+          estimate: work.estimate,
+          message: 'Review the settings in Studio. Only the user starts a download.',
+        }
+      }
+      const job = this.jobs.start(work)
+      return { ...batchStatus(job, s), estimate: job.estimate }
+    }
+    if (format || options) invalid('A job already owns its settings. Use jobId without format or options.')
+    const job = this.jobs.get(jobId)
+    if (job.projectId !== doc.id)
+      throw new SceneError('stale', 'Switch to the owning project to manage this result.')
+    switch (action) {
+      case 'review':
+        this.show(job)
+        break
+      case 'resume':
+        this.jobs.resume(job)
+        break
+      case 'cancel':
+        this.jobs.cancel(job)
+        break
+      case 'release':
+        await this.jobs.release(job)
+        return { released: job.id }
+      case 'status':
+        break
+      case 'result':
+        return {
+          ...batchStatus(job, s),
+          summary: job.summary,
+          estimate: job.estimate,
+          ...(job.output
+            ? {
+                scope: studyNotice,
+                readings: page(job.output.rows, offset, limit),
+                unresolved: page(job.output.coverage.unresolved, offset, limit),
+              }
+            : {}),
+          message: 'Use review with this jobId for a local file. The user completes delivery in Studio.',
+        }
+      default:
+        invalid('Start and estimate use a format without a jobId.')
+    }
+    return batchStatus(job, s)
+  }
+  file(job: Job) {
+    if (job.artifact) return job.artifact
+    if (job.output) {
+      const report = {
+        ...batchStatus(job, this.studio),
+        options: job.options,
+        estimate: job.estimate,
+        scope: studyNotice,
+        ...job.output,
+      }
+      return {
+        name: outputName(this.studio.doc, 'json', ' - clearances r' + job.revision),
+        blob: new Blob([JSON.stringify(report)], { type: 'application/json' }),
+      }
+    }
+    throw new SceneError('not_found', 'This job has no downloadable output. Check its status.')
+  }
+  dispose() {
+    this.disposed = true
+    this.jobs.dispose()
+    this.saved.close()
+  }
+}

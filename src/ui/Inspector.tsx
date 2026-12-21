@@ -29,6 +29,7 @@ import { MultiFinish } from './Surface'
 import { PhysicsPanel } from './Physics'
 import { assemblyOwner } from '../core/assemblies'
 import { AssemblyPanel, Dependencies } from './Assemblies'
+import { SemanticEditor } from '../interchange/SemanticEditor'
 function Color({ value, commit, label }: { value: string; label: string; commit: (c: string) => unknown }) {
   const [draft, set] = useState(value)
   useEffect(() => set(value), [value])
@@ -194,6 +195,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
         </>
       )}
       <Dependencies id={n.id} />
+      <SemanticEditor studio={s} id={n.id} />
       <div className="fields">
         <button className="secondary" onClick={() => s.inspect('motion')}>
           <Orbit />

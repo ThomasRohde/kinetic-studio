@@ -11,9 +11,10 @@ export interface MeshData {
 export interface Request {
   doc: SceneDocument
   spec: SpatialQuery
-  scope: ReturnType<typeof scopeFor>
+  scope: ReturnType<typeof scopeFor> & { crossAt?: number }
   explode?: number
   solids: Map<string, { bounds: Bounds; meshes: MeshData[] }>
+  study?: boolean
 }
 export interface Branch {
   box: Box3

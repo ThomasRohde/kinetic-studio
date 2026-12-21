@@ -15,8 +15,10 @@ export function prepare(
   spec: SpatialQuery,
   now: number,
   explode?: number,
+  planned?: Request['scope'],
+  document?: SceneDocument,
 ): Request {
-  const scope = scopeFor(doc, spec, now)
+  const scope = planned ?? scopeFor(doc, spec, now)
   const solids: Request['solids'] = new Map()
   const known = new Map<BufferGeometry, Buffer>()
   const buffers = new Set<ArrayBufferLike>()
@@ -82,7 +84,7 @@ export function prepare(
   // Send only pose inputs. Keep geometry recipes, user labels, texture and
   // audio bytes, pins and contact histories out of the computation.
   const bake = doc.physics?.bake
-  const poseDoc: SceneDocument = {
+  const poseDoc: SceneDocument = document ?? {
     format: doc.format,
     id: doc.id,
     units: doc.units,
@@ -94,6 +96,9 @@ export function prepare(
     camera: doc.camera,
     lighting: doc.lighting,
     motions: doc.motions,
+    constraints: doc.constraints,
+    attachments: doc.attachments,
+    shots: doc.shots,
     nodes: doc.nodes.map(({ id, parentId, position, pivot, scale, rotation, visible }) => ({
       id,
       parentId,
@@ -111,7 +116,7 @@ export function prepare(
         ? { ...doc.physics, bodies: [], joints: [], bake: { ...bake, acoustic: undefined } }
         : undefined,
   }
-  return { doc: poseDoc, scope, solids, spec, explode }
+  return { doc: poseDoc, scope, solids, spec, explode, study: !!planned }
 }
 
 export class SpatialInspector {

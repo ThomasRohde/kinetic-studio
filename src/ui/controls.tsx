@@ -408,6 +408,9 @@ export function Modal({
       className={wide ? 'wide' : ''}
       onCancel={(e) => {
         e.preventDefault()
+        // A nested dialog may be a React portal. Only the top dialog
+        // owns Escape. Keep the parent and its settings mounted.
+        e.stopPropagation()
         onClose()
       }}
       onClick={(e) => {

@@ -1,14 +1,14 @@
 import { Box3, Vector3 } from 'three'
 import { boxOf, dimensions } from '../core/bounds'
-import { evaluate, worldMatrices } from '../core/motion'
-import { boxGap, transformed, type Request, type Surface } from './model'
+import { boxGap, type Request, type Surface } from './model'
 import { Budget, closest } from './distance'
+import { PoseCache } from './reuse'
 
 const round = (x: number) => +x.toFixed(6)
 const key = (a: string, b: string) => (a < b ? a + '/' + b : b + '/' + a)
 type State =
   'intersection' | 'overlap' | 'contact' | 'close' | 'detached' | 'clear' | 'separated' | 'candidate'
-type Finding = {
+export type Finding = {
   time: number
   a: string
   b: string
@@ -17,8 +17,9 @@ type Finding = {
   method: string
   severity: 'info' | 'warning' | 'review'
   targets?: string[]
+  index?: number
 }
-function rank(v: Finding) {
+export function rank(v: Finding) {
   return v.state === 'intersection'
     ? 4
     : v.severity === 'warning'
@@ -30,7 +31,10 @@ function rank(v: Finding) {
           : 0
 }
 
-export function verify({ doc, spec, scope, solids, explode }: Request) {
+export function verify(request: Request, cache = new PoseCache()) {
+  const { doc, spec, scope, solids, study } = request
+  const oldHits = cache.hits,
+    oldPoses = cache.poseReuses
   Object.freeze(doc.nodes)
   Object.freeze(doc.motions)
   const { ground, interference: search } = spec
@@ -47,8 +51,7 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
     excluded = 0
   const bins: Finding[][] = Array.from({ length: 5 }, () => [])
   const samples = scope.times.map((time) => {
-    const frame = evaluate(doc, time, explode)
-    const poses = worldMatrices(doc, frame)
+    const poses = cache.matrices(request, time)
     const area = new Box3()
     const surfaces = new Map<string, Surface>(),
       boxes = new Map<string, Box3>()
@@ -59,7 +62,7 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
       const box = boxOf(part.bounds).applyMatrix4(world)
       boxes.set(id, box)
       area.union(box)
-      if (part.meshes.length) surfaces.set(id, transformed(part.meshes, world, plane))
+      if (part.meshes.length) surfaces.set(id, cache.surface(id, part.meshes, world, plane))
     }
     const floor = ground
       ? scope.targets.map((target) => {
@@ -76,6 +79,7 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
             target,
             solid: target === solid ? undefined : solid,
             gap: round(gap),
+            ...(study ? { raw: gap } : {}),
             state: gap < -ground.tolerance ? 'below' : gap > ground.tolerance ? 'above' : 'grounded',
           }
         })
@@ -150,7 +154,7 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
         return { time, a, b, state, gap: round(gap), method, severity }
       }
       if (pairs) {
-        for (const [a, b] of pairs) {
+        for (const [index, [a, b]] of pairs.entries()) {
           let best: Finding | undefined
           for (const A of members(a))
             for (const B of members(b)) {
@@ -158,15 +162,40 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
               if (row && (!best || row.gap < best.gap || (row.gap === best.gap && rank(row) > rank(best))))
                 best = row
             }
-          if (best) add({ ...best, ...(best.a !== a || best.b !== b ? { targets: [a, b] } : {}) })
+          if (best)
+            add({
+              ...best,
+              ...(study ? { index } : {}),
+              ...(best.a !== a || best.b !== b ? { targets: [a, b] } : {}),
+            })
         }
       } else {
         const ids = scope.selected
-        for (let i = 0; i < ids.length; i++)
-          for (let j = i + 1; j < ids.length; j++) {
-            const row = check(ids[i], ids[j])
-            if (row) add(row)
+        const cross = scope.crossAt
+        if (study && !ignored.size && !search.movingOnly && ids.length > 48) {
+          const sorted = ids
+            .map((id, i) => ({ i, box: precise ? surfaces.get(id)!.box : boxes.get(id)! }))
+            .sort((a, b) => a.box.min.x - b.box.min.x)
+          let skipped =
+            cross === undefined ? (ids.length * (ids.length - 1)) / 2 : cross * (ids.length - cross)
+          for (let i = 0; i < sorted.length; i++) {
+            const u = sorted[i],
+              end = u.box.max.x + clearance + tolerance + 1e-6
+            for (let j = i + 1; j < sorted.length && sorted[j].box.min.x <= end; j++) {
+              const v = sorted[j]
+              if (cross !== undefined && u.i < cross === v.i < cross) continue
+              skipped--
+              const row = check(ids[Math.min(u.i, v.i)], ids[Math.max(u.i, v.i)])
+              if (row) add(row)
+            }
           }
+          culled += skipped
+        } else
+          for (let i = 0; i < (cross ?? ids.length); i++)
+            for (let j = cross ?? i + 1; j < ids.length; j++) {
+              const row = check(ids[i], ids[j])
+              if (row) add(row)
+            }
       }
     }
     return { time, estimatedBounds: dimensions(area), ground: floor, counts: search ? counts : undefined }
@@ -175,6 +204,7 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
   return {
     units: 'mm',
     solids: solids.size,
+    ...(study ? { cache: { surfaces: cache.hits - oldHits, poses: cache.poseReuses - oldPoses } } : {}),
     samples,
     ground: ground && {
       normal: plane!.toArray(),

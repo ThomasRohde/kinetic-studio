@@ -23,6 +23,7 @@ import {
   Workflow,
   X,
   Triangle,
+  ListChecks,
 } from 'lucide-react'
 import { Vector3 } from 'three'
 import { presets } from '../render/rig'
@@ -345,11 +346,31 @@ export function StatusBar({ panels }: { panels: PanelControls }) {
         </span>
       )}
       <div className="spring" />
+      <JobStatus />
       <button onClick={() => s.show('examples')}>Examples</button>
       <button onClick={() => s.show('library')} title="Open local projects">
         Local · r{s.doc.revision}
       </button>
       <IconButton label="Keyboard shortcuts (?)" icon={Keyboard} onClick={() => s.show('shortcuts')} />
     </footer>
+  )
+}
+function JobStatus() {
+  const s = useStudio()
+  const jobs = s.production.jobs.list.filter((j) => j.projectId === s.doc.id)
+  const busy =
+    jobs.find((j) => j.status === 'running' || j.status === 'cancelling') ??
+    jobs.find((j) => j.status === 'queued')
+  if (!jobs.length) return null
+  return (
+    <button
+      aria-label="Production jobs"
+      className="statusJobs"
+      title={busy?.stage ?? 'Review completed files and clearance studies'}
+      onClick={() => s.production.show(busy ?? jobs[0])}
+    >
+      {busy ? <LoaderCircle className="spinning" /> : <ListChecks />}
+      {busy ? Math.floor(busy.progress * 100) + '%' : 'Jobs · ' + jobs.length}
+    </button>
   )
 }

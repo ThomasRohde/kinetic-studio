@@ -27,7 +27,7 @@ This is the working traceability record. **Reported** means supplied field data.
 | Host approval expiry | Separate observed invocation errors from unknown pre-invocation waits | Host boundary and cancellation checks | No permission state in normal call | External boundary |
 | Leviathan, repeated crawler batches and source deletion risk | Editable master groups, deterministic occurrences and impact queries | Nested, mirrored, overrides, undo | 2,137 direct instances, 256 owners reported | Pending |
 | Large edits and cost | Preflight, atomic dry run and compact inspection | 712-command replay and failed transaction | 2.7 s reported | Pending |
-| 1.5M pair budget and repeated loss of returned work | Worker partitions, stable IDs and checkpoints | 22 saved requests in one study | 1,241 + 184 reported | Pending |
+| 1.5M pair budget and repeated loss of returned work | Worker partitions, stable IDs and checkpoints | 22 saved requests in one study, cancel, reload and resume | 1,241 + 184 exact, 5,557,429 comparisons, 40.019 s | Verified in Chrome |
 | 8 moving falls, 0.5 s sampled keys | Tangent spans, wrapped arcs, drum take-up | Rigger and hoist analogue | Reference maximum radial mismatch 2.017 mm | Pending |
 | Full animated GLB and even 5/6 fps trials blocked | Budget local motion separately, retain ancestors, export a compatible clip | Full 78 s loaded externally | 2.2 rejects 3,996 nodes at 24 fps | Reproduced |
 | 3,735 draws, 640,486 triangles and 17 finishes | Rigid batches with identity ranges, LOD and collision options | Independent runtime and picker | External 565 draws, 15,394,584 bytes | Pending |

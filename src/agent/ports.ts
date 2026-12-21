@@ -42,6 +42,7 @@ export interface AgentPorts {
   ): Promise<string | { url: string; renderer: string }>
   prepareExport?(format: ExportFormat, signal: AbortSignal): void | Promise<void>
   spatial?: import('../spatial/client').SpatialInspector['inspect']
+  production?: import('../production/service').Production['request']
   diagnostic?(id: string): GeometryDiagnostics | null | undefined
   evaluateGeometry?(geometry: Geometry, signal: AbortSignal, budgetMs?: number): Promise<GeometryDiagnostics>
   activity?(event: AgentActivity): void
