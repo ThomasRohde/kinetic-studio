@@ -570,7 +570,10 @@ describe('GLB portability', () => {
         expect(restored.clearcoat).toBeCloseTo(0.4)
         expect(restored.emissiveIntensity).toBeCloseTo(2)
         expect(restored.aoMapIntensity).toBeCloseTo(0.4)
-        expect(restored.normalScale.toArray()).toEqual([0.6, -0.6])
+        // The GLB now encodes the green-axis correction in TANGENT.w.
+        // GLTFLoader negates Y on materials only for implicit derivatives.
+        expect(live.material.normalScale.toArray()).toEqual([0.6, -0.6])
+        expect(restored.normalScale.toArray()).toEqual([0.6, 0.6])
         expect(restored.map!.wrapS).toBe(T.MirroredRepeatWrapping)
         expect(restored.map!.wrapT).toBe(T.MirroredRepeatWrapping)
         expect(restored.map!.minFilter).toBe(T.LinearMipmapLinearFilter)
@@ -586,6 +589,42 @@ describe('GLB portability', () => {
         ]) {
           const src = original.geometry.getAttribute('uv'),
             dst = copy.geometry.getAttribute('uv')
+          expect(original.material.normalScale.toArray()).toEqual([0.6, -0.6])
+          expect(copy.material.normalScale.toArray()).toEqual([0.6, 0.6])
+          expect(original.geometry.attributes.tangent).toBeUndefined()
+          const { normal, position, tangent } = copy.geometry.attributes
+          expect(tangent.count).toBe(position.count)
+          const index = copy.geometry.index
+          const corner = (i: number) => (index ? index.getX(i) : i)
+          let compared = 0
+          // Reconstruct dP/dV independently, then check the signed height
+          // perturbation of every non-collapsed face, including UV rotation.
+          for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+            const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)]
+            const u = dst.getX(b) - dst.getX(a),
+              v = dst.getY(b) - dst.getY(a)
+            const s = dst.getX(c) - dst.getX(a),
+              t = dst.getY(c) - dst.getY(a)
+            const det = u * t - s * v
+            if (Math.abs(det) < 1e-6) continue
+            const p = new T.Vector3().fromBufferAttribute(position, a)
+            const dv = new T.Vector3()
+              .fromBufferAttribute(position, c)
+              .sub(p)
+              .multiplyScalar(u)
+              .addScaledVector(new T.Vector3().fromBufferAttribute(position, b).sub(p), -s)
+              .divideScalar(det)
+            for (const j of [a, b, c]) {
+              const green = new T.Vector3()
+                .fromBufferAttribute(normal, j)
+                .cross(new T.Vector3().fromBufferAttribute(tangent, j))
+                .multiplyScalar(tangent.getW(j))
+              expect(green.length()).toBeCloseTo(1, 5)
+              expect(copy.material.normalScale.y * Math.sign(green.dot(dv))).toBe(-0.6)
+            }
+            compared++
+          }
+          expect(compared).toBeGreaterThan(30)
           for (let i = 0; i < src.count; i++) {
             const expected = new T.Vector2(src.getX(i), src.getY(i)).applyMatrix3(
               original.material.map!.matrix,
