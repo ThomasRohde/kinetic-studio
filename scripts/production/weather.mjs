@@ -1,5 +1,7 @@
 /** Read only a verified local copy. Produce three independent, editable
- * project downloads through Studio. All lenses share the same pose. */
+ * project downloads through Studio. All lenses share the same pose.
+ * --film also scores a separate copy of the third variant with eleven
+ * original drives and produces a movie, a UHD excerpt and reference PCM. */
 import { chromium, expect } from '@playwright/test'
 import { button, go, choose } from '../../tests/browser/ui.mjs'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
@@ -145,17 +147,29 @@ function patterns(style) {
   return commands
 }
 await mkdir(dir, { recursive: true })
-const browser = await chromium.launch({
+const film = process.argv.includes('--film')
+const chrome = {
   channel: process.env.STUDIO_CHROME ?? 'chrome',
   args: ['--enable-features=WebMCP', '--enable-unsafe-swiftshader'],
-})
-const page = await browser.newPage({
+}
+const view = {
   baseURL: url,
   viewport: { width: 1540, height: 980 },
   reducedMotion: 'reduce',
-})
+}
+const browser = film
+  ? await chromium.launchPersistentContext('', { ...chrome, ...view })
+  : await chromium.launch(chrome)
+const page = film ? browser.pages()[0] : await browser.newPage(view)
 page.setDefaultTimeout(54000)
-const record = { studio: url, browser: browser.version(), source: hash(raw), cameras, states: [], errors: [] }
+const record = {
+  studio: url,
+  browser: (film ? browser.browser() : browser).version(),
+  source: hash(raw),
+  cameras,
+  states: [],
+  errors: [],
+}
 const save = () => writeFile(resolve(dir, 'evidence.json'), JSON.stringify(record, null, 2))
 page.on('pageerror', (e) => record.errors.push(e.message))
 page.on('console', (e) => {
@@ -169,12 +183,24 @@ const call = async (name, args = {}) => {
 let stamp
 async function produce(name, format, options) {
   const ask = (action, args = {}) => call('project_export', { action, ...stamp, ...args })
+  const movie = format === 'video'
+  if (movie) {
+    const { estimate } = await ask('estimate', { format, options })
+    expect(estimate).toMatchObject({
+      feasible: true,
+      includeSound: true,
+      frames: (options.duration ?? 78) * 24,
+      nodes: 3996,
+    })
+    record.film.plans[name] = estimate
+  }
   const { jobId } = await ask('start', { format, options })
   let job
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < (movie ? 1200 : 200); i++) {
     job = await ask('status', { jobId })
     if (!['queued', 'running'].includes(job.status)) break
-    await delay(165)
+    if (movie && i % 10 === 0) console.log(name, job.stage, Math.round(100 * job.progress) + '%')
+    await delay(movie ? 1000 : 165)
   }
   if (job.status !== 'complete' || job.stale) throw Error(JSON.stringify(job).slice(0, 900))
   await ask('review', { jobId })
@@ -226,6 +252,40 @@ try {
       row.files.push(await produce(style + '-' + name + '.png', 'png', settings))
       await save()
     }
+    expect((await call('studio_describe')).revision).toBe(stamp.revision)
+  }
+  if (film) {
+    const history = await readFile(process.env.BATCHES ?? '.test/p23/reference/kinetic/webmcp-batches.json')
+    expect(hash(history)).toBe('a598042c1ca680cce85c240f24447fbe696e2f51f57c606ce97b0e26bab1e2bb')
+    // As in the separate sound benchmark, retain all six final source levels.
+    const drives = JSON.parse(history)
+      .batches.find((b) => b.revision === 33)
+      .commands.filter((c) => c.op === 'sound' && !master.sound.sources.some((s) => s.targetId === c.ids[0]))
+    expect(drives).toHaveLength(5)
+    const request = { ...stamp, label: 'After the last shift · eleven drives', commands: drives }
+    await call('scene_apply', { ...request, dryRun: true })
+    const applied = await call('scene_apply', request)
+    stamp.revision = applied.revision
+    const info = await call('scene_inspect')
+    expect(info).toMatchObject({ ...stamp, total: 3996, soundSources: 11, timeline: { duration: 78 } })
+    const files = []
+    record.film = { ...stamp, history: hash(history), plans: {}, files }
+    const name = 'last-shift.kinetic.json'
+    files.push(await produce(name, 'project', {}))
+    const copy = JSON.parse(await readFile(resolve(dir, name)))
+    for (const prop of ['motions', 'nodes', 'camera', 'timeline']) deepStrictEqual(copy[prop], master[prop])
+    expect(copy.materials.filter((m) => m.procedural?.weather?.style === 'abandoned')).toHaveLength(14)
+    expect(copy.sound.sources).toHaveLength(11)
+    for (const source of master.sound.sources) expect(copy.sound.sources).toContainEqual(source)
+    files.push(await produce('leviathan.wav', 'wav', {}))
+    expect(files.at(-1).digest).toBe('e661e9d7e27e264409245efe11c9b63687ff364e2795134b1742d97a751184bb')
+    await save()
+    const common = { fps: 24, quality: 'high', container: 'mp4', includeSound: true }
+    files.push(await produce('leviathan.mp4', 'video', { ...common, width: 1920, height: 1080 }))
+    await save()
+    files.push(
+      await produce('cut.mp4', 'video', { ...common, start: 9, duration: 2, width: 3840, height: 2160 }),
+    )
     expect((await call('studio_describe')).revision).toBe(stamp.revision)
   }
   expect(hash(await readFile(input))).toBe(hash(raw))

@@ -24,7 +24,7 @@ The [recipe](../src/examples/rigger.ts) defines the tool goal, jaw closure, carr
 Run the following PowerShell in a working checkout. Adjust the address for the local production preview. The scripts use installed Chrome in isolated contexts, request production jobs through the public tool and use the export dialog to download them. For the offline Khronos check, install the pinned validator as described in [interchange evidence](interchange-evidence.md).
 
 ```powershell
-$env:STUDIO_URL = 'http://127.0.0.1:5347/kinetic-studio/'
+$env:STUDIO_URL = 'http://127.0.0.1:4173/kinetic-studio/'
 $env:OUT = '.test/p23/field/film'
 node scripts/production/field.mjs --film
 $env:OUT = '.test/p23/rigger'
@@ -35,6 +35,19 @@ $env:OUT = '.test/p23/pose-checks'
 $folders = @('.test/p23/field/film', '.test/p23/rigger', '.test/p23/foundry/browser')
 node scripts/production/poses.mjs @folders
 $models = Get-ChildItem -LiteralPath $folders -File -Filter '*.glb' | Select-Object -ExpandProperty FullName
+foreach ($folder in $folders) {
+  $movie = Get-ChildItem -LiteralPath $folder -File -Filter '*.mp4'
+  $wav = Get-ChildItem -LiteralPath $folder -File -Filter '*.wav'
+  $scene = if ($folder -eq $folders[0]) {
+    Get-Item -LiteralPath 'public/examples/field-unit.kinetic'
+  } else {
+    Get-ChildItem -LiteralPath $folder -File -Filter '*.kinetic.json'
+  }
+  $size = if ($folder -eq $folders[2]) { '1280x960' } else { '1440x1080' }
+  $report = Join-Path $folder 'film-check.json'
+  node scripts/verify-films.mjs --driven --project $scene.FullName --wav $wav.FullName --movie $movie.FullName --fps 30 --size $size --json $report
+  if ($LASTEXITCODE) { throw "Film check failed in $folder" }
+}
 node scripts/interchange-validate.mjs @models
 ```
 
@@ -57,3 +70,5 @@ The largest offset-point difference was 0.010032 mm. Maximum attachment error wa
 | FOUNDRY · 1280 × 960 | 600 | 20.000 s | 20.011 s | −26.3 LUFS | −3.1 dBTP |
 
 The last partial AAC packet accounts for the duration differences. FFmpeg decoded all three movies. The sound pass raised the two softer original mixes and tied a new friction source to the meter needle. FOUNDRY is intentionally sparse with a quiet ending. These scores contain no changes to the earlier gallery projects or to the archived excavator.
+
+The independent [film check](../scripts/verify-films.mjs) extracted 41 FIELD UNIT, 14 RIGGER and 41 FOUNDRY trigger times from their scores. Around each of these 96 instants it compared both decoded channels with the separately delivered WAV. All had zero measured lag and channel skew. Minimum correlation by film was 0.994937, 0.999553 and 0.998278 respectively. The largest video timestamp error was 0.000333 ms after text rounding. These checks cover 1,500 frames and the audible mix around the triggers. They do not measure sensor or speaker latency.

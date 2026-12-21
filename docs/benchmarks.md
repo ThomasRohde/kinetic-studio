@@ -136,4 +136,25 @@ $env:TILE = '512'
 node scripts/production/weather.mjs
 ```
 
-The film uses the original six sources. The other sound studies are separate copies for workload, sync and listening checks. The weathering script verifies the input digest, uses fixed seeds on fourteen finishes, saves three independent projects, checks the unchanged machine and records six views of each condition. The original factory and abandoned states are creative interpretations of the same model. Keep project files alongside the imagery if they may need further authoring.
+The master film uses the original six sources. The other sound studies are separate copies for workload, sync and listening checks. The weathering script verifies the input digest, uses fixed seeds on fourteen finishes, saves three independent projects, checks the unchanged machine and records six views of each condition. The original factory and abandoned states are creative interpretations of the same model. Keep project files alongside the imagery if they may need further authoring.
+
+### Combined picture and sound study
+
+The optional `--film` pass uses the same dimensions, resolution and private references as above. It adds just the five missing revision 33 sound assignments to the abandoned copy. Compare all nodes, camera, timeline and motion data against the input and retain every one of the six final source settings. The hash test also checks the independent eleven-source WAV.
+
+```powershell
+$env:OUT = "$run/last-shift"
+$env:LENSES = '07,10,12'
+node scripts/production/weather.mjs --film
+$original = $env:LEVIATHAN
+try {
+  $env:LEVIATHAN = "$env:OUT/last-shift.kinetic.json"
+  node scripts/production/inspect-reel.mjs
+  node scripts/verify-films.mjs --driven --project $env:LEVIATHAN --movie "$env:OUT/leviathan.mp4" --wav "$env:OUT/leviathan.wav" --fps 24 --size 1920x1080 --json "$env:OUT/film-check.json"
+} finally {
+  $env:LEVIATHAN = $original
+  Remove-Item Env:LENSES
+}
+```
+
+The local run produced a 113,236,152-byte 1080p24 movie in 28.669 s of job time, a 10,658,944-byte UHD cut in 3.798 s and the 14,976,044-byte reference WAV in 6.820 s. FFmpeg decoded both movies, recovered all 12 transitions in the 78 s film and found zero adjacent duplicate frames. At 670 active instants the weakest WAV to AAC correlation was 0.994958. Neither channel shifted. The two seconds around the first cut also exercised UHD output with the new finish.
