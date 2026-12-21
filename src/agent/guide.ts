@@ -12,6 +12,7 @@ export const topics = [
   'editing',
   'geometry',
   'motion',
+  'rigging',
   'sculta',
   'wheel',
   'planetary',
@@ -157,7 +158,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           { op: 'timeline', patch: { loop: true, loopRange: [0.2, 2] } },
         ],
         batching:
-          'For many sources send one scene_apply with sound, acousticProfile, mix and motion commands together. Each sound command takes ids and a sparse patch. Use replace:true for complete replacement or patch:null to remove. A binding measures local axes, except distance measures world-space origins. driveId reads another part while the sound follows its target.',
+          'For many sources send one scene_apply with sound, acousticProfile, mix and motion commands together. Each sound command takes ids and a sparse patch. Use replace:true for complete replacement or patch:null to remove. Bindings measure local axes, except distance measures world-space origins. For cross, turn and travel set property:rotation explicitly when measuring a hinge. They default to position. driveId reads another part while the sound follows its target.',
         review:
           'Start with sound_inspect detail compact, then bindings for possible opposite-side mistakes. Use sources with includeAuthored:true to compare saved and resolved values. Activity gives 24 bins of triggers and sustained sources. For measured peaks, RMS, L/R balance and quiet ranges use sound_render with start and duration. For audio-aware clients inline:true returns a WAV block up to 3 s. Never paste media data into chat. Only use play:true on request after the user enables listening. project_export format wav or video opens review. Bake physical previews before exporting files.',
       }
@@ -380,6 +381,122 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         },
         units:
           'All dimensions in mm. Gear bore and pipe dimensions are radii. Extrude points are [x,y]. Revolve points are [radius,z].',
+      }
+    case 'rigging':
+      return {
+        note: 'Try this instrument door with its folding camera arm in a blank project. Send commands together in scene_apply with fresh projectId and revision. Millimetres, Z up, positive rotations follow the right hand rule.',
+        pivot:
+          'Position places the local origin before turning. A local point q becomes position + pivot + R_XYZ × scale × (q − pivot) in parent space. Apply parent matrices next. A pivot of [−20,0,0] on this 40 mm door puts the hinge at the left edge, fixed at [0,0,0] in van coordinates.',
+        check:
+          'Use scene_inspect detail world with ids [door, probe] and time 0, 4, 6 or 10. The door origin moves locally from [20,0,0] to [0,20,0]. Van yaw of 90° maps that to [50,30,6] then [30,10,6] in world coordinates. The elbow receives −180° locally from the door. The probe moves from [50,63,16] to [23,10,16] and back.',
+        commands: [
+          {
+            op: 'create',
+            node: { id: 'van', name: 'Vehicle frame', position: [50, 10, 6], rotation: [0, 0, 90] },
+          },
+          {
+            op: 'create',
+            node: {
+              id: 'door',
+              name: 'Instrument door',
+              parentId: 'van',
+              position: [20, 0, 0],
+              pivot: [-20, 0, 0],
+              geometry: { kind: 'box', width: 40, depth: 3, height: 12 },
+              material: { color: '#e18923' },
+            },
+          },
+          {
+            op: 'create',
+            node: {
+              id: 'elbow',
+              name: 'Driven elbow',
+              parentId: 'door',
+              position: [20, 0, 10],
+              geometry: { kind: 'cylinder', radius: 2.5, height: 8 },
+            },
+          },
+          {
+            op: 'create',
+            node: {
+              id: 'blade',
+              name: 'Arm',
+              parentId: 'elbow',
+              position: [6.5, 0, 0],
+              geometry: { kind: 'box', width: 13, depth: 2, height: 2 },
+            },
+          },
+          {
+            op: 'create',
+            node: {
+              id: 'probe',
+              name: 'Camera',
+              parentId: 'elbow',
+              position: [13, 0, 0],
+              geometry: { kind: 'sphere', radius: 2 },
+            },
+          },
+          {
+            op: 'create',
+            node: {
+              id: 'guard',
+              name: 'Shield R',
+              parentId: 'probe',
+              position: [0, 2, 0],
+              geometry: { kind: 'source', source: 'shield=box(5,1,4) | bevel(all,.3) | move(0,.5,0)' },
+              material: { color: '#e18923' },
+            },
+          },
+          {
+            op: 'create',
+            node: {
+              id: 'other',
+              name: 'Shield L',
+              parentId: 'probe',
+              position: [0, -2, 0],
+              sourceId: 'guard',
+              mirror: 'y',
+            },
+          },
+          {
+            op: 'motion',
+            motion: {
+              kind: 'keys',
+              id: 'open',
+              targetId: 'door',
+              property: 'rotation',
+              keys: [
+                { time: 0, value: [0, 0, 0], interpolation: 'easeInOut' },
+                { time: 4, value: [0, 0, 90] },
+              ],
+              pingPong: { hold: [4, 6], returnEnd: 10 },
+            },
+          },
+          {
+            op: 'motion',
+            motion: { kind: 'link', id: 'fold', targetId: 'elbow', sourceId: 'door', axis: 'z', ratio: -2 },
+          },
+          {
+            op: 'sound',
+            ids: ['elbow'],
+            patch: {
+              preset: 'steel',
+              bindings: [
+                { kind: 'motor', axis: 'z', driveId: 'door', reference: 45 },
+                { kind: 'cross', axis: 'z', property: 'rotation', phase: -90 },
+              ],
+            },
+          },
+          { op: 'timeline', patch: { duration: 10, loop: true } },
+        ],
+        sample: {
+          views: ['front', 'top', 'iso'],
+          times: [0, 2, 4, 8],
+          width: 300,
+          height: 230,
+          fit: true,
+          inline: true,
+        },
       }
     case 'motion':
       return {

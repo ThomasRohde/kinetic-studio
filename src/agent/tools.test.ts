@@ -6,6 +6,7 @@ import { geometrySchema, type GeometryDiagnostics } from '../geometry'
 import { compileGeometry } from '../geometry/compile'
 import type { AgentActivity, AgentPorts, TimelineState } from './ports'
 import { tools } from './tools'
+import { planSound } from '../sound/events'
 
 const info: GeometryDiagnostics = {
   min: [-2, -1, -1],
@@ -47,6 +48,25 @@ function fixture(overrides: Partial<AgentPorts> = {}) {
 }
 
 describe('studio tool contracts', () => {
+  it('executes the offset vehicle hinge, driven arm and return sound from the progressive guide', async () => {
+    const f = fixture()
+    const { commands } = await f.call('studio_describe', { topic: 'rigging' })
+    expect(await f.apply(...(commands as object[]))).toMatchObject({ ok: true })
+    for (const time of [0, 4, 6, 10]) {
+      const open = time === 4 || time === 6
+      const { nodes } = await f.call('scene_inspect', { detail: 'world', ids: ['door', 'probe'], time })
+      expect(nodes).toMatchObject([
+        { id: 'door', worldOrigin: open ? [30, 10, 6] : [50, 30, 6] },
+        { id: 'probe', worldOrigin: open ? [23, 10, 16] : [50, 63, 16] },
+      ])
+    }
+    const score = planSound(f.store.getSnapshot())
+    expect(score.hits.map((h) => +h.time.toFixed(5))).toEqual([2, 8])
+    expect(score.streams[0].points.some((p) => p.speed > 0)).toBe(true)
+    const src = f.store.getSnapshot().nodes.find((n) => n.id === 'guard')!.geometry!
+    const compiled = compileGeometry(await loadSculta(), src)
+    expect(compiled.diagnostics.watertight).toBe(true)
+  })
   it('walks an assembly in 300-row pages without leaking geometry or motion arrays', async () => {
     const f = fixture()
     const instances = Array.from({ length: 300 }, (_, j) => ({
