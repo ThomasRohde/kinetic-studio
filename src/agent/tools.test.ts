@@ -112,6 +112,14 @@ describe('studio tool contracts', () => {
   })
   it('reports the precise strict-schema field, valid alternatives and recovery topic', async () => {
     const f = fixture()
+    expect(await f.call('scene_validate', { interference: { mode: 'wrong' } })).toMatchObject({
+      ok: false,
+      issues: [{ topic: 'spatial' }],
+    })
+    expect(await f.apply({ op: 'lighting', patch: { exposure: 22 } })).toMatchObject({
+      ok: false,
+      issues: [{ topic: 'lighting' }],
+    })
     const result = await f.apply({ ...create, node: { ...create.node, materialID: 'green' } })
     expect(result).toMatchObject({
       ok: false,

@@ -90,6 +90,7 @@ export class Assembly {
   private loader = new GLTFLoader()
   builds = 0
   generation = 0
+  private installed?: Pick<SceneDocument, 'nodes' | 'materials' | 'assets'>
   private home?: {
     nodes: SceneDocument['nodes']
     motions: SceneDocument['motions']
@@ -149,6 +150,11 @@ export class Assembly {
    * has evaluated and the document store confirms that the revision still matches. */
   prepare = async (doc: SceneDocument, signal: AbortSignal) => {
     signal.throwIfAborted()
+    // Immutable inputs retain identity across motion, camera, lighting and
+    // audio edits. Keep the mounted geometry and the worker snapshot hot.
+    const last = this.installed
+    if (last && last.nodes === doc.nodes && last.materials === doc.materials && last.assets === doc.assets)
+      return { commit() {}, cleanup() {} }
     const staged = new Map<string, Asset>()
     const surfaces = new SurfacePool(doc.assets?.filter(isImage), this.readImage)
     const bindings = new Map<string, SurfaceBinding>()
@@ -204,6 +210,7 @@ export class Assembly {
         for (const [key, asset] of staged) this.assets.set(key, asset)
         staged.clear()
         this.reconcile(doc, byId, bindings)
+        this.installed = { nodes: doc.nodes, materials: doc.materials, assets: doc.assets }
         this.generation++
         this.home = undefined
         surfaces.adoptSamplers(this.surfaces)
@@ -269,6 +276,7 @@ export class Assembly {
     return bounds
   }
   dispose() {
+    this.installed = undefined
     this.surfaces.dispose()
     for (const asset of this.assets.values()) disposeAsset(asset)
     this.assets.clear()

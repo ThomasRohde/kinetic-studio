@@ -100,6 +100,26 @@ async function build(document: SceneDocument = doc) {
   return model
 }
 
+it('keeps installed geometry and surface bindings across camera, score and lighting edits', async () => {
+  const model = await build()
+  try {
+    const first = model.generation
+    const next = applyCommands(doc, [
+      { op: 'camera', patch: { target: [0, 0, 45] } },
+      { op: 'lighting', patch: { azimuth: 123 } },
+      { op: 'motion', motion: { kind: 'spin', id: 'extra', targetId: 'a', axis: 'y', speed: 12 } },
+      { op: 'sound', ids: ['a'], patch: { preset: 'brass' } },
+    ])
+    ;(await model.prepare(next, signal)).commit()
+    expect(model.generation).toBe(first)
+    const tinted = applyCommands(next, [{ op: 'finish', ids: ['a'], material: { color: '#005599' } }])
+    ;(await model.prepare(tinted, signal)).commit()
+    expect(model.generation).toBe(first + 1)
+  } finally {
+    model.dispose()
+  }
+})
+
 function assertPose(root: T.Object3D, time: number, explode?: number) {
   root.updateMatrixWorld(true)
   const expected = evaluate(doc, time, explode)

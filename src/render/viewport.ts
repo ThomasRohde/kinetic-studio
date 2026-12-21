@@ -161,7 +161,10 @@ export class Viewport {
     }
     if (patch.playing && this.time.time >= d.timeline.duration && patch.time === undefined)
       patch = { ...patch, time: 0 }
-    if (patch.playing || patch.time !== undefined) this.cameraPreview = true
+    if (patch.playing || patch.time !== undefined) {
+      if (!this.cameraPreview) this.lastFrame = undefined
+      this.cameraPreview = true
+    }
     this.time = { ...this.time, ...patch }
     this.time.time = T.MathUtils.clamp(this.time.time, 0, d.timeline.duration)
     if (this.time.playing && d.timeline.loop && d.timeline.loopRange) {

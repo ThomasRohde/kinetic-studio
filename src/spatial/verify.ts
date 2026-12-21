@@ -192,6 +192,7 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
       excluded,
       sameCarrier,
       triangleTests: budget.tests,
+      faceBounds: budget.bounds,
       total,
       truncated: total > findings.length,
       findings,

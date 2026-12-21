@@ -3,6 +3,11 @@ import { boxGap, treeFor, type Branch, type Surface } from './model'
 
 export class Budget {
   tests = 0
+  bounds = 0
+  box() {
+    if (++this.bounds > 24000000)
+      throw Error('24 million face bounds. Narrow the pairs or sample fewer times.')
+  }
   use() {
     if (++this.tests > 6000000)
       throw Error('Six million triangle comparisons. Narrow the pairs or sample fewer times.')
@@ -191,12 +196,13 @@ export function closest(
       const zmin = Math.min(a.a.z, a.b.z, a.c.z),
         zmax = Math.max(a.a.z, a.b.z, a.c.z)
       for (let j = right.first; j < right.end; j++) {
-        budget.use()
+        budget.box()
         read(B, j, y)
         const dx = Math.max(0, xmin - Math.max(b.a.x, b.b.x, b.c.x), Math.min(b.a.x, b.b.x, b.c.x) - xmax)
         const dy = Math.max(0, ymin - Math.max(b.a.y, b.b.y, b.c.y), Math.min(b.a.y, b.b.y, b.c.y) - ymax)
         const dz = Math.max(0, zmin - Math.max(b.a.z, b.b.z, b.c.z), Math.min(b.a.z, b.b.z, b.c.z) - zmax)
         if (dx * dx + dy * dy + dz * dz > best + eps * eps) continue
+        budget.use()
         best = distance2(best)
         if (best < 0) return
       }
