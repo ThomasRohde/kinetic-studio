@@ -9,7 +9,7 @@ In **Scene → Render quality**, start with **Standard** for a moving assembly. 
 | Standard        |                          1024² | Half width and height, up to 600,000 texels | 6 directions × 3 distances, 8 key steps  |
 | High            |                          2048² | Up to native resolution, 2,100,000 texels   | 9 directions × 5 distances, 14 key steps |
 
-Both contact tiers share the same look and physical scale. Playback may temporarily reduce High to Standard, then Draft. Pausing restores the requested level. Original retains its 1024, 640 and 384 shadow budgets. Stills and contact sheets default to the project setting. Explicit still and film quality set a ceiling, so a High film can retain a Standard project. A Draft film also skips multisampling. The comparison below uses the same image dimensions, lens, lighting and time for each output.
+Both contact tiers share the same look and physical scale. Playback may temporarily reduce High to Standard, then Draft. Pausing restores the requested level. Original uses 1024, 640 and 384 px shadow maps. With [persistent stalls at half resolution](large-scenes.md#slow-graphics), the live viewport can go down to one third on each axis, with 256 px shadows and a smaller transmission buffer. This applies to every initial quality choice. Stills and contact sheets default to the project setting. Explicit still and film quality set a ceiling, so a High film can retain a Standard project. A Draft film also skips multisampling. The comparison below uses the same image dimensions, lens, lighting and time for each output.
 
 ## Directing the light
 

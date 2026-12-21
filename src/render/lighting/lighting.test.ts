@@ -42,6 +42,12 @@ test('quality is opt-in and null removes it, preserving the original lighting do
 
 test('fixed output caps cannot increase project quality and retain the original shadow budget', () => {
   expect([0, 1, 2].map((n) => previewQuality(undefined, n).shadowSize)).toEqual([1024, 640, 384])
+  expect(previewQuality(undefined, 3).shadowSize).toBe(256)
+  expect(previewQuality({ quality: 'high' }, 3)).toMatchObject({
+    effective: 'draft',
+    shadowSize: 256,
+    reasons: ['Slow playback preview'],
+  })
   expect([0, 1, 2].map((n) => previewQuality({ quality: 'high' }, n).effective)).toEqual([
     'high',
     'standard',

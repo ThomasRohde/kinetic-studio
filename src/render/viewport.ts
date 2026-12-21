@@ -5,7 +5,7 @@ import { Rig, type presets } from './rig'
 import type { Assembly } from './assembly'
 import { LightStage } from './lights'
 import { Editing } from './editing'
-import { PlaybackBudget, playbackAt, movingParts, directedCamera } from './preview'
+import { PlaybackBudget, PreviewFence, playbackAt, movingParts, directedCamera } from './preview'
 import { Photographer } from './capture'
 import { planShots, type ShotPlan } from './shots'
 import { collisionLines } from '../physics/debug'
@@ -90,6 +90,7 @@ export class Viewport {
   private lastExplode?: number
   private last = performance.now()
   private budget = new PlaybackBudget()
+  private fence?: PreviewFence
   private previewLevel = 0
   private time: TimelineState = { playing: false, time: 0, speed: 1 }
   private listeners = new Set<() => void>()
@@ -110,6 +111,8 @@ export class Viewport {
       alpha: false,
     }))
     r.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    const gl = r.getContext()
+    if ('fenceSync' in gl) this.fence = new PreviewFence(gl)
     r.toneMapping = T.ACESFilmicToneMapping
     r.toneMappingExposure = 1.02
     r.shadowMap.autoUpdate = false
@@ -206,12 +209,22 @@ export class Viewport {
         this.dirty = true
     }
     if (this.dirty) {
-      this.previewLevel = this.budget.sample(dt, this.time.playing, !document.hidden)
-      const ratio = Math.min(2, window.devicePixelRatio) * [1, 0.75, 0.5][this.previewLevel]
+      const active = this.time.playing && !document.hidden
+      if (!active) this.fence?.reset()
+      if (this.fence && !this.fence.ready(now)) return
+      this.previewLevel = this.budget.sample(
+        this.fence?.elapsed(now, dt) ?? dt,
+        this.time.playing,
+        !document.hidden,
+      )
+      const ratio = Math.min(2, window.devicePixelRatio) * [1, 0.75, 0.5, 1 / 3][this.previewLevel]
+      this.renderer.transmissionResolutionScale = this.previewLevel >= 3 ? 0.5 : 1
       if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio)
       if (this.lights.preview(this.previewLevel)) this.renderer.shadowMap.needsUpdate = true
       this.draw()
-    }
+      if (active && this.previewLevel > 0) this.fence?.mark(now)
+      else this.fence?.reset()
+    } else this.fence?.reset()
   }
   draw() {
     const doc = this.sample()
@@ -315,6 +328,7 @@ export class Viewport {
     this.photographer.dispose()
     this.thumbnails.dispose()
     this.renderer.setAnimationLoop(null)
+    this.fence?.reset()
     this.resize.disconnect()
     this.unsubscribe()
     this.edit.dispose()

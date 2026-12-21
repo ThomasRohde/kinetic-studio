@@ -41,7 +41,25 @@ Three four-second playback samples yielded **20.75, 19.50, 18.67 fps** for 2.2 a
 
 In a fresh context, 2.3 mixed the soundtrack in 4.567 s before motion. The displayed clock then traveled from 0 to 78 with no reversals. Over 78.071 s the browser delivered 3,909 callbacks, averaging 50.07 fps with 16.7 ms median and 33.4 ms p95. The slowest interval was 183.4 ms around the first change from the wide shot to a close-up at 10 s. The independently encoded movie has its own regular clock.
 
+A full repeat after the change to [slow-render pacing](#slow-graphics) recorded 4,012 callbacks at 1,086 × 669 over 78.004 s, averaging 51.43 fps. Every callback retained the original drawing buffer. The editor did not enter the reduced-resolution path on this run. Sound preparation took 4.034 s. Median and p95 stayed at 16.7 and 33.4 ms, with a longest gap of 166.7 ms. The transport reached 78 with no backward movement.
+
 In a separate diagnostic run, `node scripts/production/profile.mjs cuts profile sound` played from zero and then crossed the first cut twice more from 8 seconds. Chrome reported a 141.1 ms long animation frame on the first pass, 16.7 ms of recorded scripting and zero blocking duration. The CPU profile shows mostly idle time across the gap. There was another 83.3 ms callback gap on the second pass and no gap above 60 ms from 9 to 12 seconds on the third. The frozen 2.2 site also showed a 150 ms first-pass gap with `cuts sound`. The cause remains unresolved. Measure exported motion and film timestamps independently of display cadence.
+
+## Slow graphics
+
+The 2.3 inspection tests exposed a separate issue on the Windows Chromium headless shell. While FOUNDRY was moving, controls, tool calls and redraws could queue behind long software draws. Two of the three tests exceeded their 110 s limits. Traces showed the cost across many actions, including a 19.8 s capture. The test workloads, timeouts and renders stayed the same.
+
+Studio now limits pending work when playback has already fallen below full resolution. It checks a single WebGL 2 fence on subsequent animation frames with a [zero-timeout poll](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices). The transport continues and the next draw uses the current pose. A slow draw over 150 ms leaves another 20% of that interval, capped at 64 ms, for input and compositing. A fence is retired after three seconds or on reset. At half scale, two consecutive stalls over 150 ms with the last over 250 ms can lower the live buffer to one third per axis. The shadow map drops to 256 px and glass transmission runs at half of that viewport's resolution. Fast frames gradually restore detail. Stop playback to restore full detail immediately. Only the live editor has these additional limits.
+
+Repeat with [responsiveness.mjs](../scripts/production/responsiveness.mjs) and the [benchmark instructions](benchmarks.md). Same Windows machine, FOUNDRY r7, 1480 × 940 CSS and 910 × 632 initial buffer. Select the focus assembly, play from 1 s, query the scene 18 times at 240 ms intervals after each reply, capture the isolated optics twice at 4.7 s, pause and verify the buffer. Durations start before navigation. The p95 is the slowest of the 18 reads.
+
+| Browser and renderer | Read p50 / p95 | First / second 846 × 610 PNG | Total |
+| --- | ---: | ---: | ---: |
+| Chromium 161.0.8219.4 SwiftShader, before pacing (`cd2fde6`) | 2,983 / 5,234 ms | 16,053 / 4,085 ms | 84.86 s |
+| Same software renderer, with pacing | 138 / 3,201 ms | 2,788 / 965 ms | 26.40 s |
+| Chrome 159.0.8154.110 RTX 4060, with pacing | 18 / 31 ms | 1,103 / 59 ms | 12.23 s |
+
+All four software-rendered PNGs shared SHA-256 `92da34c8b37c2b6ff30915efc70c2575d9f079beea8617e3d0f7a7bf91bb8951`. The live width reached 303 px on software and remained 910 px on hardware. The software renderer can still take seconds to respond during startup or shader compilation. This benchmark measures interactivity. Animation callbacks during deferred rendering can outnumber submitted frames.
 
 ## Reproduction
 

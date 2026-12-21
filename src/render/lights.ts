@@ -127,7 +127,7 @@ export class LightStage {
     this.scene.add(key, key.target, this.rim, this.floor)
   }
   preview(level: number) {
-    const next = level >= 2 ? 2 : level >= 1 ? 1 : 0
+    const next = level >= 3 ? 3 : level >= 2 ? 2 : level >= 1 ? 1 : 0
     if (this.level === next) return false
     this.level = next
     this.syncQuality()

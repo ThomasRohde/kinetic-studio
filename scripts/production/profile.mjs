@@ -364,13 +364,14 @@ async function exercise(cycle = false) {
     await button(page, 'Pause (Space)').waitFor()
     const trace = await page.evaluate(async () => {
       const box = document.querySelector('[aria-label="Playhead seconds"]')
+      const canvas = document.querySelector('canvas')
       const readings = []
       let start = await new Promise(requestAnimationFrame),
         last = start
       while (last - start < 105000) {
         const now = await new Promise(requestAnimationFrame)
         const time = Number(box.value)
-        readings.push([time, now - last])
+        readings.push([time, now - last, canvas.width, canvas.height])
         if (time === 78 && document.querySelector('[aria-label="Play (Space)"]')) break
         last = now
       }
@@ -381,6 +382,13 @@ async function exercise(cycle = false) {
     assert.ok(active >= 0, 'Transport never moved after enabling the soundtrack')
     run.prepareMs = round(trace.slice(0, active).reduce((sum, x) => sum + x[1], 0))
     const moving = trace.slice(active)
+    // A reduced buffer identifies the intervals when the editor can defer a
+    // draw to avoid blocking on a slow GPU. rAF is still the transport clock.
+    run.buffers = {}
+    for (const [, , width, height] of moving) {
+      const key = width + '×' + height
+      run.buffers[key] = (run.buffers[key] ?? 0) + 1
+    }
     const values = moving.map((v) => round(v[1]))
     const { values: _, ...frame } = summary(values)
     run.frames = frame
@@ -396,7 +404,16 @@ async function exercise(cycle = false) {
     })
     run.end = await metrics()
     run.sound = await button(page, 'Open sound mixer').getAttribute('title')
-    console.log(run.prepareMs, run.fps, run.frames, run.first, run.last, run.reversals, run.sound)
+    console.log(
+      run.prepareMs,
+      run.fps,
+      run.frames,
+      run.first,
+      run.last,
+      run.reversals,
+      run.sound,
+      run.buffers,
+    )
     await save()
     assert.ok(run.first < 1)
     assert.equal(run.last, 78)

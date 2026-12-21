@@ -44,16 +44,18 @@ export function previewQuality(rendering: Rendering | undefined, level: number):
     requested,
     effective,
     shadowSize:
-      effective === 'original'
-        ? [1024, 640, 384][level]
-        : effective === 'high'
-          ? 2048
-          : effective === 'standard'
-            ? 1024
-            : 512,
+      level >= 3
+        ? 256
+        : effective === 'original'
+          ? [1024, 640, 384][level]
+          : effective === 'high'
+            ? 2048
+            : effective === 'standard'
+              ? 1024
+              : 512,
     fieldWidth: 0,
     fieldHeight: 0,
-    reasons: effective === requested ? [] : ['Preview quality cap'],
+    reasons: level >= 3 ? ['Slow playback preview'] : effective === requested ? [] : ['Preview quality cap'],
   }
 }
 

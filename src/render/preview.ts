@@ -59,7 +59,8 @@ export class PlaybackBudget {
       this.stalled = seconds > 0.15 ? this.stalled + 1 : 0
       this.fast = seconds < 0.021 ? this.fast + 1 : 0
       if (this.slow >= 4 || this.stalled >= 2) {
-        this.level = Math.min(2, this.level + (seconds > 0.15 ? 2 : 1))
+        if (this.level < 2) this.level = Math.min(2, this.level + (seconds > 0.15 ? 2 : 1))
+        else if (this.stalled >= 2 && seconds > 0.25) this.level = 3
         this.slow = this.stalled = 0
       } else if (this.fast >= 180) {
         this.level = Math.max(0, this.level - 1)
@@ -69,6 +70,52 @@ export class PlaybackBudget {
       this.slow = this.stalled = this.fast = 0
     }
     return this.level
+  }
+}
+
+/** A slow driver may buffer multiple full frames and later block the main
+ * thread when it submits more work. Only under sustained load, poll for the
+ * last draw at the next animation frame. A pause always paints right away.
+ * The transport and sound clocks continue even while a draw is deferred. */
+export class PreviewFence {
+  private sync: WebGLSync | null = null
+  private submitted?: number
+  private yieldUntil = 0
+  constructor(private gl: WebGL2RenderingContext) {}
+  ready(now: number) {
+    if (!this.sync) return now >= this.yieldUntil
+    const gl = this.gl
+    if (gl.isContextLost()) {
+      this.reset()
+      return true
+    }
+    if (now - (this.submitted ?? now) < 3000 && gl.clientWaitSync(this.sync, 0, 0) === gl.TIMEOUT_EXPIRED)
+      return false
+    gl.deleteSync(this.sync)
+    this.sync = null
+    // Software rasterizers can also block *between* animation callbacks.
+    // Leave time after such a draw to composite controls and handle input.
+    const latency = now - (this.submitted ?? now)
+    if (latency > 150) {
+      this.yieldUntil = now + Math.min(64, latency / 5)
+      return false
+    }
+    return true
+  }
+  mark(now: number) {
+    const gl = this.gl
+    if (this.sync || gl.isContextLost()) return
+    this.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    this.submitted = now
+  }
+  elapsed(now: number, dt: number) {
+    return this.submitted === undefined ? dt : Math.max(dt, (now - this.submitted) / 1000)
+  }
+  reset() {
+    if (this.sync && !this.gl.isContextLost()) this.gl.deleteSync(this.sync)
+    this.sync = null
+    this.submitted = undefined
+    this.yieldUntil = 0
   }
 }
 
