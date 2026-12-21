@@ -1,4 +1,6 @@
-import { resolvedNode } from '../core/materials'
+import { palette, resolvedNode } from '../core/materials'
+import { expandSource } from './profiles'
+import { nativeMaterial, prepareRegions } from './regions'
 import { evaluate, type SceneDocument, type SceneNode, type Transform, type Vec3 } from '../core'
 import { plan } from '../core/graph'
 import { checkSource } from './policy'
@@ -108,7 +110,14 @@ export function exportSculta(doc: SceneDocument, options: ScultaExportOptions = 
     const ops = chain.flatMap((n) => transforms(frame.transforms.get(n.id)!))
     if (node.mirror) ops.unshift('mirror(' + node.mirror + ', false)')
     const key = geometryKey(geo)
-    const recipe = recipes.get(key) ?? { geo, source: geometrySource(geo), outputs: [] }
+    const recipe = recipes.get(key) ?? {
+      geo,
+      source:
+        geo.kind === 'source'
+          ? prepareRegions(expandSource(geometrySource(geo)), palette(doc))
+          : geometrySource(geo),
+      outputs: [],
+    }
     recipe.outputs.push({ node, ops })
     recipes.set(key, recipe)
   }
@@ -157,13 +166,9 @@ export function exportSculta(doc: SceneDocument, options: ScultaExportOptions = 
         const name = prefix + ++count + '_' + node.id.replace(/[^\w]/g, '_').slice(0, 40)
         lines.push(name + ' = ' + part, ...ops.map((op) => '  | ' + op))
         if (node.material) {
-          const { color, metalness, roughness } = node.material
           // Source vertex colors would otherwise multiply the override.
           if (/\bvcolor\s*\(/i.test(active)) lines.push('  | vcolor((1,1,1))')
-          const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
-          lines.push(
-            `  | mat("${name}", color=(${rgb.join(', ')}), metallic=${metalness}, roughness=${roughness})`,
-          )
+          lines.push('  | ' + nativeMaterial(name, node.material))
         }
       }
     }

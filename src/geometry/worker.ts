@@ -1,7 +1,7 @@
 import { loadSculta } from 'sculta-3d/edge'
 import wasmUrl from 'sculta-3d/sculta.wasm?url'
 import { compileGeometry } from './compile'
-import type { GeometryRequest, GeometryResponse, GeometryPhase } from './protocol'
+import { geometryIssues, type GeometryRequest, type GeometryResponse, type GeometryPhase } from './protocol'
 
 // One long-lived engine, one isolated transactional session per component.
 // The client serializes requests and can terminate this thread during eval.
@@ -29,6 +29,7 @@ globalThis.addEventListener('message', async ({ data }: MessageEvent<GeometryReq
       id,
       ok: false,
       fatal,
+      issues: geometryIssues(error),
       error: (!loaded ? 'Could not load Sculta WASM. ' : '') + message.slice(0, 1500),
     }
     globalThis.postMessage(response)

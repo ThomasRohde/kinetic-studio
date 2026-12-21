@@ -132,7 +132,12 @@ export class GeometryClient {
                 ? 'worker_failed'
                 : 'geometry',
             data.error,
-            { ...this.timing(job), phase: job.phase, recycled: data.fatal },
+            {
+              ...this.timing(job),
+              phase: job.phase,
+              recycled: data.fatal,
+              ...(data.issues?.length ? { issues: data.issues } : {}),
+            },
           ),
           data.fatal,
         )

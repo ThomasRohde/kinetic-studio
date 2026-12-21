@@ -1,12 +1,13 @@
 import type { ScultaEngine, ScultaInvariants } from 'sculta-3d/edge'
-import { checkSource } from './policy'
+import { analyzeSource, expandSource } from './profiles'
+import { kernelFailure, measurePrecision } from './diagnostics'
+import { prepareRegions } from './regions'
+import { geometryLimits } from './limits'
 import type { GeometryDiagnostics, GeometryResult } from './protocol'
 import { geometrySchema, type Geometry } from './schema'
 import { geometrySource, geometryStages } from './source'
 
-const maxTriangles = 400_000
-const maxParts = 1024
-const maxBytes = 32 * 1024 * 1024
+const { triangles: maxTriangles, parts: maxParts, glbBytes: maxBytes } = geometryLimits
 
 function diagnosticsFor(parts: ScultaInvariants[], warnings: string[]): GeometryDiagnostics {
   if (!parts.length)
@@ -73,9 +74,19 @@ export function compileGeometry(
   const geometry = geometrySchema.parse(input)
   const source = geometrySource(geometry)
   const scene = geometry.kind === 'source' && geometry.scene
-  const active = geometry.kind === 'source' ? checkSource(geometry.source) : ''
-  const instances = scene && /\binst\s*\(/i.test(active)
+  const raw = geometry.kind === 'source' ? geometry.source : source
+  const analysis = analyzeSource(raw, scene)
+  const { map } = analysis
+  map.assertValid()
+  // Select palette markers from the same raw text as geometryRegions().
+  // Profile expansion can remove comments and move subsequent offsets.
+  // Only projects combining both directives need a second expansion.
+  const regions = geometry.kind === 'source' ? prepareRegions(raw) : raw
+  const native =
+    regions === raw ? analysis.expanded : analysis.info.extended ? expandSource(regions) : regions
+  const instances = scene && /\b(?:inst|instance)\s*\(/i.test(map.active)
   const session = engine.createSession()
+  let lineOffset = 0
   try {
     const [first, ...patterns] = geometryStages(geometry)
     const warnings: string[] = []
@@ -86,14 +97,17 @@ export function compileGeometry(
       warnings.push(...obs.warnings.slice(0, 20))
       return obs
     }
-    let obs = run(first.source)
+    let obs = run(geometry.kind === 'source' ? native : first.source)
+    let generatedLines = first.source.split('\n').length
     for (const pattern of patterns) {
       if (obs.parts.part.tris * pattern.copies > maxTriangles) {
         throw Error(
           'Pattern would exceed 400,000 triangles. Lower the segment count or use linked instances.',
         )
       }
+      lineOffset = generatedLines - 1
       obs = run(pattern.source)
+      generatedLines += pattern.source.split('\n').length - 1
     }
     const parts = Object.values(obs.parts)
     if (parts.length > maxParts)
@@ -121,6 +135,7 @@ export function compileGeometry(
     // cached mesh. Keep its bindings available for assembly source export.
     diagnostics.sourceNames = Object.keys(obs.parts)
     diagnostics.lastPart = geometry.kind === 'source' ? session.syncStatus().last_part : 'part'
+    measurePrecision(diagnostics, analysis)
     diagnostics.elapsedMs = Math.round((performance.now() - started) * 100) / 100
     // The edge loader copies its output out of the growable WASM heap. Hand
     // its owned storage directly to postMessage without a second copy.
@@ -129,6 +144,8 @@ export function compileGeometry(
         ? bytes.buffer
         : bytes.slice().buffer
     return { source, glb, diagnostics }
+  } catch (error) {
+    kernelFailure(analysis, error, lineOffset)
   } finally {
     session.free()
   }

@@ -68,10 +68,11 @@ export function geometrySource(geometry: Geometry): string {
   return 'units("mm")\nsmooth(32)\npart = ' + primitive(geometry) + ops
 }
 
-/** Stable across property order and explicit vs implicit parameter defaults. */
+/** Preserve raw line positions in cached diagnostics. A generated recipe
+ * converted to exactly the same source can still reuse the compiled mesh. */
 export function geometryKey(geometry: Geometry): string {
   const scope = geometry.kind === 'source' && geometry.scene ? 'scene' : 'part'
-  return scope + '\n' + geometrySource(geometry)
+  return scope + '\n' + (geometry.kind === 'source' ? geometry.source : geometrySource(geometry))
 }
 
 /** Split generated operations at copy boundaries. The previous kernel

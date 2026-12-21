@@ -1,6 +1,7 @@
 import { invalid, SceneError } from '../core/errors'
 import type { AssemblyCommand, SceneNode } from '../core/schema'
 import { geometrySchema, type Geometry } from './schema'
+import { sourceStatements } from './policy'
 
 export function sourceIndex(source: string) {
   const starts: {
@@ -14,9 +15,8 @@ export function sourceIndex(source: string) {
   let offset = 0,
     line = 0,
     depth = 0
-  for (const raw of source.split('\n')) {
+  for (const code of sourceStatements(source).split('\n')) {
     line++
-    const code = raw.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|#.*/g, (m) => ' '.repeat(m.length))
     const match = !depth && code.match(/^[\t ]*(?:(param|profile)[\t ]+)?([A-Za-z_]\w*)[\t ]*=(?!=)/)
     if (match) {
       const last = starts.at(-1)
@@ -35,7 +35,7 @@ export function sourceIndex(source: string) {
       if (c === '(' || c === '[' || c === '{') depth++
       if (c === ')' || c === ']' || c === '}') depth = Math.max(0, depth - 1)
     }
-    offset += raw.length + 1
+    offset += code.length + 1
   }
   return starts
 }
