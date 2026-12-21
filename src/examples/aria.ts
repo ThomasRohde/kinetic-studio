@@ -244,7 +244,7 @@ export function aria() {
       name,
       parentId,
       position,
-      material,
+      material: material ?? null,
       rotation,
       ...(typeof shape === 'string' ? { sourceId: shape } : { geometry: shape }),
     })

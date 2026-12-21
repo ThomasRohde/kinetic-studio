@@ -1,3 +1,4 @@
+import { resolvedMaterial } from '../core/materials'
 import { useState } from 'react'
 import {
   Copy,
@@ -390,7 +391,7 @@ function Voice({ source, change }: { source: AcousticSource; change: Change }) {
 function AddSource({ change }: { change: Change }) {
   const s = useStudio(),
     active = s.selected!
-  const [preset, pick] = useState(suggest(active.name, active.material))
+  const [preset, pick] = useState(suggest(active.name, resolvedMaterial(s.doc, active)))
   return (
     <Group title={s.doc.selection.length === 1 ? 'Acoustic material' : s.doc.selection.length + ' selected'}>
       <div className="soundTitle">

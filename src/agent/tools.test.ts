@@ -47,6 +47,33 @@ function fixture(overrides: Partial<AgentPorts> = {}) {
 }
 
 describe('studio tool contracts', () => {
+  it('creates, inspects, protects and replaces named finishes atomically', async () => {
+    const f = fixture()
+    const paint = { op: 'material', id: 'blue', material: { color: '#0055ee' } }
+    expect(
+      await f.apply(
+        paint,
+        { ...create, node: { ...create.node, materialId: 'blue' } },
+        { op: 'create', node: { id: 'other', name: 'Other', sourceId: 'wheel', mirror: 'y' } },
+      ),
+    ).toMatchObject({ ok: true, revision: 1 })
+    expect(await f.call('scene_inspect', { detail: 'palette' })).toMatchObject({
+      items: [{ id: 'blue', uses: 2 }],
+    })
+    expect(await f.call('scene_inspect', { detail: 'palette', materialId: 'blue', limit: 1 })).toMatchObject({
+      users: { items: ['wheel'], total: 2, nextOffset: 1 },
+    })
+    expect(await f.apply({ op: 'removeMaterial', id: 'blue' })).toMatchObject({ ok: false, code: 'invalid' })
+    expect(await f.apply(paint)).toMatchObject({ ok: false, code: 'conflict' })
+    expect(await f.apply({ ...paint, replace: true, material: { color: '#ffdd44' } })).toMatchObject({
+      ok: true,
+      revision: 2,
+      changed: ['wheel', 'other'],
+    })
+    expect(await f.call('scene_inspect', { detail: 'materials', ids: ['other'] })).toMatchObject({
+      materials: { items: [{ origin: 'inherited', material: { color: '#ffdd44' } }] },
+    })
+  })
   it('keeps discovery descriptions stable, compact, schema-driven and independent of user labels', () => {
     const f = fixture({ store: new SceneStore(createDocument('UNTRUSTED_LABEL')) })
     expect(new Set(f.inventory.map((t) => t.name)).size).toBe(18)

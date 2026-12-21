@@ -12,6 +12,7 @@
 }
 .surfaceActions button:first-child,
 .assetTop .search,
+.copyRow input,
 .copyRow select,
 .mapRow select {
   flex: 1;

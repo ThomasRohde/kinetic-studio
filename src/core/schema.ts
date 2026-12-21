@@ -106,6 +106,12 @@ const materialInput = materialSchema.extend({
   metalness: unit.default(0.55),
   roughness: unit.default(0.32),
 })
+const namedMaterial = materialSchema.extend({ shared: idSchema })
+const surfaceLinks = {
+  materialId: idSchema.optional(),
+  inheritMaterial: z.literal(true).optional(),
+  mirror: axisSchema.optional(),
+}
 export const cameraSchema = z.strictObject({
   position: vec3Schema,
   target: vec3Schema,
@@ -147,6 +153,7 @@ export const nodeSchema = z.strictObject({
   geometry: geometrySchema.nullable(),
   sourceId: idSchema.nullable().optional(),
   material: materialSchema.nullable(),
+  ...surfaceLinks,
 })
 export const createNodeSchema = z.strictObject({
   id: idSchema,
@@ -159,10 +166,13 @@ export const createNodeSchema = z.strictObject({
   pivot: vec3Schema.default([0, 0, 0]),
   geometry: geometrySchema.nullable().default(null),
   sourceId: idSchema.nullable().optional(),
-  material: materialInput.nullable().default(null),
+  material: materialInput.nullable().optional(),
+  ...surfaceLinks,
 })
 export const patchNodeSchema = nodeSchema.omit({ id: true }).partial().extend({
   material: materialSchema.partial().nullable().optional(),
+  materialId: idSchema.nullable().optional(),
+  mirror: axisSchema.nullable().optional(),
 })
 
 export const curves = [
@@ -249,6 +259,7 @@ export const documentSchema = z.strictObject({
   name,
   revision: z.number().int().nonnegative(),
   nodes: z.array(nodeSchema).max(MAX_NODES),
+  materials: z.array(namedMaterial).max(MAX_NODES).optional(),
   motions: z.array(motionSchema).max(MAX_MOTIONS),
   camera: cameraSchema,
   lighting: lightingSchema,
@@ -265,6 +276,13 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('create'), node: createNodeSchema }),
   z.strictObject({ op: z.literal('update'), id: idSchema, patch: patchNodeSchema }),
   z.strictObject({ op: z.literal('remove'), id: idSchema }),
+  z.strictObject({
+    op: z.literal('material'),
+    id: idSchema,
+    material: materialInput.omit({ shared: true }),
+    replace: z.boolean().optional(),
+  }),
+  z.strictObject({ op: z.literal('removeMaterial'), id: idSchema }),
   z.strictObject({ op: z.literal('motion'), motion: motionSchema }),
   z.strictObject({ op: z.literal('removeMotion'), id: idSchema }),
   z.strictObject({ op: z.literal('select'), ids: z.array(idSchema).max(MAX_NODES) }),
@@ -286,7 +304,8 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('finish'),
     ids: z.array(idSchema).min(1).max(MAX_NODES),
-    material: materialInput.nullable(),
+    material: materialInput.nullable().optional(),
+    materialId: idSchema.optional(),
   }),
   z.strictObject({ op: z.literal('physics'), patch: worldPatchSchema }),
   z.strictObject({ op: z.literal('body'), body: bodySchema }),

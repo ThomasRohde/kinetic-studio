@@ -5,6 +5,48 @@ test.use({ launchOptions: { args: ['--disable-features=WebMCP', '--enable-unsafe
 const row = (page, name) => button(page.getByRole('tree'), name)
 const select = (page, item) => choose(page, 'Selection tools', item)
 
+test('Manual • save a named finish, mirror a follower, edit shared, detach and undo', async ({
+  page,
+}, info) => {
+  await go(page)
+  await add(page, 'Box')
+  await button(page, 'Copper').click()
+  await page.getByText('Copy or link material', { exact: true }).click()
+  await field(page, 'New material ID').fill('foil')
+  await button(page, 'Save & link').click()
+  const assignment = page.getByLabel('Finish assignment')
+  await expect(assignment).toHaveValue('foil')
+  await choose(page, 'Object actions', 'Linked copy')
+  await expect(field(page, 'Object name')).toHaveValue('Box copy')
+  await expect(assignment).toHaveValue('$follow')
+  await setNumber(page, 'Position X', 33)
+  await page.getByLabel('Mirror solid').selectOption('x')
+  await page.getByLabel('Edit shared values on all 2 parts').check()
+  const hex = field(page, 'Base color hex')
+  await hex.fill('#1999ad')
+  await hex.press('Enter')
+  await expect(hex).toHaveValue('#1999ad')
+  await assignment.selectOption('$local')
+  await expect(assignment).toHaveValue('$local')
+  await button(page, 'Undo (Ctrl Z)').click()
+  await expect(assignment).toHaveValue('$follow')
+  await row(page, 'Box').click()
+  await expect(hex).toHaveValue('#1999ad')
+  await row(page, 'Box copy').click()
+  const file = await download(page, info, /^Project/)
+  const doc = JSON.parse(file.bytes.toString())
+  expect(doc.version).toBe(3)
+  expect(doc.materials[0]).toMatchObject({ shared: 'foil', color: '#1999ad' })
+  expect(doc.nodes[1]).toMatchObject({ inheritMaterial: true, material: null, mirror: 'x' })
+  const chooser = page.waitForEvent('filechooser')
+  await choose(page, 'File and projects', 'Import project file')
+  await (await chooser).setFiles(file.dest)
+  await expect(page.getByText('Local · r0')).toBeVisible()
+  await expect(assignment).toHaveValue('$follow')
+  await expect(hex).toHaveValue('#1999ad')
+  await expect(page.getByLabel('Mirror solid')).toHaveValue('x')
+})
+
 test('Manual • pin, marquee, named set, mixed properties and group transform without site tools', async ({
   page,
 }, info) => {

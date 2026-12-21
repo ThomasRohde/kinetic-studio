@@ -1,9 +1,17 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { reflectedAsset } from './mirror'
 import { machined } from './finish'
 import { evaluate, worldMatrices } from '../core/motion'
 import { localMeshes } from './snapshot'
-import { effectiveGeometry, isImage, type SceneDocument, type Transform, type Vec3 } from '../core'
+import {
+  resolvedNode,
+  effectiveGeometry,
+  isImage,
+  type SceneDocument,
+  type Transform,
+  type Vec3,
+} from '../core'
 import { geometryKey, type GeometryClient, type GeometryDiagnostics } from '../geometry'
 import { SurfacePool, type SurfaceBinding, type MappingInfo, type ReadImage } from './surfaces'
 
@@ -153,12 +161,15 @@ export class Assembly {
     try {
       let geometryBytes = 0,
         triangles = 0
-      surfaces.preflight(doc.nodes)
-      for (const node of doc.nodes) {
+      const nodes = doc.nodes.map((n) => resolvedNode(doc, n))
+      surfaces.preflight(nodes)
+      for (const node of nodes) {
         const definition = effectiveGeometry(doc, node)
         if (!definition) continue
         const key = geometryKey(definition)
-        let asset = this.assets.get(key) ?? staged.get(key)
+        const variant = node.mirror ? node.mirror + ':' + key : key
+        const base = this.assets.get(key) ?? staged.get(key)
+        let asset = this.assets.get(variant) ?? staged.get(variant) ?? base
         if (!asset) {
           signal.throwIfAborted()
           const { glb, diagnostics } = await this.client.compile(definition, signal)
@@ -171,6 +182,10 @@ export class Assembly {
           this.builds++
           staged.set(key, asset)
           signal.throwIfAborted()
+        }
+        if (node.mirror && !this.assets.has(variant) && !staged.has(variant)) {
+          asset = reflectedAsset(asset, node.mirror)
+          staged.set(variant, asset)
         }
         triangles += asset.diagnostics.triangles
         if (triangles > 6_000_000)

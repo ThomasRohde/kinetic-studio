@@ -63,6 +63,8 @@ export function SurfaceBrowser() {
   const shown = recipes.filter((r) => (family === 'All' || family === r.family) && match(r.name))
   const filtered = list.filter((a) => match(a.name + ' ' + a.mime))
   const image = filtered.find((a) => a.id === s.selectedImage) ?? filtered[0]
+  const saved = (id: string) => s.doc.materials?.some((m) => Object.values(m.maps ?? {}).includes(id))
+  const unusedImage = (id: string) => !saved(id) && !uses(s.doc, id).length
   const usedBy = image ? uses(s.doc, image.id) : []
   const recipe = shown.find((r) => r.id === preset) ?? shown[0]
   const isLibrary = tab === 'materials'
@@ -169,9 +171,9 @@ export function SurfaceBrowser() {
           </small>
           <button
             className="smallButton"
-            disabled={!list.some((a) => !uses(s.doc, a.id).length)}
+            disabled={!list.some((a) => unusedImage(a.id))}
             onClick={() => {
-              const unused = list.filter((a) => !uses(s.doc, a.id).length)
+              const unused = list.filter((a) => unusedImage(a.id))
               if (unused.length)
                 void run(() =>
                   s.store.apply(
@@ -250,7 +252,7 @@ export function SurfaceBrowser() {
               <IconButton
                 icon={Trash2}
                 label={usedBy.length ? 'Remove maps before deleting' : 'Delete image'}
-                disabled={!!usedBy.length || busy}
+                disabled={!!usedBy.length || saved(image.id) || busy}
                 onClick={() => remove(image.id)}
               />
             </div>
@@ -265,7 +267,11 @@ export function SurfaceBrowser() {
               </button>
             )}
             <small>
-              {usedBy.length ? 'Used by ' + usedBy.length + ' · replacement affects all' : 'Unused image'}
+              {usedBy.length
+                ? 'Used by ' + usedBy.length + ' · replacement affects all'
+                : saved(image.id)
+                  ? 'Used by a named material'
+                  : 'Unused image'}
             </small>
             {usedBy.length > 0 && (
               <button

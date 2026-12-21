@@ -464,12 +464,17 @@ export class Studio {
         op: 'create',
         node: {
           ...old,
+          ...(old.materialId || old.inheritMaterial ? { material: undefined } : {}),
           id,
           name: root ? old.name.slice(0, 120) + ' copy' : old.name,
           parentId: old.parentId ? (ids.get(old.parentId) ?? old.parentId) : null,
           position: root ? [old.position[0] + 12, old.position[1], old.position[2]] : old.position,
           ...(geometry && linked
-            ? { geometry: null, sourceId: old.sourceId ?? old.id }
+            ? {
+                geometry: null,
+                sourceId: old.sourceId ?? old.id,
+                ...(!old.sourceId ? { material: undefined, materialId: undefined } : {}),
+              }
             : old.sourceId
               ? { sourceId: ids.get(old.sourceId) ?? old.sourceId }
               : {}),

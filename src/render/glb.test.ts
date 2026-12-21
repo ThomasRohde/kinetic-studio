@@ -1,3 +1,6 @@
+import { parseDocument } from '../core'
+import { reflectedAsset, reflectedGeometry } from './mirror'
+import { collisionMeshes, extractMesh } from '../physics/mesh'
 import { loadSculta } from 'sculta-3d'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -132,6 +135,140 @@ function assertPose(root: T.Object3D, time: number, explode?: number) {
   const camera = root.getObjectByName('Studio_camera')!
   expect(camera.position.x).toBeCloseTo(expected.camera.position[0] * 0.001, 6)
 }
+
+describe('Local reflection and shared PBR', () => {
+  it('reflects tangents and reverses winding without breaking uv seams or groups', () => {
+    const g = new T.BoxGeometry(1, 2, 3)
+    g.computeTangents()
+    const mirror = new T.Matrix4().makeScale(-1, 1, 1)
+    for (const before of [g, g.toNonIndexed()]) {
+      const after = reflectedGeometry(before, mirror)
+      expect(after.groups).toEqual(before.groups)
+      expect(after.attributes.uv.array).toEqual(before.attributes.uv.array)
+      for (let i = 0; i < after.attributes.tangent.count; i++) {
+        expect(after.attributes.tangent.getW(i)).toBe(-before.attributes.tangent.getW(i))
+        expect(after.attributes.tangent.getX(i)).toBeCloseTo(-before.attributes.tangent.getX(i))
+      }
+      const v = (i: number) =>
+        new T.Vector3().fromBufferAttribute(after.attributes.position, after.index!.getX(i))
+      for (let i = 0; i < after.index!.count; i += 3) {
+        const face = new T.Triangle(v(i), v(i + 1), v(i + 2)).getNormal(new T.Vector3())
+        expect(
+          face.dot(new T.Vector3().fromBufferAttribute(after.attributes.normal, after.index!.getX(i))),
+        ).toBeCloseTo(1)
+      }
+    }
+  })
+  it('handles nested instanced matrices without reflecting children of the scene node', async () => {
+    const model = await build()
+    try {
+      const root = new T.Group()
+      const inst = new T.InstancedMesh(new T.BoxGeometry(2, 1, 4), new T.MeshStandardMaterial(), 2)
+      inst.setMatrixAt(0, new T.Matrix4().makeTranslation(3, 5, 1))
+      inst.setMatrixAt(1, new T.Matrix4().makeRotationY(0.2).setPosition(7, 4, 0))
+      root.add(inst)
+      root.rotation.z = 0.7
+      root.position.x = 5
+      const points = extractMesh(root).vertices
+      for (const [k, axis] of (['x', 'y', 'z'] as const).entries()) {
+        const mirrored = reflectedAsset({ model: root, diagnostics: model.diagnostics('a')! }, axis)
+        const reflected = extractMesh(mirrored.model)
+        points.forEach((v, i) => expect(reflected.vertices[i]).toBeCloseTo(v * (i % 3 === k ? -1 : 1), 5))
+      }
+    } finally {
+      model.dispose()
+    }
+  })
+  it.each(['x', 'y', 'z'] as const)(
+    'matches pick, collider, GLB and Sculta under a rotated parent · %s',
+    async (axis) => {
+      const k = ['x', 'y', 'z'].indexOf(axis)
+      const project = applyCommands(createDocument(), [
+        { op: 'material', id: 'steel', material: { color: '#5599ff', metalness: 0.8 } },
+        { op: 'create', node: { id: 'rig', name: 'Rig', rotation: [22, 15, 4], position: [3, -7, 8] } },
+        {
+          op: 'create',
+          node: {
+            id: 'part',
+            name: 'Part',
+            materialId: 'steel',
+            geometry: { kind: 'source', source: 'body=box(2,4,6) | move(4,5,6)' },
+            position: [-20, -20, 0],
+          },
+        },
+        {
+          op: 'create',
+          node: {
+            id: 'ref',
+            name: 'Return',
+            sourceId: 'part',
+            mirror: axis,
+            parentId: 'rig',
+            position: [7, 9, 10],
+            pivot: [0, 1, 0],
+            rotation: [21, 2, 80],
+          },
+        },
+        { op: 'create', node: { id: 'pin', name: 'Pin', parentId: 'ref', position: [1, 0, 0] } },
+        { op: 'body', body: { targetId: 'ref', type: 'fixed', colliders: [{ kind: 'mesh' }] } },
+      ])
+      const model = await build(project)
+      const session = engine.createSession()
+      try {
+        expect(model.builds).toBe(1)
+        const diag = model.diagnostics('ref')!
+        expect(diag.watertight).toBe(true)
+        expect(diag.volume).toBeCloseTo(48)
+        expect(diag.min[k]).toBeCloseTo(-model.diagnostics('part')!.max[k])
+        const meshes = collisionMeshes(project, (id) => model.parts.get(id)?.solid)
+        const ref = meshes.get('ref')!
+        const bounds = new T.Box3().setFromArray(ref.vertices)
+        const local = new T.Vector3(4, 5, 6)
+        local.setComponent(k, -local.getComponent(k))
+        expect(bounds.getCenter(new T.Vector3()).distanceTo(local)).toBeLessThan(1e-5)
+        const mat = worldMatrices(project, evaluate(project, 0)).get('ref')!
+        const center = local.clone().applyMatrix4(mat)
+        const v = new T.Vector3(1, 0, 0).transformDirection(mat)
+        const hits = new T.Raycaster(
+          center.clone().addScaledVector(v, 15),
+          v.clone().negate(),
+        ).intersectObject(model.parts.get('ref')!.solid!)
+        expect(hits[0].distance).toBeCloseTo(14, 4)
+        expect(
+          model.parts
+            .get('pin')!
+            .anchor.getWorldPosition(new T.Vector3())
+            .distanceTo(new T.Vector3(1, 0, 0).applyMatrix4(mat)),
+        ).toBeLessThan(1e-5)
+        const output = await exportGlb(project, model, { time: 0, animated: false, signal })
+        const loaded = await new GLTFLoader().parseAsync(await output.arrayBuffer(), '')
+        const group = loaded.scene.getObjectByProperty('name', 'Return')!
+        const pos = new T.Box3().setFromObject(group).getCenter(new T.Vector3())
+        expect(
+          pos.distanceTo(new T.Vector3(center.x, center.z, -center.y).multiplyScalar(0.001)),
+        ).toBeLessThan(1e-6)
+        const text = exportSculta(project, { diagnostics: model.diagnostics })
+        const result = session.eval(text, { strict: true, unit: 'mm' })
+        expect(result.ok).toBe(true)
+        const part = result.parts.ks0_2_ref
+        expect(part.volume).toBeCloseTo(48, 4)
+        const worldBounds = bounds.clone().applyMatrix4(mat)
+        part.bbox_min.forEach((x, i) => expect(x).toBeCloseTo(worldBounds.min.getComponent(i), 4))
+        const next = applyCommands(project, [
+          { op: 'material', id: 'steel', material: { color: '#112233' }, replace: true },
+        ])
+        const staged = await model.prepare(next, signal)
+        staged.commit()
+        expect(model.builds).toBe(1)
+        expect(model.parts.get('ref')!.finish).toBe(model.parts.get('part')!.finish)
+        expect(model.parts.get('ref')!.finish?.color.getHexString()).toBe('112233')
+      } finally {
+        model.dispose()
+        session.free()
+      }
+    },
+  )
+})
 
 describe('GLB portability', () => {
   it('retains fast vector turns, off-grid steps and reversed motion after glTF reload', async () => {
@@ -316,7 +453,10 @@ describe('GLB portability', () => {
           material: { color: '#0000ff', metalness: 0, roughness: 0.5 },
         },
       },
-      { op: 'create', node: { id: 'natural', name: 'Red', sourceId: 'paint', position: [30, 0, 0] } },
+      {
+        op: 'create',
+        node: { id: 'natural', name: 'Red', sourceId: 'paint', material: null, position: [30, 0, 0] },
+      },
       {
         op: 'create',
         node: { id: 'hidden', name: 'Hidden group', visible: false, position: [0, 0, -100000] },
@@ -335,13 +475,21 @@ describe('GLB portability', () => {
       })
       return pixels.sort()
     }
-    const model = await build(project)
+    const legacy = parseDocument({
+      ...project,
+      version: 2,
+      nodes: project.nodes.map(({ inheritMaterial, ...n }) => n),
+    })
+    const model = await build(legacy)
     const session = engine.createSession()
     try {
       const copy = cloneAssembly(model)
       expect(new T.Box3().setFromObject(copy.basis.children[0]).min.z).toBeCloseTo(model.bounds().min.z)
       expect(model.parts.get('far')!.anchor.parent).toBeTruthy()
       const expected = ['0000ff', 'ff0000']
+      expect(colors(model.root)).toEqual(expected)
+      ;(await model.prepare(project, signal)).commit()
+      model.pose(evaluate(project, 0).transforms)
       expect(colors(model.root)).toEqual(expected)
       for (const animated of [true, false]) {
         const blob = await exportGlb(project, model, { time: 0, animated, signal })

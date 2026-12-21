@@ -53,7 +53,8 @@ export function physicsChanged(previous: SceneDocument, next: SceneDocument) {
     )
       return true
     if (bodies.has(id)) {
-      if (old.sourceId !== node.sourceId || !same(old.geometry, node.geometry)) return true
+      if (old.mirror !== node.mirror || old.sourceId !== node.sourceId || !same(old.geometry, node.geometry))
+        return true
       if (old.sourceId && !same(before.get(old.sourceId)?.geometry, after.get(old.sourceId)?.geometry))
         return true
     }

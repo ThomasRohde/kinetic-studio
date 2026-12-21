@@ -4,6 +4,7 @@ import { simulationFields } from '../simulation'
 import { applySound, inspectSound, renderSound, soundFields, soundQuery, renderFields } from './sound'
 import { captureScene } from './capture'
 import { captureSchema } from '../render/shots'
+import { resolvedMaterial } from '../core/materials'
 import { cameraSchema, commandsSchema, idSchema, motionSchema, type SceneDocument } from '../core/schema'
 import { geometrySchema } from '../geometry/schema'
 import { guide, topics, geometryKinds } from './guide'
@@ -63,6 +64,8 @@ const command = z.strictObject({
     'timeline',
     'rename',
     'finish',
+    'material',
+    'removeMaterial',
     'visibility',
     'selectionSet',
     'removeSet',
@@ -83,7 +86,7 @@ const command = z.strictObject({
     .looseObject({ id: idSchema, name: z.string(), geometry: shape.nullable().optional() })
     .optional()
     .describe(
-      'Create with id, name, optional parentId, geometry, material, position, rotation, scale, pivot, sourceId.',
+      'Create with id, name, optional parentId, geometry, sourceId, material or materialId, mirror (x/y/z), position, rotation, scale, pivot.',
     ),
   replace: z.boolean().optional(),
   patch: z.looseObject({}).nullish().describe('Changed fields only. Geometry replaces its whole definition.'),
@@ -92,6 +95,7 @@ const command = z.strictObject({
   motion: motion.optional(),
   set: z.looseObject({}).optional(),
   pin: z.looseObject({}).optional(),
+  materialId: idSchema.optional(),
   material: z.looseObject({}).nullable().optional(),
   mode: z.enum(['show', 'hide', 'isolate', 'all']).optional(),
   targetId: idSchema.optional(),
@@ -124,15 +128,19 @@ function affected(tool: string, data: unknown, doc: SceneDocument) {
     const shares = new Set(
       doc.nodes
         .filter((n) => request.editShared && targets.includes(n.id))
-        .map((n) => n.material?.shared)
+        .map((n) => resolvedMaterial(doc, n)?.shared)
         .filter(Boolean),
     )
     for (const id of targets) ids.add(id)
     if (shares.size)
-      for (const n of doc.nodes) if (n.material?.shared && shares.has(n.material.shared)) ids.add(n.id)
+      for (const n of doc.nodes) if (shares.has(resolvedMaterial(doc, n)?.shared)) ids.add(n.id)
   }
   if ('commands' in data && Array.isArray(data.commands))
     for (const cmd of data.commands as z.infer<typeof command>[]) {
+      if (cmd.op === 'material') {
+        for (const n of doc.nodes) if (cmd.id && resolvedMaterial(doc, n)?.shared === cmd.id) ids.add(n.id)
+        continue
+      }
       if (cmd.node) names.set(cmd.node.id, cmd.node.name)
       for (const target of [cmd.body?.targetId, cmd.joint?.a, cmd.joint?.b, cmd.pin?.targetId])
         if (typeof target === 'string') ids.add(target)
@@ -144,6 +152,8 @@ function affected(tool: string, data: unknown, doc: SceneDocument) {
     }
   if ('motions' in data && Array.isArray(data.motions))
     for (const m of data.motions as z.infer<typeof motion>[]) ids.add(m.targetId)
+  if (tool === 'material_apply' || tool === 'scene_apply')
+    for (const n of doc.nodes) if (n.inheritMaterial && n.sourceId && ids.has(n.sourceId)) ids.add(n.id)
   if (!ids.size) return
   const objects = [...ids].slice(0, 20).map((id) => (names.get(id) ?? id).slice(0, 80))
   if (ids.size > objects.length) objects.push('+' + (ids.size - objects.length) + ' more')
@@ -289,23 +299,35 @@ export function tools(ports: AgentPorts): Tool[] {
       label: editLabel(args),
       signal,
     })
+    const definitions = new Set(commands.filter((c) => c.op === 'material').map((c) => c.id))
     const changed = commands.flatMap((c) =>
-      c.op === 'create'
-        ? [c.node.id]
-        : c.op === 'motion'
-          ? [c.motion.targetId]
-          : c.op === 'body'
-            ? [c.body.targetId]
-            : c.op === 'finish' || c.op === 'visibility' || c.op === 'sound'
-              ? c.ids
-              : 'id' in c
-                ? [c.id]
-                : [],
+      c.op === 'material' || c.op === 'removeMaterial'
+        ? []
+        : c.op === 'create'
+          ? [c.node.id]
+          : c.op === 'motion'
+            ? [c.motion.targetId]
+            : c.op === 'body'
+              ? [c.body.targetId]
+              : c.op === 'finish' || c.op === 'visibility' || c.op === 'sound'
+                ? c.ids
+                : 'id' in c
+                  ? [c.id]
+                  : [],
     )
+    const affected = new Set(changed)
+    for (const n of doc.nodes)
+      if (
+        (n.inheritMaterial && n.sourceId && affected.has(n.sourceId)) ||
+        (definitions.size && definitions.has(resolvedMaterial(doc, n)?.shared ?? ''))
+      )
+        affected.add(n.id)
     return {
       ...stamp(doc),
       applied: commands.length,
-      changed: [...new Set(changed)].slice(0, 60),
+      changed: [...affected].slice(0, 60),
+      changedCount: affected.size,
+      defined: definitions.size ? [...definitions].slice(0, 60) : undefined,
       nodes: doc.nodes.length,
       motions: doc.motions.length,
     }
@@ -338,6 +360,7 @@ export function tools(ports: AgentPorts): Tool[] {
               pins: 'Locate surface pins',
               assets: 'Inspect project assets',
               materials: 'Inspect finishes',
+              palette: 'Inspect shared finishes',
               physics: 'Inspect physics',
               colliders: 'Inspect collision shapes',
               instances: 'Inspect linked instances',

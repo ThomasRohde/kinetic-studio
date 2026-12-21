@@ -1,6 +1,7 @@
 import { Euler, Matrix3, Matrix4, MathUtils, Quaternion, Vector3 } from 'three'
 import { dragPose } from './author'
 import { invalid } from './errors'
+import { resolvedNode, resolvedMaterial, localCopy } from './materials'
 import { effectiveGeometry, plan } from './graph'
 import { evaluate, worldMatrices } from './motion'
 import type { Command, Material, Pin, SceneDocument, SceneNode, Vec3 } from './schema'
@@ -36,7 +37,7 @@ export function similar(
     by === 'source'
       ? (a.sourceId ?? a.id)
       : by === 'material'
-        ? JSON.stringify(a.material)
+        ? JSON.stringify(resolvedMaterial(doc, a))
         : JSON.stringify(effectiveGeometry(doc, a))
   const ref = key(n)
   return [
@@ -94,7 +95,9 @@ export function changeVisible(
 
 export const standardSurface: Material = { color: '#b5bdcc', metalness: 0.55, roughness: 0.32 }
 export function solidSelection(doc: SceneDocument, ids = doc.selection) {
-  return selectedNodes(doc, ids).filter((n) => n.geometry || n.sourceId)
+  return selectedNodes(doc, ids)
+    .filter((n) => n.geometry || n.sourceId)
+    .map((n) => resolvedNode(doc, n))
 }
 type SurfacePatch = Omit<Partial<Material>, 'maps' | 'mapping'> & {
   maps?: Partial<Record<keyof NonNullable<Material['maps']>, string | null>>
@@ -112,7 +115,8 @@ export function surfacePatch(
   const explicit = new Set(targets.map((n) => n.id))
   const result = new Map<string, { material: Material; ids: string[] }>()
   for (const node of doc.nodes) {
-    const m = node.material ?? standardSurface
+    const m = resolvedMaterial(doc, node) ?? standardSurface
+    if (node.inheritMaterial && m.shared && linked.has(m.shared)) continue
     if (!explicit.has(node.id) && !(m.shared && linked.has(m.shared))) continue
     const { maps, mapping, ...rest } = patch
     const next: Material = { ...m, ...rest }
@@ -131,7 +135,11 @@ export function surfacePatch(
     if (!result.has(k)) result.set(k, { material: next, ids: [] })
     result.get(k)!.ids.push(node.id)
   }
-  return [...result.values()].map(({ ids, material }) => ({ op: 'finish', ids, material }))
+  return [...result.values()].map(({ ids, material }) =>
+    doc.version === 3 && material.shared
+      ? { op: 'material', id: material.shared, replace: true, material: localCopy(material)! }
+      : { op: 'finish', ids, material },
+  )
 }
 
 export function spatialPin(pin: Pin, matrix: Matrix4) {

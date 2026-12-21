@@ -4,6 +4,7 @@ import { physicsSchema } from '../physics/schema'
 import type { Material, ParsedCommand, SceneDocument, SceneNode } from './schema'
 import { isImage, MAX_PINS, MAX_SELECTION_SETS } from './schema'
 import { invalid } from './errors'
+import { checkMaterials, localFinish } from './materials'
 import { editSound, checkSound, removeSounds } from '../sound/author'
 
 export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode>) {
@@ -16,29 +17,7 @@ export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode
     invalid('Keep at most ' + MAX_SELECTION_SETS + ' named selections in a project.')
   assertAssetBudget(doc.assets)
   const ids = new Set(doc.assets?.filter(isImage).map((a) => a.id))
-  const shared = new Map<string, string>()
-  for (const node of doc.nodes) {
-    const m = node.material
-    if (!m) continue
-    for (const id of Object.values(m.maps ?? {}))
-      if (id && !ids.has(id))
-        invalid('Missing image “' + id + '” on ' + node.name + '. Import its package or remove this map.')
-    if (m.shared) {
-      const identity = JSON.stringify(m, (_, v) =>
-        v && typeof v === 'object' && !Array.isArray(v)
-          ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
-          : v,
-      )
-      const group = shared.get(m.shared)
-      if (group && group !== identity)
-        invalid(
-          'Material “' +
-            m.shared +
-            '” has inconsistent finishes. Apply the same finish to the entire shared group or detach these parts.',
-        )
-      shared.set(m.shared, identity)
-    }
-  }
+  checkMaterials(doc, ids)
   for (const rows of [doc.pins, doc.selectionSets])
     if (rows && new Set(rows.map((r) => r.id)).size !== rows.length)
       invalid('Duplicate pin or selection set ID.')
@@ -54,12 +33,19 @@ export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode
   if (doc.physics) validatePhysics(doc)
 }
 
-export function assignFinish(nodes: Map<string, SceneNode>, ids: string[], material: Material | null) {
+export function assignFinish(
+  nodes: Map<string, SceneNode>,
+  ids: string[],
+  material: Material | null,
+  materialId?: string,
+) {
   for (const id of ids) {
     const n = nodes.get(id)
     if (!n || (!n.geometry && !n.sourceId))
       invalid('Choose solids for the finish. Expand assembly “' + id + '” into individual parts first.')
-    nodes.set(id, { ...n, material })
+    const next = localFinish(n, material)
+    if (materialId) next.materialId = materialId
+    nodes.set(id, next)
   }
 }
 function upsert<T extends { id: string }>(rows: T[] | undefined, row: T): T[] {
@@ -168,6 +154,8 @@ export function resync(doc: SceneDocument, next: SceneDocument) {
   }
   next.pins = next.pins.map((p) => {
     if (p.invalidated || !doc.pins?.includes(p)) return p
+    if (oldNodes.get(p.targetId)?.mirror !== newNodes.get(p.targetId)?.mirror)
+      return { ...p, invalidated: true }
     const a = recipe(oldNodes, p.targetId),
       b = recipe(newNodes, p.targetId)
     return a === b || JSON.stringify(a) === JSON.stringify(b) ? p : { ...p, invalidated: true }

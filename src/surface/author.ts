@@ -14,6 +14,7 @@ import {
   type SceneStore,
   type EditOptions,
 } from '../core'
+import { resolvedMaterial } from '../core/materials'
 import { invalid } from '../core/errors'
 import { surfacePatch, solidSelection } from '../core/selection'
 import { assertAssetBudget, MAX_ASSET_BYTES, MAX_ASSETS, type AssetPool } from '../assets'
@@ -82,7 +83,7 @@ function unpack(data: string | undefined, limit: number) {
   return new Blob([Uint8Array.from(binary, (ch) => ch.charCodeAt(0))])
 }
 export function uses(d: SceneDocument, id: string) {
-  return d.nodes.filter((n) => Object.values(n.material?.maps ?? {}).includes(id))
+  return d.nodes.filter((n) => Object.values(resolvedMaterial(d, n)?.maps ?? {}).includes(id))
 }
 export function targets(doc: SceneDocument, request: FinishInput, options: EditOptions) {
   if (request.ids && request.setId) invalid('Choose IDs or a set, not both.')
@@ -378,7 +379,15 @@ export class Workshop {
         })
       }
       const updated = await this.store.apply(commands, { label: label + ' · ' + ids.length, ...opts })
-      const changed = commands.flatMap((c) => (c.op === 'finish' ? c.ids : []))
+      const named = new Set(commands.filter((c) => c.op === 'material').map((c) => c.id))
+      const users = new Set(commands.flatMap((c) => (c.op === 'finish' ? c.ids : [])))
+      for (const n of updated.nodes)
+        if (
+          (n.inheritMaterial && n.sourceId && users.has(n.sourceId)) ||
+          named.has(resolvedMaterial(updated, n)?.shared ?? '')
+        )
+          users.add(n.id)
+      const changed = [...users]
       return {
         changed: changed.slice(0, 40),
         count: changed.length,

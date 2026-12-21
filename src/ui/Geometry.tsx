@@ -1,3 +1,4 @@
+import { resolvedMaterial } from '../core/materials'
 import { useState } from 'react'
 import {
   Braces,
@@ -266,6 +267,27 @@ export function GeometryPanel({ node }: { node: SceneNode }) {
           )
         }
       >
+        <label className="pair">
+          Mirror
+          <select
+            aria-label="Mirror solid"
+            value={node.mirror ?? ''}
+            onChange={(e) =>
+              s.patch(
+                node.id,
+                { mirror: (e.target.value || null) as 'x' | 'y' | 'z' | null },
+                'Mirror geometry',
+              )
+            }
+          >
+            <option value="">None</option>
+            {['x', 'y', 'z'].map((a) => (
+              <option key={a} value={a}>
+                Local {a.toUpperCase()}
+              </option>
+            ))}
+          </select>
+        </label>
         {original ? (
           <>
             <button className="secondary" onClick={() => s.select(original.id)}>
@@ -436,7 +458,7 @@ export function SourceEditor({ node }: { node: SceneNode }) {
         <input type="checkbox" checked={scene} onChange={(e) => multi(e.target.checked)} /> Include all named
         parts
       </label>
-      {node.material && (
+      {resolvedMaterial(s.doc, node) && (
         <p>The object material overrides source colors. Choose Use source in Material to show them.</p>
       )}
       {error && <pre role="alert">{error}</pre>}

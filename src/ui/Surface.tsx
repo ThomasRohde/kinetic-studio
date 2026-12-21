@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BookOpen, ImagePlus, Link2, Unlink, Copy, Images } from 'lucide-react'
 import { isImage, type Material, type SceneNode, type ImageAsset } from '../core'
+import { palette, localCopy, resolvedNode, resolvedMaterial } from '../core/materials'
 import { standardSurface } from '../core/selection'
 import { channels, type Channel } from '../surface/recipes'
 import type { SurfaceEdit } from '../surface/author'
@@ -311,19 +312,45 @@ function MappingFields({ nodes, patch }: { nodes: SceneNode[]; patch: (p: Surfac
   )
 }
 
-export function MultiFinish({ nodes }: { nodes: SceneNode[] }) {
+export function MultiFinish({ nodes: parts }: { nodes: SceneNode[] }) {
   const s = useStudio(),
     doc = s.doc,
+    nodes = parts.map((n) => resolvedNode(doc, n)),
     ids = nodes.map((n) => n.id)
   const m = nodes.at(-1)?.material ?? standardSurface
   const [sharedEdit, setShared] = useState(false)
   const [copy, setCopy] = useState('')
   const shared = m.shared && nodes.every((n) => n.material?.shared === m.shared) ? m.shared : undefined
-  const sharing = shared ? doc.nodes.filter((n) => n.material?.shared === shared).length : 0
+  const catalog = palette(doc)
+  const [name, setName] = useState('')
+  const [unused, setUnused] = useState('')
+  const inUse = new Set(doc.nodes.map((n) => resolvedMaterial(doc, n)?.shared))
+  const spare = [...catalog.keys()].filter((id) => !inUse.has(id))
+  const sharing = shared ? doc.nodes.filter((n) => resolvedMaterial(doc, n)?.shared === shared).length : 0
+  const choices = nodes.map((n) =>
+    n.inheritMaterial ? '$follow' : (n.material?.shared ?? (n.material ? '$local' : '$native')),
+  )
+  const mode = choices.every((x) => x === choices[0]) ? choices[0] : ''
+  function assign(value: string) {
+    if (!value) return
+    if (value === '$native') return s.edit([{ op: 'finish', ids, material: null }], 'Use Sculta finishes')
+    if (value === '$local' || value === '$follow')
+      return s.edit(
+        ids.map((id) => ({
+          op: 'update',
+          id,
+          patch: value === '$local' ? { materialId: null } : { inheritMaterial: true },
+        })),
+        value === '$local' ? 'Detach material' : 'Follow source material',
+      )
+    return s.edit([{ op: 'finish', ids, materialId: value }], 'Assign ' + value)
+  }
   const selected = ids.join()
   useEffect(() => {
     setShared(false)
     setCopy('')
+    setName('')
+    setUnused('')
   }, [selected, shared])
   const patch = (patch: SurfaceEdit) =>
     s.run(() => s.workshop.apply({ ids, patch, editShared: !!shared && sharedEdit }))
@@ -404,7 +431,8 @@ export function MultiFinish({ nodes }: { nodes: SceneNode[] }) {
   }
   const used = nodes.some((n) => Object.keys(n.material?.maps ?? {}).length > 0)
   const mixed = by(nodes, (m) => m.color).mixed
-  const source = doc.nodes.find((n) => n.id === copy)
+  const original = doc.nodes.find((n) => n.id === copy)
+  const source = original && resolvedNode(doc, original)
   return (
     <>
       <Group
@@ -449,6 +477,26 @@ export function MultiFinish({ nodes }: { nodes: SceneNode[] }) {
             Images
           </button>
         </div>
+        <label className="pair">
+          Finish
+          <select aria-label="Finish assignment" value={mode} onChange={(e) => assign(e.target.value)}>
+            {!mode && <option value="">Mixed</option>}
+            <option value="$native">From geometry</option>
+            {nodes.every((n) => n.sourceId) && <option value="$follow">Follow source</option>}
+            {nodes.some((n) => n.material) && (
+              <option value="$local">{mode === '$local' ? 'Local' : 'Detach locally'}</option>
+            )}
+            {catalog.size > 0 && (
+              <optgroup label="Shared materials">
+                {[...catalog.keys()].map((id) => (
+                  <option value={id} key={id}>
+                    {id}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </label>
         {shared && (
           <label className="tick">
             <input type="checkbox" checked={sharedEdit} onChange={(e) => setShared(e.target.checked)} />
@@ -470,6 +518,55 @@ export function MultiFinish({ nodes }: { nodes: SceneNode[] }) {
         <details className="surfaceMore">
           <summary>Copy or link material</summary>
           <div className="copyRow">
+            <input
+              aria-label="New material ID"
+              placeholder="New material ID"
+              maxLength={96}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <button
+              type="button"
+              className="smallButton"
+              disabled={!name || catalog.has(name)}
+              title="Save the active finish and link the selection"
+              onClick={() =>
+                s.edit(
+                  [
+                    { op: 'material', id: name, material: localCopy(m)! },
+                    { op: 'finish', ids, materialId: name },
+                  ],
+                  'Define ' + name,
+                )
+              }
+            >
+              Save &amp; link
+            </button>
+          </div>
+          {spare.length > 0 && (
+            <div className="copyRow">
+              <select
+                aria-label="Unused materials"
+                value={unused}
+                onChange={(e) => setUnused(e.target.value)}
+              >
+                <option value="">Unused materials…</option>
+                {spare.map((id) => (
+                  <option value={id} key={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="smallButton"
+                disabled={!spare.includes(unused)}
+                onClick={() => s.edit([{ op: 'removeMaterial', id: unused }], 'Remove ' + unused)}
+              >
+                Remove
+              </button>
+            </div>
+          )}
+          <div className="copyRow">
             <select
               aria-label="Material source"
               value={source ? copy : ''}
@@ -477,7 +574,7 @@ export function MultiFinish({ nodes }: { nodes: SceneNode[] }) {
             >
               <option value="">Choose a source…</option>
               {doc.nodes
-                .filter((n) => n.material && (n.sourceId || n.geometry))
+                .filter((n) => (n.sourceId || n.geometry) && resolvedMaterial(doc, n))
                 .map((n) => (
                   <option key={n.id} value={n.id}>
                     {n.name}

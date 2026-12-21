@@ -1,3 +1,4 @@
+import { resolvedNode } from '../core/materials'
 import { evaluate, type SceneDocument, type SceneNode, type Transform, type Vec3 } from '../core'
 import { plan } from '../core/graph'
 import { checkSource } from './policy'
@@ -93,7 +94,8 @@ export function exportSculta(doc: SceneDocument, options: ScultaExportOptions = 
   const frame = evaluate(doc, options.time ?? 0, options.explode)
   const selected = new Set(options.ids)
   const recipes = new Map<string, Recipe>()
-  for (const node of doc.nodes) {
+  for (const entry of doc.nodes) {
+    const node = resolvedNode(doc, entry)
     const geo = node.sourceId ? graph.nodes.get(node.sourceId)?.geometry : node.geometry
     if (!geo) continue
     const chain: SceneNode[] = []
@@ -104,6 +106,7 @@ export function exportSculta(doc: SceneDocument, options: ScultaExportOptions = 
     }
     if (chain.some((n) => !n.visible) || (selected.size && !chain.some((n) => selected.has(n.id)))) continue
     const ops = chain.flatMap((n) => transforms(frame.transforms.get(n.id)!))
+    if (node.mirror) ops.unshift('mirror(' + node.mirror + ', false)')
     const key = geometryKey(geo)
     const recipe = recipes.get(key) ?? { geo, source: geometrySource(geo), outputs: [] }
     recipe.outputs.push({ node, ops })

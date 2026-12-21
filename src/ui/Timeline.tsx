@@ -1,3 +1,4 @@
+import { resolvedMaterial } from '../core/materials'
 import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   Play,
@@ -312,7 +313,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
     .filter((m) => !only || s.doc.selection.includes(m.targetId))
     .sort((a, b) => Number(a.kind === 'explode') - Number(b.kind === 'explode'))
   const name = new Map(nodes.map((n) => [n.id, n.name]))
-  const colors = new Map(nodes.map((n) => [n.id, n.material?.color]))
+  const colors = new Map(nodes.map((n) => [n.id, resolvedMaterial(s.doc, n)?.color]))
   const recording = s.simulation.scene().physics?.bake
   const recorded = recording?.tracks.filter((t) => !only || s.doc.selection.includes(t.targetId)) ?? []
   const selected = s.selected

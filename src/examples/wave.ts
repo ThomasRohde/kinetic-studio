@@ -251,7 +251,7 @@ export function wave() {
       name,
       parentId,
       position,
-      material,
+      material: material ?? null,
       ...(typeof geometry === 'string' ? { sourceId: geometry } : { geometry }),
     })
   const spread = (targetId: string, x: number, z = 0) =>

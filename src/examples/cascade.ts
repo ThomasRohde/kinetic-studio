@@ -191,7 +191,7 @@ export function cascade() {
       id,
       name,
       position,
-      material,
+      material: material ?? null,
       parentId,
       rotation,
       ...(typeof shape === 'string' ? { sourceId: shape } : { geometry: shape }),

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { SceneError, invalid, issueMessage } from './errors'
 import { dependencies, plan } from './graph'
 import { changeVisible } from './selection'
+import { createdNode, DraftMaterials, localFinish, localCopy, singleAssignment } from './materials'
 import { assignFinish, checkExtensions, editExtension, removeReferences, resync } from './extensions'
 import {
   MAX_DOCUMENT_BYTES,
@@ -69,11 +70,13 @@ export function snapshotBytes(doc: SceneDocument) {
       selection: [],
       physics: doc.physics ? {} : undefined,
       sound: doc.sound ? {} : undefined,
+      materials: doc.materials ? [] : undefined,
       selectionSets: doc.selectionSets ? [] : undefined,
     }) -
     6 +
     (doc.physics ? bytes(doc.physics) - 2 : 0) +
     (doc.sound ? bytes(doc.sound) - 2 : 0) +
+    (doc.materials ? recordsBytes(doc.materials) - 2 : 0) +
     (doc.selectionSets ? bytes(doc.selectionSets) - 2 : 0)
   return envelope + recordsBytes(doc.nodes) + recordsBytes(doc.motions) + bytes(doc.selection)
 }
@@ -86,10 +89,16 @@ export function requirePortableSize(doc: SceneDocument) {
 // A 2.1 reader must reject new semantics instead of stripping a field and
 // playing the wrong motion. Unedited 1.x/2.x files still serialize as v2.
 function requiresV3(d: SceneDocument) {
-  return d.motions.some(
-    (m) =>
-      m.kind === 'keys' &&
-      (!m.axis || m.pingPong || m.keys.some((k) => !['linear', 'step', 'smooth'].includes(k.interpolation))),
+  return (
+    !!d.materials ||
+    d.nodes.some((n) => n.materialId || n.inheritMaterial || n.mirror) ||
+    d.motions.some(
+      (m) =>
+        m.kind === 'keys' &&
+        (!m.axis ||
+          m.pingPong ||
+          m.keys.some((k) => !['linear', 'step', 'smooth'].includes(k.interpolation))),
+    )
   )
 }
 
@@ -152,26 +161,37 @@ export function createDocument(name = 'Untitled', id: string = crypto.randomUUID
   })
 }
 
-function updated(node: SceneNode, patch: Extract<ParsedCommand, { op: 'update' }>['patch']): SceneNode {
-  const { material, ...changes } = defined(patch)
-  // .partial() on a schema with defaults can insert defaults again. Keep the
-  // patch schema sparse and fill missing channels only for a new override.
-  const next =
-    material === undefined
-      ? node.material
-      : material === null
-        ? null
+function updated(
+  node: SceneNode,
+  patch: Extract<ParsedCommand, { op: 'update' }>['patch'],
+  library: DraftMaterials,
+): SceneNode {
+  const { material, materialId, inheritMaterial, mirror, ...changes } = defined(patch)
+  singleAssignment(patch)
+  let next = { ...node, ...changes }
+  if (mirror === null) delete next.mirror
+  else if (mirror) next.mirror = mirror
+  if (inheritMaterial) return { ...localFinish(next, null), inheritMaterial }
+  if (materialId) return { ...localFinish(next, null), materialId }
+  if (material === null) return localFinish(next, null)
+  // Sparse edits and explicit detaches copy the effective value at this
+  // point in the transaction. Unlinking geometry keeps its appearance too.
+  if (material !== undefined || materialId === null || (changes.sourceId === null && node.inheritMaterial)) {
+    const copy = localCopy(library.current(node))
+    next = localFinish(
+      next,
+      material === undefined
+        ? copy
         : parse(materialSchema, {
             color: '#b5bdcc',
             metalness: 0.55,
             roughness: 0.32,
-            ...node.material,
-            // A sparse edit of one part makes a local copy. Updating all
-            // linked users is always an explicit coordinated operation.
-            shared: undefined,
+            ...copy,
             ...defined(material),
-          })
-  return { ...node, ...changes, material: next }
+          }),
+    )
+  }
+  return next
 }
 
 // Optional TypeScript input fields may be explicitly undefined in the UI.
@@ -190,6 +210,7 @@ function share<T>(previous: T[], next: Map<string, T>) {
 export function reduceCommands(doc: SceneDocument, commands: readonly ParsedCommand[]): SceneDocument {
   const candidate = { ...doc }
   const nodes = new Map(doc.nodes.map((n) => [n.id, n]))
+  const library = new DraftMaterials(doc, nodes)
   const motions = new Map(doc.motions.map((m) => [m.id, m]))
   let { name, selection, camera, lighting, timeline } = doc
   for (const cmd of commands) {
@@ -200,19 +221,24 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
             'conflict',
             `Node "${cmd.node.id}" already exists. Use update or choose a new ID.`,
           )
-        nodes.set(cmd.node.id, cmd.node)
+        nodes.set(cmd.node.id, createdNode(cmd.node))
         break
       case 'update': {
         const node = nodes.get(cmd.id)
         if (!node) throw new SceneError('not_found', `Cannot update unknown node "${cmd.id}".`)
-        nodes.set(cmd.id, updated(node, cmd.patch))
+        nodes.set(cmd.id, updated(node, cmd.patch, library))
         break
       }
       case 'visibility':
         changeVisible(nodes, cmd.ids, cmd.mode)
         break
+      case 'material':
+      case 'removeMaterial':
+        library.edit(cmd)
+        break
       case 'finish':
-        assignFinish(nodes, cmd.ids, cmd.material)
+        singleAssignment(cmd, true)
+        assignFinish(nodes, cmd.ids, cmd.material ?? null, cmd.materialId)
         break
       case 'remove': {
         if (!nodes.has(cmd.id)) throw new SceneError('not_found', `Cannot remove unknown node "${cmd.id}".`)
@@ -278,7 +304,11 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
     lighting,
     timeline,
   }
-  if (next.version === 2 && requiresV3(next)) next.version = 3
+  if (next.version === 2 && (requiresV3(next) || commands.some((c) => c.op === 'material'))) next.version = 3
+  const materials = library.finalize(next.version === 3)
+  if (materials) next.materials = materials
+  else delete next.materials
+  next.nodes = share(doc.nodes, nodes)
   resync(doc, next)
   return checked(next)
 }

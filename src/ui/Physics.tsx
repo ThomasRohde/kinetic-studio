@@ -36,7 +36,7 @@ import { Group, NumberField, Vector, IconButton } from './controls'
 
 type BodyType = PhysicsBody['type']
 function fit(s: Studio, node: SceneNode, kind?: Collider['kind']): ColliderInput {
-  const diag = s.model.diagnostics(node.sourceId ?? node.id)
+  const diag = s.model.diagnostics(node.id)
   const g = effectiveGeometry(s.doc, node)
   const shape = kind ?? (g?.kind === 'sphere' ? 'sphere' : g?.kind === 'cylinder' ? 'cylinder' : 'box')
   const size = diag ? (diag.size.map((n) => Math.max(0.01, short(n, 4))) as Vec3) : ([10, 10, 10] as Vec3)

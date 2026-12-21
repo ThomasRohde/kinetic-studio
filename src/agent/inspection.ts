@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { resolvedMaterial, palette } from '../core/materials'
 import { evaluate, worldMatrices } from '../core'
 import { dependencies, effectiveGeometry } from '../core/graph'
 import { assemblyBounds, dimensions } from '../core/bounds'
@@ -25,6 +26,7 @@ export const inspection = z.strictObject({
       'pins',
       'assets',
       'materials',
+      'palette',
       'physics',
       'colliders',
       'instances',
@@ -35,6 +37,7 @@ export const inspection = z.strictObject({
     ),
   motionId: idSchema.optional(),
   setId: idSchema.optional(),
+  materialId: idSchema.optional(),
   assetId: idSchema.optional(),
   time: z
     .number()
@@ -123,7 +126,14 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       instances: page(
         d.nodes
           .filter((n) => n.sourceId && (!sources || sources.has(n.sourceId)))
-          .map((n) => ({ id: n.id, sourceId: n.sourceId, name: n.name })),
+          .map((n) => ({
+            id: n.id,
+            sourceId: n.sourceId,
+            name: n.name,
+            mirror: n.mirror,
+            inheritMaterial: n.inheritMaterial,
+            materialId: n.materialId,
+          })),
         offset,
         limit,
       ),
@@ -134,7 +144,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     if (!asset) return { ok: false, code: 'not_found', message: 'Unknown asset. Inspect detail assets.' }
     const uses = d.nodes.flatMap((n) => {
       if (filter && !filter.has(n.id)) return []
-      const channels = Object.entries(n.material?.maps ?? {})
+      const channels = Object.entries(resolvedMaterial(d, n)?.maps ?? {})
         .filter(([, id]) => id === asset.id)
         .map(([channel]) => channel)
       if (d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === asset.id))
@@ -149,7 +159,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
         (d.assets ?? []).map((a) => {
           const uses = d.nodes.filter(
             (n) =>
-              Object.values(n.material?.maps ?? {}).includes(a.id) ||
+              Object.values(resolvedMaterial(d, n)?.maps ?? {}).includes(a.id) ||
               d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === a.id),
           )
           return { ...a, uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
@@ -158,12 +168,55 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
         limit,
       ),
     }
+  if (detail === 'palette') {
+    const catalog = palette(d)
+    if (args.materialId && !catalog.has(args.materialId))
+      return {
+        ok: false,
+        code: 'not_found',
+        message: 'Unknown material. Inspect palette without materialId.',
+      }
+    const users = new Map<string, string[]>()
+    for (const n of d.nodes) {
+      if (filter && !filter.has(n.id)) continue
+      const id = resolvedMaterial(d, n)?.shared
+      if (!id) continue
+      const list = users.get(id) ?? []
+      list.push(n.id)
+      users.set(id, list)
+    }
+    if (args.materialId)
+      return {
+        material: catalog.get(args.materialId),
+        users: page(users.get(args.materialId) ?? [], offset, limit),
+      }
+    return page(
+      [...catalog]
+        .filter(([id]) => !filter || users.has(id))
+        .map(([id, m]) => ({ id, color: m.color, uses: users.get(id)?.length ?? 0 })),
+      offset,
+      limit,
+    )
+  }
   if (detail === 'materials')
     return {
       materials: page(
         d.nodes
           .filter((n) => (!filter || filter.has(n.id)) && (n.geometry || n.sourceId))
-          .map((n) => ({ id: n.id, name: n.name, material: n.material })),
+          .map((n) => ({
+            id: n.id,
+            name: n.name,
+            origin: n.inheritMaterial
+              ? 'inherited'
+              : n.materialId || n.material?.shared
+                ? 'shared'
+                : n.material
+                  ? 'local'
+                  : 'geometry',
+            materialId: n.materialId,
+            sourceId: n.sourceId,
+            material: resolvedMaterial(d, n),
+          })),
         offset,
         limit,
       ),
@@ -330,7 +383,10 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
           subtreeBounds: dimensions(bounds?.boxes.get(id)),
           localSize: info?.size,
           geometry: compact(effectiveGeometry(d, n)),
-          material: n.material,
+          material: resolvedMaterial(d, n),
+          materialId: n.materialId,
+          inheritMaterial: n.inheritMaterial,
+          mirror: n.mirror,
           motions: links
             .slice(0, 12)
             .map((m) => (m.kind === 'keys' ? { ...m, keys: undefined, keyCount: m.keys.length } : m)),
@@ -409,7 +465,12 @@ export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnos
   if (!node) return { ok: false, code: 'not_found', message: 'Unknown node. Inspect the active scene.' }
   const geometry = effectiveGeometry(d, node)
   if (!geometry) return { ok: false, code: 'invalid', message: 'A group has no solid. Inspect a child ID.' }
-  const scope = { id: node.id, sourceId: node.sourceId, units: 'mm in local space, before node transforms' }
+  const scope = {
+    id: node.id,
+    sourceId: node.sourceId,
+    mirror: node.mirror,
+    units: 'mm in local space, before node transforms',
+  }
   if (args.detail === 'summary') {
     const info = ports.diagnostic?.(node.id) ?? ports.diagnostic?.(node.sourceId ?? node.id)
     return info
@@ -453,7 +514,7 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
     if (ids && !ids.has(n.id)) continue
     if (!n.geometry && !n.sourceId) continue
     solids++
-    const diag = ports.diagnostic?.(n.sourceId ?? n.id)
+    const diag = ports.diagnostic?.(n.id) ?? ports.diagnostic?.(n.sourceId ?? n.id)
     if (!diag) {
       unavailable++
       report(n.id, 'No solid diagnostics yet.')
@@ -491,7 +552,7 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
   const used = new Set<string>()
   for (const n of d.nodes)
     if (!ids || ids.has(n.id)) {
-      for (const asset of Object.values(n.material?.maps ?? {})) {
+      for (const asset of Object.values(resolvedMaterial(d, n)?.maps ?? {})) {
         if (!asset) continue
         used.add(asset)
         if (!assets.has(asset)) {
