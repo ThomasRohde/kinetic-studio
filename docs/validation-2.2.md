@@ -1,0 +1,59 @@
+# Release validation · Kinetic Studio 2.2.0
+
+Historical record. For the current local candidate, see [2.3 validation](validation.md).
+
+[Plan and nine findings](articulation-plan.md) · [Paired measurements](articulation-performance.md) · [Rebuild the machine and film](metamorphosis.md) · [Original 2.1 evidence](https://github.com/ThomasRohde/kinetic-studio/blob/v2.1.0/docs/validation.md)
+
+This record covers production assets under the Pages path on Windows, with fresh browser contexts and disposable projects. The starting checkout, main, release tag and deployed build agreed at [5df2f22](https://github.com/ThomasRohde/kinetic-studio/tree/5df2f223a5afcdddbf50b5952a62c9af7df96a00). The 2.1 baseline passed 210 tests in 33 files. The Antigravity report and embedded handoff were read in place. Its original score and model statistics are observations from that session.
+
+## Host compatibility
+
+The site exposed **18 tools**, including `camera_control`, at every native inventory check. The original report described 18 at the site and 17 available to the agent. We could reproduce the site inventory but could not inspect the original provider's admitted tools, filtering decisions or conversation. There is no evidence here assigning the missing name to a particular adapter or to the agent.
+
+| Environment | Discovery and execution evidence |
+| --- | --- |
+| Chrome 159.0.8154.110 | Native `page.webmcp` discovery on the deployed 2.1 site and both local builds, including refresh. Set the camera on 2.1 for the comparison. On 2.2 authored METAMORPHOSIS from a blank document through the registered tools, inspected, took photographs, validated and downloaded through the review controls. Rejected frame, set and camera-track changes during a human drag. |
+| Installed Ternlet | 1.23.1 saw all 18 on a frozen 2.1 build. The paired 1.23.2 runs on Edge WebView2 159 saw all 18 on both builds before and after the orbit sequence. The 2.2 [native perception journey](../tests/host/perception.mjs) checked the numeric camera schema, paged 300 + 104 nodes, read 46 motions and 20 motor bindings, sampled six poses and received two 912 × 568 PNGs as text and image blocks. Paused navigation stayed intact. The audio clock advanced from 3.804 to 4.233 s across the timed sequence. |
+| ChatGPT desktop in-app browser | Two inventory reads on the actual 2.2 tab returned all 18. Before the motor-only remix we read 404 nodes, 46 motions, 24 sources and 371 triggers, sampled four spatial checks and received a six-cell 840 × 520 inline sheet. Called `camera_control` with `action:"frame"` on the neck and observed the lens change at revision zero. The machine was playing and subsequently moved out of the selected frame. Framing is a single move. A separate [paused browser test](../tests/browser/metamorphosis.spec.mjs) confirms it holds still and a timed preview can use the authored track independently. |
+| Without site tools or optional features | Production tests disabled WebMCP for direct editing, saving, reopening and output. A metadata-only capture delivered the same camera plan without binary data. Separate feature-removal tests exercised detached photography without a worker canvas, analyser monitoring without AudioWorklet and codec fallback. An external text-only provider was unavailable. |
+
+The old camera patch described a triple with an array of three item schemas. The new declaration uses a single numeric item schema with both lengths set to three. Runtime validation still checks all components. This eliminates a compatibility risk while preserving the number of registered tools. Registration, rollback, cancellation and refresh have isolated adapter tests. Only the native rows above establish behavior in an actual host.
+
+To diagnose a missing tool, record the URL and build, host version and current tab. Compare the editor's count, the fresh native inventory, the camera schema and the provider-visible names in that order. Refresh the active tab's tools before invoking the command. Use the [host commands](webmcp.md#reproducing-the-checks) and [manual check](agent-guide.md#manual-host-check). The Windows test uses the installed stdio bridge for site calls and visible editor controls in a dedicated WebView2 profile for gestures. No Ternlet code or ordinary user profile was changed. External edits in Ternlet 1.23 require native review. We left those to the operator and did not verify Antigravity's provider adapter.
+
+## Editor and export checks
+
+- **Construction and compatibility.** Strict Sculta 0.4.7 compiled the [printed geometry recipes](geometry.md) and turbine wheel. Mixed-success batches returned diagnostics per ID. The browser opened Cobalt and all six examples. Existing render references and previous example packages stayed unchanged. Tests covered v1 and v2 loads, atomic v3 promotion, edited shared definitions, explicit null, detach, undo across promotion, save and reopen. A second tab with an obsolete save was refused.
+- **Mechanical motion.** Compared arbitrary scalar and vector samples, per-axis overrides, easing extrema, offset pivots, reverse knots, holds, loop seams, acoustic crossings and driven angles. Reloaded exported GLB with Three's GLTFLoader and sought between frames. Regression cases include a two-turn shaft, 4:1 overdrive, cross-axis follower, off-grid steps and a carrier plus two drives reaching 5,040°/s at an authored 5 fps.
+- **Spatial review.** Tested winding, UVs and tangent handedness, nested mirror transforms, picking, colliders and exports. Checked transformed bounds and floor planes, separation, containment, rotated bodies, pair exclusions, truncation and sampled gaps. In the [worked exercise](articulation.md), a panel with safe endpoints overshot into the stop. Replacing the easing cleared the warning.
+- **Photography.** The [browser checks](../tests/browser/perception.spec.mjs) compare lens, timeline, selection, history, document and canvas around capture, including invalid requests. They check a selected subassembly and concurrent orbit with sound. [Visual tests](../tests/browser/visual.spec.mjs) compare four procedural environments, optional glow and the same camera across visible WebGL, worker PNG, still download and independently decoded MP4. Batch-rendered Aria also matched a separate renderer after seeking, picking and changing lighting.
+- **Load.** After 104 shape edits on a 401-node fixture Chrome reported two distinct assets, five GPU geometries, one geometry worker, zero queued jobs and 80 history entries. The paired [performance record](articulation-performance.md) separates capture startup, warm throughput, interaction while playing and retained heap.
+- **Audio.** The pinned Zig 0.14.1 [rebuild and adapter tests](sdt.md) matched the 32,366-byte WASM. The Atlas driven mechanism doubled tooth events from 8 to 16 per second. During four loops the reported pose and sampled audio clock had zero sample offset. The export tests decoded synchronized stereo AAC and Opus at 17 fps with an attack at sample zero. FFmpeg 8.0.1 printed the [known Opus flush message](audio-export.md#checking-a-finished-film). Checking the packet sequence and decoding again with `-xerror` returned success. The three timing windows in the WebM had zero shift.
+- **Installed host exports.** Through [Aria's visible controls](../tests/host/monitor.mjs) in Ternlet 1.23.2, G4 changed from 391.995 Hz to F4 at 349.228 Hz while the strike stayed on physics tick 374. The live worklet responded. Downloaded the editable project, WAV and 24 s movie, inspected the pictures and listened to the decoded audio. Independent checks found 720 frames at 30 fps and zero measured AAC lag at all 76 pitched instants. A separate [blank project probe](../scripts/ternlet/probe.mjs) returned an inline 256 × 251 image and a distinct 1530 × 1178 native tab screenshot.
+
+## METAMORPHOSIS
+
+The [reproduction guide](metamorphosis.md) records the exact animation, authoring batches, spatial queries and media commands. The gallery and the film have separate editable cameras. The shot cuts change the listener position. Compare each movie with its own film-project WAV.
+
+| Check | Observed result |
+| --- | --- |
+| Public construction | 404 nodes, 352 valid solids, 129,354 triangles, 46 motions, 20 motor sources. Rebuilding with the new mix changed only the generated project IDs and sound settings. Hero, vehicle, angle, sequence and triptych PNGs and animated GLB matched byte for byte. |
+| Spatial review | 53 sampled moving-pair surveys with two intentional lamp contacts per pose. No intersection warnings. Another 390 scoped connection and wheel measurements passed. The browser guide checks both right tire housings at nine poses, including two supported lifts. |
+| Animated GLB | Independent playback of 521 meshes at 1,320 timestamps plus the endpoint. No sampled frame without wheel, jack or foot support. Smallest vertex height −0.000002 mm rounded to a millionth. The full-machine frames and the selected details in the close shots remained in frame. |
+| Gallery and candidate films | Reviewed principal directions, hinge and wheel details, midpoints, full configurations and return. Decoded and listened through the native 22 s 1920 × 1080 H.264 and 48 kHz stereo AAC movie. The gallery and offline kit use the same motor-only movie. The encoded film measured −16.56 LUFS integrated and −2.89 dBTP, up from −23.89 LUFS for the earlier cut. |
+| Synchronization | 1,056,000 frames per WAV channel. Zero measured AAC lag or channel skew at 195 active motor samples taken on a 100 ms grid. Minimum channel correlation was 0.9927. No clipped samples. The video ends at 22 s and AAC adds 768 padding samples. |
+
+The spatial reports are discrete measurements of rendered geometry. They do not model structural loading, friction, dynamic balance, deformation, manufacturing tolerances or all continuous collisions. See [the sampling limits](articulation.md#spatial-checks). The movie checks compare the decoded stereo mix with the film WAV at points selected from motor speeds. Several drives can overlap in one window.
+
+## Build and distribution
+
+Run the [test matrix](development.md#test-matrix) and follow the [source assembly instructions](development.md#source-and-licenses) from a clean checkout. The recorded production build uses the pinned packages, the bundled WASM engines and no external lighting assets.
+
+| Check | Local result |
+| --- | --- |
+| TypeScript, unit and integration tests, Vite | 257 tests in 40 files passed on Node 25.9.0 and 24.24.0. All 31 built assets had matching digests across the two runtimes. |
+| Playwright production suite with FFmpeg enabled | 44 of 44 passed on installed Chrome 159.0.8154.110 and 44 of 44 on Playwright Chromium 161.0.8219.4. The gallery journey passed again in both browsers after the motor-only sound revision. |
+| Notices and matching source | Rebuilt notices with no tracked change. The local deployment check read the license page, matched its full Git revision, followed the static file references and compared all ten source archives to the served SHA-256 manifest. |
+| Distribution contents | Checked Sculta and SDT WASM, embedded Rapier, the corresponding studio sources, adapter, WASI code, upstream archives, runtime packages, crate archives, example projects, posters, movies, listening samples and bundled fonts. |
+
+The [Pages workflow](../.github/workflows/pages.yml) independently runs on Linux with Node 24. The 2.2 checks above used the candidate at a loopback URL under `/kinetic-studio/`. Public 2.1 baseline measurements do not establish deployment of 2.2. After an authorized main update, check the exact revision in the deployed license page, repeat the native inventory, editor and media checks on Pages and verify the source links before tagging the release.

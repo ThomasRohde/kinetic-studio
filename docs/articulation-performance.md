@@ -2,7 +2,7 @@
 
 Kinetic Studio 2.2 used **42–48% fewer authoring bytes** on this task, kept all 90 sound cues and returned four views without changing the project's camera. The amount saved depends on what the author already grouped in 2.1. Counting commands gives a smaller improvement of 13–15%. Both versions can apply the entire rig atomically.
 
-[Reproduce the runs](#reproduction) · [Interactive results](#sharing-the-viewport) · [Host checks](validation.md#host-compatibility) · [Showcase](metamorphosis.md)
+[Reproduce the runs](#reproduction) · [Interactive results](#sharing-the-viewport) · [Host checks](validation-2.2.md#host-compatibility) · [Showcase](metamorphosis.md)
 
 ## Equivalent work
 

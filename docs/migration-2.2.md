@@ -41,4 +41,4 @@ Keep a copy of the original project for users of 2.1. Existing inline shared mat
 
 > Use the current project's native sound tools to find suspicious left and right drives. Inspect the motion graph before treating a remote drive as a mistake. Compare the score's active intervals with measured stereo levels across one cycle, including the return. Report any silent motion, clipped peaks or unexpected retriggering with IDs and times. Do not edit the project or enable listening.
 
-[Worked solution for the first prompt](articulation.md) · [WebMCP reference](webmcp.md) · [Host checks](validation.md#host-compatibility)
+[Worked solution for the first prompt](articulation.md) · [WebMCP reference](webmcp.md) · [Host checks](validation-2.2.md#host-compatibility)

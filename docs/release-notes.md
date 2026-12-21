@@ -1,28 +1,38 @@
-# Kinetic Studio 2.2.0 · Articulation & Perception
+# Kinetic Studio 2.3.0 · Production & Precision
 
-[Watch METAMORPHOSIS](../public/examples/metamorphosis.mp4) · [Editable project](../public/examples/metamorphosis.kinetic) · [Upgrade an agent workflow](migration-2.2.md) · [Test record](validation.md)
+Local release candidate. [Open a project from 2.2](migration.md) · [Explore the new machines](showcase.md) · [Work with an agent](agent-guide.md) · [Review the evidence](validation.md)
 
-[![The electric car, mid-lift and standing on two feet](images/kestrel.webp)](metamorphosis.md)
+| ![Ice survey robot](../public/examples/field-unit.webp) | ![Service manipulator](../public/examples/rigger.webp) | ![Optical pyrometer](../public/examples/foundry.webp) |
+| --- | --- | --- |
+| [FIELD UNIT](field-unit.md) · A probe and two independently driven hands | [RIGGER](mechanics.md) · A winch, hydraulic arm and valve drive | [FOUNDRY](foundry.md) · An iris, meter and removable heat shield |
 
-## Follow the wheels
+## Build one mechanism and reuse it
 
-Open **Examples → Metamorphosis** in 2.2. Switch on sound, then press **Home** and **Space** if paused. Twenty electric motors follow the moving parts. The jacks take the load, the front wheels move apart and the rear wheels rise to the shoulders. Drag to orbit during the lift. Pause at 11 seconds to inspect the grippers. The editable camera follows the whole assembly. The [22-second film](../public/examples/metamorphosis.mp4) cuts closer to the mechanisms.
+Define a group as a [linked assembly](assemblies.md). Change its master to update the copies. Give a particular occurrence its own mirror, phase, input, profile dimensions or surface assignments. Inspect references before deleting a master, or detach a copy for independent editing. The editor keeps long object and motion lists manageable with thousands of parts.
 
-## Build a pair, animate once
+Author pivots, attachment points, aiming, two-bone inverse kinematics, telescoping cylinders, hoses, taut cables and pulley routes in [Motion](mechanics.md). Scrub backwards to check the solve. The route reports length, wrap and travel. These are geometric relationships. Load and stress calculations are outside the solver.
 
-- Give a finish an ID and use it in the same batch. Instances can follow their source, take a local override or show the original Sculta materials. Mirror a solid around a local axis without a negative hierarchy scale.
-- Key a full position, rotation, scale or camera vector. A scalar lane can take over one axis. Stagger mechanisms inside one forward interval, hold, then replay it in reverse. Choose cubic acceleration, anticipation, a settling stop or a custom Bézier.
-- Light polished surfaces with long showroom reflections, dark edge lights or a warm studio. Adjust elevation, reflections, exposure and glow independently. The original lighting defaults still apply to existing documents.
+## Control the finish down to a single part
 
-## Inspect without moving the editor
+Use [profile helpers](profiles.md) to generate outlines from measurements. Check estimated work and jump to a problem line before committing. Adjust [smoothing and creases](precision.md) without retessellating the solid. Apply [named finishes](material-regions.md) to individual Sculta regions inside one source program.
 
-- Request an annotated PNG sheet of up to twelve poses or angles. Use a temporary lens and frame the hinge while the operator watches the whole mechanism.
-- Read group dimensions, test ground contact against a plane, then measure suspected collisions or gaps between named parts. Reports distinguish broad estimates from triangle tests. These are sampled diagnostics with [known limits](articulation.md#spatial-checks).
-- Browse 300 compact hierarchy rows at a time. Follow motion drivers, review left/right sound bindings, read an activity strip or measure the mix. Dry-run up to 16 geometry definitions with separate results.
-- Keep the same 18 site tools. The [host record](validation.md#host-compatibility) separates what the site registered from what each tested client could discover and use.
+In the [surface lab](procedural-finish.md), choose a material, set its scale, then compare new and worn surfaces. Keep the seed for repeatable scratches, paint chips and corrosion. [Lighting](render-quality.md) adds contact shadows, ambient occlusion and a choice of display curves. Existing documents retain their previous rendering by default.
 
-## Bringing an older project forward
+## Investigate a clearance
 
-Open a copy of your v1 or v2 file. A project can keep writing v2 until it needs a [v3 field](format.md#versions-and-compatibility). Save a backup before using those fields if collaborators still run 2.1. New instances follow their source finish when no assignment is specified. To reproduce the old default on creation, pass `material: null`.
+Open [Inspect model](inspection.md) from the viewport shading menu. See a section, a wire overlay, material IDs or normal directions without reframing the live camera. In **Export → Clearances**, schedule a sampled study. Inspect both components, frame a result and recheck after a correction. Completed chunks can survive cancellation or reload when checkpoint storage is available. The coverage report lists what was measured and what remains unresolved.
 
-[Performance and payload measurements](articulation-performance.md) · [Sources and licenses](development.md#source-and-licenses) · [2.1 Sound release](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.1.0)
+## Deliver the production
+
+- Compose and trim [shots](shots.md), reuse camera bookmarks and frame a movie for a fixed aspect ratio. Preview safe areas before committing to a render. Studio now streams long movies within codec, memory and storage budgets.
+- Give cables, fabric, sliding metal and five other materials a [friction sound](audio-production.md). The offline mixer carries synthesis state between blocks and can render a ten-minute take within its workload limits. Kestrel retains its motor-only score.
+- Export [sparse animation](interchange.md) with the full hierarchy or save a separate take for a compatible model. Bundle optimized geometry, levels of detail, selectable source IDs, game metadata and collision shapes. Test it in the [independent Three.js player](runtime.md).
+- Start work in the background. Revisit **Export → Jobs** to inspect progress, cancel a job, retrieve a result again or free its storage. [Retention and delivery](production.md) describe which jobs can resume.
+
+The unchanged LEVIATHAN test copy produced a 78-second 1080p24 movie with sound and a complete animated GLB. In the independent viewer the full-detail runtime version retained all 640,486 triangles and reduced overview draw calls from 3,735 to 510. See the [paired measurements](interchange-evidence.md) for hardware, precision and culling costs. The reference machine stays private.
+
+## Compatibility
+
+The same eighteen [native WebMCP tools](webmcp.md) expose the new features through topics, queries and stamped transactions. A host controls approval and tool visibility. Use the export dialog to choose a destination. Browser support for WebMCP, codecs and storage varies.
+
+Keep a portable copy before using new fields with an older collaborator. The [format](format.md) advances to version 4 when needed. A 2.2 reader cannot open v4. Existing projects can remain at their earlier version. See [migration and recovery](migration.md), [known limits](validation.md#limits-and-further-work) and the [2.2 release notes](release-notes-2.2.md).

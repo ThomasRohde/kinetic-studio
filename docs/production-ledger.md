@@ -10,18 +10,20 @@ Keep one immutable, Z-up millimetre document, one graph evaluator, one staged co
 |---|---|---|
 | Baseline | Original reports, hashes, deployed UI, frozen build and measured failures | 2.2 recorded |
 | Execution | Bound queued and dispatched calls and entire transactions, classify phase, abort, recycle and prove recovery | Cold in-app and warm Chrome timeouts measured, recovery and rollback passed |
-| Production | Shared resource estimates, revision-bound background jobs, page results, retain and redeliver completed outputs | Editor and native queue integrated, acceptance in progress |
+| Production | Shared resource estimates, revision-bound background jobs, page results, retain and redeliver completed outputs | Editor and native queue verified, retries byte-identical |
 | Inspection | Bounded interference partitioning, explicit sampled coverage and resumable 1,241 + 184 replay, inspect a problem visually | Reference exact, a correction and recheck verified |
 | Authoring | Nested masters, linked expansion and safe overrides, dependencies and small source patches, save/undo/reopen | Integrated and tested with source diagnostics and scene estimates |
 | Mechanics | Deterministic attachments, aim, IK, tethers, pulleys, winch, moving lines, diagnostic graph and Rigger | Integrated and tested in the editor, native tools and exported motion |
 | Fabrication | Safe profiles, diagnostics, render normals, shared region shading, seeded materials, weathering, occlusion and Foundry | Lab, three equipment ages and six-shot instrument delivered locally |
 | Photography | Isolated fixed-frame diagnostic sheets, sections, ghost context and issue comparison | Chrome tests and in-app visual review passed |
-| Interchange | Sparse 78 s GLB and clip, batch and preserve identity, LOD, collision, semantic data, independent viewer and numeric parity | Full files verified, final build repeat pending |
-| Film and sound | Shot list, independent gate, streamed movie and stateful audio, eleven voices, friction, 1,872 decoded frames and sync | Full film and short UHD decoded, final build repeat pending |
+| Interchange | Sparse 78 s GLB and clip, batch and preserve identity, LOD, collision, semantic data, independent viewer and numeric parity | Editor downloads, loaded assets and separate clip verified |
+| Film and sound | Shot list, independent gate, streamed movie and stateful audio, eleven voices, friction, 1,872 decoded frames and sync | Master and UHD excerpt decoded, audio aligned |
 | Field Unit | Build and correct an original robot in Codex through the live public tools, export and reopen | Complete at second-session r16, portable master verified |
-| Release | Integrated UI and benchmarks, old and new tests, films, notices, format migration, docs, critical review and local running preview | Integrated product review, final checks and packaging remain |
+| Release | Integrated UI and benchmarks, old and new tests, films, notices, format migration, docs, critical review and local running preview | Chromium 73/73. Installed Chrome repeat and packaging in progress |
 
 ## Run record
+
+- Pinned Chromium 161 full repeat passed 73/73 with the private file and independent decoding (11.2 min, shellFinal.log). [Ternlet 1.26.3](../tests/host/production.mjs) external reads in a disposable profile returned all 18 tools. Three assemblies, six canopy regions, seven solved constraints, 20 clear pairs, eight ground samples, separate text and PNG blocks. Saved field-unit.json, field-unit.png and grip.png under ternField. No external writes requested.
 
 - Software graphics. Chromium 161 on SwiftShader passed 71/73. The two timeouts were FOUNDRY inspections during playback. Added bounded WebGL fence polling and an extra live quality step after repeated stalls. Repeated all three inspections with unchanged tests, 3/3 in 1.4 min, plus 16/16 focused unit cases. First and repeat PNG hashes matched the previous build. Median tool response 2,983 → 138 ms, p95 5,234 → 3,201 ms. Chrome 159 on the RTX 4060 gave 18 / 31 ms. Rechecked a full 78 s sound-enabled LEVIATHAN pass at 51.43 callbacks/s with 4,012/4,012 intervals at full resolution. See [measurements](large-scenes.md#slow-graphics), swiftBaseline, swiftFinal, chromePacing and cycleRelease.
 

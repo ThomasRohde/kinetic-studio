@@ -29,4 +29,4 @@ Keep the canvas dominant. Place mirror and linkage beside their owners in the ex
 
 The public WebMCP recipe now builds the editable gallery example, METAMORPHOSIS. The design evolved through principal views, junction studies, timed sheets, floor samples, moving-pair mesh surveys and three listening passes. Independent GLB decoding tracked support and camera composition through 1,320 frames and the loop seam. Gallery load, persistence and history passed in Chrome.
 
-[Measured results](articulation-performance.md) cover payloads, capture latency, gesture timing, draw counts, memory and sound. [Validation](validation.md) separates automated, native desktop and provider evidence. The [showcase guide](metamorphosis.md) records the final geometry, spatial review and independent media checks.
+[Measured results](articulation-performance.md) cover payloads, capture latency, gesture timing, draw counts, memory and sound. [Validation](validation-2.2.md) separates automated, native desktop and provider evidence. The [showcase guide](metamorphosis.md) records the final geometry, spatial review and independent media checks.

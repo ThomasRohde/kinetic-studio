@@ -84,4 +84,4 @@ Each authoring run starts a new disposable project. The script discovers the 18 
 
 The repository carries one gallery project, poster, movie and reduced documentation pictures. Full-resolution sheets, film project, independent renders and logs belong in local output directories.
 
-[Release checks](validation.md) · [What changed in 2.2](release-notes.md)
+[Release checks](validation-2.2.md) · [What changed in 2.2](release-notes-2.2.md)
