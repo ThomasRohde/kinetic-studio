@@ -22,11 +22,11 @@ export function createFinish(recipe: Material, maps: FinishMaps = {}): T.MeshSta
   if (m instanceof T.MeshPhysicalMaterial) {
     m.transmission = recipe.transmission ?? 0
     m.clearcoat = recipe.clearcoat ?? 0
-    m.clearcoatRoughness = recipe.roughness * 0.5
+    m.clearcoatRoughness = recipe.clearcoatRoughness ?? recipe.roughness * 0.5
     m.ior = recipe.ior ?? 1.5
   }
   m.color.set(recipe.color)
-  m.name = recipe.color
+  m.name = recipe.shared ?? recipe.color
   m.metalness = recipe.metalness
   m.roughness = recipe.roughness
   m.map = maps.baseColor ?? null

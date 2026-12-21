@@ -1,6 +1,18 @@
 import * as T from 'three'
-import { mapChannels, type ImageAsset, type Material, type SceneNode } from '../../core/schema'
+import {
+  mapChannels,
+  type ImageAsset,
+  type Material,
+  type SceneNode,
+  type SceneDocument,
+} from '../../core/schema'
+import { regionMaterial, resolvedRegions, resolvedShading } from '../../core/materials'
+import { effectiveGeometry } from '../../core/graph'
+import { geometryRegions } from '../../geometry/regions'
+import { creaseOf, shade, type NormalSet } from './shading'
 import { loadTexture, maxTexturePixels, textureView, type ReadImage } from './images'
+import { finishChannels } from '../../finishes/types'
+import { factors, makeTextures, normalizedSurface, substrateKey } from './procedural'
 import { createFinish, textureSlots, type FinishMaps } from './material'
 import { chartKey, project, textureTransform, type Chart, type MappingInfo } from './projection'
 
@@ -25,6 +37,8 @@ function disposeUnused<T extends { dispose: () => void }>(pool: Map<string, T>, 
  * can reference immutable resources in the active set. Releasing either set
  * disposes only its exclusive resources, including cancelled preparations. */
 export class SurfacePool {
+  private normals = new Map<string, NormalSet>()
+  private combinations = new Map<string, T.Group>()
   private charts = new Map<string, Chart>()
   private images = new Map<string, T.DataTexture>()
   private textures = new Map<string, T.Texture>()
@@ -42,6 +56,7 @@ export class SurfacePool {
   }
   stats() {
     return {
+      shaded: this.normals.size,
       images: this.images.size,
       textures: this.textures.size,
       uploads: this.uploads.size,
@@ -82,7 +97,13 @@ export class SurfacePool {
     }
   }
 
-  private async maps(recipe: Material, matrix: T.Matrix3, signal: AbortSignal, live?: SurfacePool) {
+  private async maps(
+    recipe: Material,
+    matrix: T.Matrix3,
+    signal: AbortSignal,
+    live?: SurfacePool,
+    model?: T.Group,
+  ) {
     const maps: FinishMaps = {}
     for (const { asset, color, imageKey, uploadKey, channel, mirror } of this.requests(recipe)) {
       const textureKey = uploadKey + '/' + matrix.elements.join(',')
@@ -103,9 +124,120 @@ export class SurfacePool {
       this.textures.set(textureKey, view)
       maps[channel] = view
     }
+    if (recipe.procedural) {
+      const signature = 'local/' + substrateKey(recipe, maps, model)
+      const keys = finishChannels.map((k) => signature + '/' + k)
+      const mirror = recipe.mapping?.mirror
+      const size = recipe.procedural.resolution ?? 256
+      const upload = keys.map((key) => key + (mirror ? '/mirror' : '/repeat'))
+      for (const key of upload) {
+        if (this.uploads.has(key)) continue
+        this.pixels += size * size
+        if (this.pixels > maxTexturePixels)
+          throw Error(
+            'Generated surfaces exceed 50,331,648 pixels. Reuse shared recipes, reduce tile resolution or use tiled weathering.',
+          )
+        this.uploads.add(key)
+      }
+      const found = keys.map((k) => this.images.get(k) ?? live?.images.get(k))
+      const images = found.every(Boolean)
+        ? (found as T.DataTexture[])
+        : await makeTextures(recipe, maps, signal, model)
+      finishChannels.forEach((channel, i) => {
+        const image = images[i]
+        this.images.set(keys[i], image)
+        const key = upload[i] + '/' + matrix.elements.join(',')
+        let view = this.textures.get(key) ?? live?.textures.get(key)
+        if (!view) {
+          view = textureView(image)
+          view.matrix.copy(matrix)
+          view.wrapS = view.wrapT = mirror ? T.MirroredRepeatWrapping : T.RepeatWrapping
+        }
+        this.textures.set(key, view)
+        maps[channel] = view
+      })
+    }
     return maps
   }
 
+  async bindNode(
+    doc: SceneDocument,
+    node: SceneNode,
+    base: T.Group,
+    signal: AbortSignal,
+    live: SurfacePool,
+  ): Promise<SurfaceBinding> {
+    const shading = resolvedShading(doc, node)
+    if (shading && shading.mode !== 'source') {
+      const crease = creaseOf(shading)
+      const key = base.uuid + '/' + crease
+      let normals = this.normals.get(key)
+      if (!normals) {
+        normals =
+          live.normals.get(key) ?? (await shade(base, crease, maxChartBytes - this.chartBytes, signal))
+        this.normals.set(key, normals)
+        this.chartBytes += normals.bytes
+        if (this.chartBytes > maxChartBytes)
+          throw Error('Shading buffers exceed 160 MiB. Share a crease angle or reduce the detail.')
+      }
+      base = normals.model
+    }
+    const overrides = resolvedRegions(doc, node)
+    const definition = effectiveGeometry(doc, node)
+    if (!overrides && !geometryRegions(definition ?? undefined).length)
+      return this.bind(node.id, base, node.material, signal, live)
+    const meshes = (model: T.Group) => {
+      const out: T.Mesh[] = []
+      model.traverse((o) => {
+        if (o instanceof T.Mesh) out.push(o)
+      })
+      return out
+    }
+    const parts = meshes(base)
+    const missing = new Set(Object.keys(overrides ?? {}))
+    const finishes = new Map<Material | null, SurfaceBinding>()
+    const bindings: SurfaceBinding[] = []
+    const signature = [base.uuid]
+    for (const mesh of parts) {
+      const name = mesh.userData.kineticRegion
+      missing.delete(name)
+      const m = regionMaterial(doc, node, name, mesh.userData.kineticMaterialId)
+      if (!finishes.has(m)) finishes.set(m, await this.bind(node.id, base, m, signal, live))
+      const view = finishes.get(m)!
+      bindings.push(view)
+      signature.push(view.model.uuid, view.finish?.uuid ?? '')
+    }
+    if (missing.size)
+      throw Error(
+        'Unknown part “' +
+          [...missing][0] +
+          '” on “' +
+          node.id +
+          '”. Check the visible Sculta names and clear or rename that region assignment.',
+      )
+    if (finishes.size === 1) return bindings[0]
+    const key = signature.join('/')
+    let model = this.combinations.get(key) ?? live.combinations.get(key)
+    if (!model) {
+      model = base.clone()
+      const projected = new Map<T.Group, T.Mesh[]>()
+      meshes(model).forEach((mesh, i) => {
+        const view = bindings[i]
+        if (view.model !== base) {
+          if (!projected.has(view.model)) projected.set(view.model, meshes(view.model))
+          mesh.geometry = projected.get(view.model)![i].geometry
+        }
+        const m = view.finish
+        if (m) {
+          mesh.material = m
+          mesh.castShadow =
+            m.opacity > 0.05 && (!(m instanceof T.MeshPhysicalMaterial) || m.transmission < 0.9)
+        }
+      })
+    }
+    this.combinations.set(key, model)
+    return { model, mapping: bindings.find((b) => b.mapping)?.mapping }
+  }
   async bind(
     id: string,
     model: T.Group,
@@ -114,9 +246,11 @@ export class SurfacePool {
     live: SurfacePool,
   ): Promise<SurfaceBinding> {
     if (!recipe) return { model }
+    recipe = normalizedSurface(recipe)
+    const base = model
     let mapping: MappingInfo | undefined
     let maps: FinishMaps = {}
-    if (recipe.maps && Object.values(recipe.maps).some(Boolean)) {
+    if (recipe.procedural || (recipe.maps && Object.values(recipe.maps).some(Boolean))) {
       const key = chartKey(model, recipe.mapping)
       let chart = this.charts.get(key)
       if (!chart) {
@@ -131,7 +265,7 @@ export class SurfacePool {
       model = chart.model
       const { matrix, info } = textureTransform(chart, recipe.mapping)
       mapping = info
-      maps = await this.maps(recipe, matrix, signal, live)
+      maps = await this.maps(recipe, matrix, signal, live, base)
     }
     // A replacement asset can retain its ID. Include the resolved texture
     // identities so a new hash or cylinder circumference refreshes the finish.
@@ -145,7 +279,7 @@ export class SurfacePool {
       mapping ? mapChannels.map((channel) => maps[channel]?.source.uuid) : undefined,
       mapping && Object.values(maps)[0].matrix.elements,
     ])
-    const finish = this.finishes.get(key) ?? live.finishes.get(key) ?? createFinish(recipe, maps)
+    const finish = this.finishes.get(key) ?? live.finishes.get(key) ?? createFinish(factors(recipe), maps)
     this.finishes.set(key, finish)
     return { model, finish, mapping }
   }
@@ -183,6 +317,7 @@ export class SurfacePool {
   }
 
   async preview(recipe: Material, signal: AbortSignal) {
+    recipe = normalizedSurface(recipe)
     // A standard Three.js swatch has bottom-origin, normalised UVs. Reflect
     // V once for the top-origin data used in the document and its GLB.
     const { matrix } = textureTransform(
@@ -197,7 +332,7 @@ export class SurfacePool {
     matrix.multiply(new T.Matrix3().set(1, 0, 0, 0, -1, 1, 0, 0, 1))
     const maps = await this.maps(recipe, matrix, signal)
     signal.throwIfAborted()
-    const finish = createFinish(recipe, maps)
+    const finish = createFinish(factors(recipe), maps)
     this.finishes.set('preview', finish)
     return finish
   }
@@ -207,6 +342,8 @@ export class SurfacePool {
     disposeUnused(this.textures, keep?.textures)
     disposeUnused(this.images, keep?.images)
     disposeUnused(this.charts, keep?.charts)
+    disposeUnused(this.normals, keep?.normals)
+    this.combinations.clear()
     this.manifest.clear()
     this.uploads.clear()
     this.chartBytes = this.pixels = 0

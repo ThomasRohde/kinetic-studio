@@ -68,6 +68,7 @@ export function guardAssemblyEdit(d: SceneDocument, cmd: ParsedCommand, nodes: N
       protect(cmd.node.id)
       break
     case 'patchSource':
+    case 'region':
     case 'update':
     case 'remove':
     case 'removeAttachment':
@@ -134,7 +135,9 @@ function detach(d: SceneDocument, o: Occurrence, nodes: Nodes) {
       delete next.inheritMaterial
       if (base.materialId) next.materialId = base.materialId
       else next.material = base.material
+      if (base.regions) next.regions = { ...base.regions, ...next.regions }
     }
+    if (!next.shading && base.shading) next.shading = base.shading
     if (n.id === owner) {
       next.geometry = base.geometry
       delete next.sourceId
@@ -247,7 +250,9 @@ function instancePart(n: SceneNode, o: Occurrence, nodes: Nodes, resolve: (id: s
       delete next.inheritMaterial
       next.material = owner.material
       if (owner.materialId) next.materialId = owner.materialId
+      if (owner.regions) next.regions = { ...owner.regions, ...next.regions }
     }
+    if (!next.shading && owner.shading) next.shading = owner.shading
   } else {
     next.geometry = null
     next.sourceId = Object.hasOwn(o.parameters ?? {}, owner.id) ? resolve(owner.id) : owner.id
@@ -257,9 +262,11 @@ function instancePart(n: SceneNode, o: Occurrence, nodes: Nodes, resolve: (id: s
       next.inheritMaterial = true
     }
   }
-  if (Object.hasOwn(o.materials ?? {}, n.id))
-    return { ...localFinish(next, null), materialId: o.materials![n.id] }
-  return next
+  const all = Object.hasOwn(o.materials ?? {}, n.id)
+  const result = all ? { ...localFinish(next, null), materialId: o.materials![n.id] } : next
+  if (all) delete result.regions
+  if (Object.hasOwn(o.regions ?? {}, n.id)) result.regions = { ...result.regions, ...o.regions![n.id] }
+  return result
 }
 
 /** Expand from author-owned data each time. This also verifies imported
@@ -342,7 +349,7 @@ export function expandAssemblies(doc: SceneDocument, original: SceneDocument, ve
       return key
     }
     const resolve = (id: string) => (id === root ? o.id : members.has(id) ? derived(id) : id)
-    for (const field of ['materials', 'parameters', 'visibility'] as const) {
+    for (const field of ['materials', 'regions', 'parameters', 'visibility'] as const) {
       for (const id of Object.keys(o[field] ?? {})) {
         const n = members.get(id)
         if (id === root || !n || (field !== 'visibility' && !n.geometry && !n.sourceId))

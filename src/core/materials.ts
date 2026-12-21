@@ -1,5 +1,7 @@
 import { invalid, SceneError } from './errors'
 import { plan } from './graph'
+import { geometryRegions } from '../geometry/regions'
+import { GeometryFailure } from '../geometry/protocol'
 import { MAX_NODES, type Material, type ParsedCommand, type SceneDocument, type SceneNode } from './schema'
 
 type Named = Material & { shared: string }
@@ -27,6 +29,42 @@ export function resolvedNode(doc: SceneDocument, node: SceneNode) {
   const material = resolvedMaterial(doc, node)
   return material === node.material ? node : { ...node, material }
 }
+export function regionMaterial(doc: SceneDocument, node: SceneNode, part: string, sourceId?: string) {
+  const own = node.regions && Object.hasOwn(node.regions, part) ? node.regions[part] : undefined
+  const owner = node.inheritMaterial ? plan(doc).nodes.get(node.sourceId!)! : node
+  const inherited = owner.regions && Object.hasOwn(owner.regions, part) ? owner.regions[part] : undefined
+  const id = own ?? inherited
+  if (id) return palette(doc).get(id)!
+  return resolvedMaterial(doc, node) ?? (sourceId ? palette(doc).get(sourceId)! : null)
+}
+/** Explicit instance assignments have their own surface. Inheritance
+ * includes a master's named overrides, with local edits taking priority. */
+export function resolvedRegions(doc: SceneDocument, node: SceneNode) {
+  const owner = node.inheritMaterial ? plan(doc).nodes.get(node.sourceId!)?.regions : undefined
+  if (!owner) return node.regions
+  return node.regions ? { ...owner, ...node.regions } : owner
+}
+export function resolvedShading(doc: SceneDocument, node: SceneNode) {
+  return node.shading ?? (node.sourceId ? plan(doc).nodes.get(node.sourceId)?.shading : undefined)
+}
+/** Include latent dependencies even when a whole-node finish masks a
+ * source reference. Removing the override must restore the clean part. */
+export function usedMaterials(doc: SceneDocument, node: SceneNode) {
+  const ids = new Set<string>()
+  const whole = resolvedMaterial(doc, node)
+  if (whole?.shared) ids.add(whole.shared)
+  for (const id of Object.values(resolvedRegions(doc, node) ?? {})) ids.add(id)
+  const owner = node.sourceId ? plan(doc).nodes.get(node.sourceId) : node
+  for (const call of geometryRegions(owner?.geometry ?? undefined)) ids.add(call.id)
+  return ids
+}
+export function usedMaps(doc: SceneDocument, node: SceneNode) {
+  const ids = new Set<string>()
+  for (const key of usedMaterials(doc, node))
+    for (const id of Object.values(palette(doc).get(key)?.maps ?? {})) if (id) ids.add(id)
+  for (const id of Object.values(resolvedMaterial(doc, node)?.maps ?? {})) if (id) ids.add(id)
+  return ids
+}
 
 const identity = (m: Material) =>
   JSON.stringify(m, (_, v) =>
@@ -49,6 +87,15 @@ function register(table: Table, m: Named) {
 export function checkMaterials(doc: SceneDocument, imageIds: Set<string>) {
   const table: Table = new Map()
   function checkMaps(m: Material, name: string) {
+    if (m.mapping?.reliefMask) {
+      const { mode, rotation, mirror, size } = m.mapping
+      if (!m.procedural || mode !== 'planar' || rotation || mirror || (size && size[0] !== size[1]))
+        invalid(
+          'Projected weathering on “' +
+            name +
+            '” needs a procedural finish and a square planar tile without rotation or mirroring.',
+        )
+    }
     for (const id of Object.values(m.maps ?? {}))
       if (id && !imageIds.has(id))
         invalid('Missing image “' + id + '” on ' + name + '. Import its package or remove this map.')
@@ -61,6 +108,38 @@ export function checkMaterials(doc: SceneDocument, imageIds: Set<string>) {
     checkMaps(m, m.shared)
   }
   for (const n of doc.nodes) {
+    if ((n.regions || n.shading) && !n.geometry && !n.sourceId)
+      invalid('Choose a solid for shading and region assignments. “' + n.id + '” is a group.')
+    for (const [part, id] of Object.entries(n.regions ?? {}))
+      if (!table.has(id))
+        invalid(
+          'Material “' +
+            id +
+            '” is missing or still in use on ' +
+            n.id +
+            ' / ' +
+            part +
+            '. Reassign the region first.',
+        )
+    try {
+      for (const { id, line, offset } of geometryRegions(n.geometry ?? undefined))
+        if (!table.has(id))
+          throw new SceneError(
+            'invalid',
+            'Material “' +
+              id +
+              '” is missing or still in use in “' +
+              n.id +
+              '” on line ' +
+              line +
+              '. Define it or change the mat() reference first.',
+            { nodeId: n.id, materialId: id, line, offset },
+          )
+    } catch (error) {
+      if (error instanceof GeometryFailure)
+        throw new SceneError('geometry', error.message, { nodeId: n.id, issues: error.issues })
+      throw error
+    }
     if (n.mirror && !n.geometry && !n.sourceId)
       invalid('Mirror a solid or instance. Group “' + n.id + '” has no geometry.')
     if (n.inheritMaterial && (!n.sourceId || n.materialId || n.material))

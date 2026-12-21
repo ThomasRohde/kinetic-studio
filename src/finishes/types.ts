@@ -9,6 +9,7 @@ export type ByteField = Uint8Array | Uint8ClampedArray
 /** Optional existing maps at the chosen resolution, never mutated or detached.
  * Geometry masks use a single unsigned byte per texel, from zero to 255. */
 export interface FinishInput {
+  projection?: { mesh: import('./projection').ChartMesh; options: import('./projection').MaskProjection }
   size?: number
   color?: string
   roughness?: number

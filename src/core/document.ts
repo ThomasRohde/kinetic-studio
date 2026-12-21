@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { SceneError, invalid, issueMessage } from './errors'
 import { dependencies, plan } from './graph'
+import { usesProfiles } from '../geometry/profiles'
+import { geometryRegions } from '../geometry/regions'
 import { editMechanics, checkMechanicalShapes, maskDisabledCables } from '../mechanics/author'
 import { checkShots } from '../production/shots'
 import { editAssembly, expandAssemblies, guardAssemblyEdit, instanceVisibility } from './assemblies'
@@ -120,6 +122,8 @@ function requiresV3(d: SceneDocument) {
 }
 
 function requiresV4(d: SceneDocument) {
+  const productionMaterial = (m: SceneNode['material']) =>
+    m && (m.clearcoatRoughness !== undefined || m.procedural || m.mapping?.reliefMask !== undefined)
   return !!(
     d.constraints ||
     d.attachments ||
@@ -129,7 +133,16 @@ function requiresV4(d: SceneDocument) {
     d.occurrences ||
     d.nodes.length > 4000 ||
     d.motions.some((m) => m.kind === 'crank' && m.reverse !== undefined) ||
-    d.nodes.some((n) => n.semantic) ||
+    d.materials?.some(productionMaterial) ||
+    d.nodes.some(
+      (n) =>
+        n.semantic ||
+        n.regions ||
+        n.shading ||
+        productionMaterial(n.material) ||
+        (n.geometry?.kind === 'source' &&
+          (usesProfiles(n.geometry.source) || geometryRegions(n.geometry).length)),
+    ) ||
     d.sound?.sources.some((s) => s.bindings?.some((b) => String(b.kind) === 'friction'))
   )
 }
@@ -204,9 +217,14 @@ function updated(
   patch: Extract<ParsedCommand, { op: 'update' }>['patch'],
   library: DraftMaterials,
 ): SceneNode {
-  const { material, materialId, inheritMaterial, mirror, semantic, ...changes } = defined(patch)
+  const { material, materialId, inheritMaterial, mirror, semantic, regions, shading, ...changes } =
+    defined(patch)
   singleAssignment(patch)
   let next = { ...node, ...changes }
+  if (regions === null) delete next.regions
+  else if (regions) next.regions = regions
+  if (shading === null) delete next.shading
+  else if (shading) next.shading = shading
   if (semantic === null) delete next.semantic
   else if (semantic) next.semantic = semantic
   if (mirror === null) delete next.mirror
@@ -312,6 +330,15 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
       case 'removeMaterial':
         library.edit(cmd)
         break
+      case 'region': {
+        const n = nodes.get(cmd.id)
+        if (!n) throw new SceneError('not_found', 'Unknown region owner “' + cmd.id + '”.')
+        const next = { ...n, regions: { ...n.regions } }
+        if (cmd.materialId) next.regions[cmd.part] = cmd.materialId
+        else delete next.regions[cmd.part]
+        nodes.set(n.id, Object.keys(next.regions).length ? next : updated(n, { regions: null }, library))
+        break
+      }
       case 'finish':
         singleAssignment(cmd, true)
         assignFinish(nodes, cmd.ids, cmd.material ?? null, cmd.materialId)
@@ -393,6 +420,7 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
   const materials = library.finalize(next.version >= 3)
   if (materials) next.materials = materials
   else delete next.materials
+  if (next.version < 4 && materials && requiresV4(next)) next.version = 4
   next.nodes = share(doc.nodes, nodes)
   const vanished = expandAssemblies(next, doc)
   if (vanished) removeReferences(next, vanished)

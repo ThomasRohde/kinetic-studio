@@ -3,6 +3,7 @@ import { soundSchema, soundCommands } from '../sound/schema'
 import { geometrySchema } from '../geometry/schema'
 import { mechanicalFields, mechanicalCommands } from '../mechanics/schema'
 import { semanticSchema } from '../interchange/schema'
+import { finishes, proceduralSchema } from '../finishes/schema'
 import { bakeSchema, bodySchema, jointSchema, physicsSchema, worldPatchSchema } from '../physics/schema'
 export type {
   PhysicsScene,
@@ -80,6 +81,7 @@ export const mapSchema = z.partialRecord(z.enum(mapChannels), idSchema)
 const tile = value.min(0.001)
 export const mappingSchema = z.strictObject({
   mode: z.enum(['box', 'planar', 'cylindrical', 'uv']),
+  reliefMask: z.boolean().optional(),
   mirror: z.boolean().optional(),
   axis: axisSchema.optional(),
   size: z.tuple([tile, tile]).optional(),
@@ -100,17 +102,38 @@ export const materialSchema = z.strictObject({
   opacity: unit.optional(),
   mapIntensity: unit.optional(),
   clearcoat: unit.optional(),
+  clearcoatRoughness: unit.optional(),
+  procedural: proceduralSchema.optional(),
   transmission: unit.optional(),
   ior: z.number().min(1).max(2.333).optional(),
 })
-const materialInput = materialSchema.extend({
-  color: colorSchema.default('#b5bdcc'),
-  metalness: unit.default(0.55),
-  roughness: unit.default(0.32),
-})
+const draftMaterial = materialSchema.partial({ color: true, metalness: true, roughness: true })
+function defaults(m: z.output<typeof draftMaterial>) {
+  const spec = finishes[m.procedural?.kind ?? 'plain']
+  return {
+    ...m,
+    color: m.color ?? m.procedural?.color ?? spec.color,
+    metalness: m.metalness ?? spec.metalness,
+    roughness: m.roughness ?? spec.roughness,
+  }
+}
+const materialInput = draftMaterial.transform(defaults)
 const namedMaterial = materialSchema.extend({ shared: idSchema })
+export const regionName = z
+  .string()
+  .regex(/^[A-Za-z_][A-Za-z_0-9]{0,255}$/, 'Use the exact Sculta part name.')
+  .refine((k) => k !== '__proto__', 'Choose another region name.')
+export const regionAssignments = z
+  .record(regionName, idSchema)
+  .refine((o) => Object.keys(o).length <= 1024, 'Use up to 1,024 regions per solid.')
+export const shadingSchema = z.strictObject({
+  mode: z.enum(['flat', 'smooth', 'source']),
+  crease: z.number().min(0).max(180).optional(),
+})
 const surfaceLinks = {
   semantic: semanticSchema.optional(),
+  regions: regionAssignments.optional(),
+  shading: shadingSchema.optional(),
   materialId: idSchema.optional(),
   inheritMaterial: z.literal(true).optional(),
   mirror: axisSchema.optional(),
@@ -196,6 +219,8 @@ export const createNodeSchema = z.strictObject({
 })
 export const patchNodeSchema = nodeSchema.omit({ id: true }).partial().extend({
   semantic: semanticSchema.nullable().optional(),
+  regions: regionAssignments.nullable().optional(),
+  shading: shadingSchema.nullable().optional(),
   material: materialSchema.partial().nullable().optional(),
   materialId: idSchema.nullable().optional(),
   mirror: axisSchema.nullable().optional(),
@@ -284,6 +309,7 @@ const occurrenceProperties = {
   mirror: axisSchema.optional(),
   phase: value.optional(),
   materials: z.record(idSchema, idSchema).optional(),
+  regions: z.record(idSchema, regionAssignments).optional(),
   parameters: z
     .record(idSchema, z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), value))
     .optional(),
@@ -361,10 +387,16 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('material'),
     id: idSchema,
-    material: materialInput.omit({ shared: true }),
+    material: draftMaterial.omit({ shared: true }).transform(defaults),
     replace: z.boolean().optional(),
   }),
   z.strictObject({ op: z.literal('removeMaterial'), id: idSchema }),
+  z.strictObject({
+    op: z.literal('region'),
+    id: idSchema,
+    part: regionName,
+    materialId: idSchema.nullable(),
+  }),
   z.strictObject({ op: z.literal('motion'), motion: motionSchema }),
   z.strictObject({ op: z.literal('removeMotion'), id: idSchema }),
   z.strictObject({ op: z.literal('select'), ids: z.array(idSchema).max(MAX_NODES) }),

@@ -119,7 +119,13 @@ export async function generateFinish(
   // otherwise represent NaN in the key just like an absent value.
   if (input) validateFinishInput(input, input.size ?? parsed.resolution ?? 256)
   const id =
-    input?.maps || input?.edge || input?.cavity || input?.up || input?.exposure || input?.coverage
+    input?.projection ||
+    input?.maps ||
+    input?.edge ||
+    input?.cavity ||
+    input?.up ||
+    input?.exposure ||
+    input?.coverage
       ? undefined
       : JSON.stringify([parsed, input?.size, input?.color, input?.roughness, input?.metalness])
   let settle: () => void

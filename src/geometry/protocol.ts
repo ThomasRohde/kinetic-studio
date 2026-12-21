@@ -64,6 +64,7 @@ export interface GeometryDiagnostics {
   parameters?: SourceInspection['parameters']
   profiles?: SourceInspection['profiles']
   namedParts?: SourceInspection['parts']
+  regions?: { part: string; materialId?: string; native?: string }[]
   /** Model-space suggestions, never automatic repairs or kernel settings. */
   precision?: {
     unit: 'mm'

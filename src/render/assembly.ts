@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { reflectedAsset } from './mirror'
+import { geometryRegions, type RegionCall } from '../geometry/regions'
 import { machined } from './finish'
 import { evaluate, worldMatrices } from '../core/motion'
 import { interruptible } from '../core/interrupt'
@@ -42,17 +43,30 @@ function disposeAsset({ model }: Asset) {
 
 /** Convert the entire Sculta scene once. A GLB may contain instanced primitives
  * with their own nontrivial TRS, so never rebase the individual meshes. */
-export function millimetres(scene: T.Group) {
+export function millimetres(
+  scene: T.Group,
+  calls: readonly RegionCall[] = [],
+  diagnostics?: GeometryDiagnostics,
+) {
+  const markers = new Map(calls.map((c) => [c.marker, c.id]))
+  const regions: NonNullable<GeometryDiagnostics['regions']> = []
   const root = new T.Group()
   root.rotation.x = Math.PI / 2
   root.scale.setScalar(1000)
   root.add(scene)
   root.traverse((o) => {
     if (o instanceof T.Mesh) {
+      const part: string = o.userData.name || o.name || 'result'
+      o.userData.kineticRegion = part
+      const name: string = Array.isArray(o.material) ? '' : o.material.name
+      const materialId = markers.get(name)
+      if (materialId) o.userData.kineticMaterialId = materialId
+      regions.push({ part, ...(materialId ? { materialId } : name ? { native: name } : {}) })
       o.castShadow = o.receiveShadow = true
       for (const m of [o.material].flat()) if (m instanceof T.MeshStandardMaterial) machined(m)
     }
   })
+  if (diagnostics) diagnostics.regions = regions
   return root
 }
 
@@ -211,7 +225,7 @@ export class Assembly {
             () => this.loader.parseAsync(glb, ''),
             (late) => disposeAsset({ model: late.scene, diagnostics }),
           )
-          asset = { model: millimetres(scene), diagnostics }
+          asset = { model: millimetres(scene, geometryRegions(definition), diagnostics), diagnostics }
           this.builds++
           staged.set(key, asset)
           signal.throwIfAborted()
@@ -227,7 +241,7 @@ export class Assembly {
             'This edit exceeds six million triangles. Use fewer segments or instances.',
           )
         byId.set(node.id, asset)
-        bindings.set(node.id, await surfaces.bind(node.id, asset.model, node.material, signal, this.surfaces))
+        bindings.set(node.id, await surfaces.bindNode(doc, node, asset.model, signal, this.surfaces))
         signal.throwIfAborted()
       }
     } catch (error) {

@@ -99,7 +99,8 @@ export function solidSelection(doc: SceneDocument, ids = doc.selection) {
     .filter((n) => n.geometry || n.sourceId)
     .map((n) => resolvedNode(doc, n))
 }
-type SurfacePatch = Omit<Partial<Material>, 'maps' | 'mapping'> & {
+type SurfacePatch = Omit<Partial<Material>, 'maps' | 'mapping' | 'procedural'> & {
+  procedural?: Material['procedural'] | null
   maps?: Partial<Record<keyof NonNullable<Material['maps']>, string | null>>
   mapping?: Partial<NonNullable<Material['mapping']>>
 }
@@ -118,8 +119,10 @@ export function surfacePatch(
     const m = resolvedMaterial(doc, node) ?? standardSurface
     if (node.inheritMaterial && m.shared && linked.has(m.shared)) continue
     if (!explicit.has(node.id) && !(m.shared && linked.has(m.shared))) continue
-    const { maps, mapping, ...rest } = patch
+    const { maps, mapping, procedural, ...rest } = patch
     const next: Material = { ...m, ...rest }
+    if (procedural === null) delete next.procedural
+    else if (procedural) next.procedural = procedural
     if (!editShared) delete next.shared
     if (maps) {
       next.maps = { ...m.maps }
@@ -131,6 +134,7 @@ export function surfacePatch(
       if (!Object.keys(next.maps).length) delete next.maps
     }
     if (mapping) next.mapping = { mode: 'box', ...m.mapping, ...mapping }
+    if (procedural === null && next.mapping?.reliefMask) next.mapping = { ...next.mapping, reliefMask: false }
     const k = JSON.stringify(next)
     if (!result.has(k)) result.set(k, { material: next, ids: [] })
     result.get(k)!.ids.push(node.id)

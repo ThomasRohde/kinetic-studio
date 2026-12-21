@@ -6,6 +6,7 @@ import { residual, weather } from './weather'
 import { tile, type Tile } from './pixel'
 import { saturate, wrap } from './fields'
 import { previewFinish } from './thumbnail'
+import { projectMasks } from './projection'
 
 export function validateFinishInput(input: FinishInput, size: number) {
   if (!Number.isInteger(size) || size < 16 || size > 1024)
@@ -85,6 +86,13 @@ function finishRow(target: Tile, input: FinishInput, height: Uint8Array, amount:
 export function* buildFinish(recipe: Procedural, input: FinishInput = {}): Generator<void, FinishResult> {
   const parsed = proceduralSchema.parse(recipe)
   const size = input.size ?? parsed.resolution ?? 256
+  if (input.projection) {
+    const masks = projectMasks(input.projection.mesh, { ...input.projection.options, size })
+    if (!masks.coverage.some(Boolean))
+      throw Error('The weathering tile misses the component. Increase its size or adjust the offset.')
+    const { edge, cavity, exposure, up, coverage } = masks
+    input = { ...input, edge, cavity, exposure, up, coverage }
+  }
   validateFinishInput(input, size)
   const target = tile(size)
   const height = new Uint8Array(size * size)

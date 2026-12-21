@@ -1,5 +1,6 @@
 import { dependencies } from './graph'
 import { palette, resolvedMaterial } from './materials'
+import { geometryRegions } from '../geometry/regions'
 import { constraintReferences } from '../mechanics/author'
 import type { SceneDocument } from './schema'
 
@@ -40,6 +41,10 @@ export function references(d: SceneDocument) {
       }
     if (n.parentId) add(from, node(n.parentId), 'child')
     if (n.sourceId) add(from, node(n.sourceId), n.inheritMaterial ? 'geometry and finish' : 'geometry')
+    for (const id of new Set(geometryRegions(n.geometry ?? undefined).map((c) => c.id)))
+      add(from, { kind: 'material', id }, 'Sculta binding')
+    for (const [part, id] of Object.entries(n.regions ?? {}))
+      add(from, { kind: 'material', id }, 'region ' + part)
     const m = resolvedMaterial(d, n)
     if (m?.shared) add(from, { kind: 'material', id: m.shared }, 'finish')
     else

@@ -1,4 +1,4 @@
-import { palette, resolvedNode } from '../core/materials'
+import { palette, resolvedNode, resolvedRegions } from '../core/materials'
 import { expandSource } from './profiles'
 import { nativeMaterial, prepareRegions } from './regions'
 import { evaluate, type SceneDocument, type SceneNode, type Transform, type Vec3 } from '../core'
@@ -165,10 +165,13 @@ export function exportSculta(doc: SceneDocument, options: ScultaExportOptions = 
       for (const part of parts) {
         const name = prefix + ++count + '_' + node.id.replace(/[^\w]/g, '_').slice(0, 40)
         lines.push(name + ' = ' + part, ...ops.map((op) => '  | ' + op))
-        if (node.material) {
+        const overrides = resolvedRegions(doc, node)
+        const m =
+          overrides && Object.hasOwn(overrides, part!) ? palette(doc).get(overrides[part!]) : node.material
+        if (m) {
           // Source vertex colors would otherwise multiply the override.
           if (/\bvcolor\s*\(/i.test(active)) lines.push('  | vcolor((1,1,1))')
-          lines.push('  | ' + nativeMaterial(name, node.material))
+          lines.push('  | ' + nativeMaterial(name, m))
         }
       }
     }

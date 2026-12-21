@@ -14,7 +14,8 @@ import {
   type SceneStore,
   type EditOptions,
 } from '../core'
-import { resolvedMaterial } from '../core/materials'
+import { resolvedMaterial, usedMaps } from '../core/materials'
+import { proceduralSchema } from '../finishes/schema'
 import { invalid } from '../core/errors'
 import { surfacePatch, solidSelection } from '../core/selection'
 import { assertAssetBudget, MAX_ASSET_BYTES, MAX_ASSETS, type AssetPool } from '../assets'
@@ -40,7 +41,7 @@ export const importFields = {
   transferId: idSchema.optional(),
 }
 export const materialFields = {
-  ids: z.array(idSchema).min(1).max(4000).optional(),
+  ids: z.array(idSchema).min(1).max(12000).optional(),
   setId: idSchema.optional(),
   preset: z.string().min(1).max(48).optional(),
   patch: z
@@ -74,6 +75,7 @@ const partial = materialSchema
   .extend({
     maps: z.partialRecord(z.enum(mapChannels), idSchema.nullable()).optional(),
     mapping: mappingSchema.partial().optional(),
+    procedural: proceduralSchema.nullable().optional(),
   })
 export type SurfaceEdit = z.input<typeof partial>
 function unpack(data: string | undefined, limit: number) {
@@ -83,7 +85,7 @@ function unpack(data: string | undefined, limit: number) {
   return new Blob([Uint8Array.from(binary, (ch) => ch.charCodeAt(0))])
 }
 export function uses(d: SceneDocument, id: string) {
-  return d.nodes.filter((n) => Object.values(resolvedMaterial(d, n)?.maps ?? {}).includes(id))
+  return d.nodes.filter((n) => usedMaps(d, n).has(id))
 }
 export function targets(doc: SceneDocument, request: FinishInput, options: EditOptions) {
   if (request.ids && request.setId) invalid('Choose IDs or a set, not both.')
