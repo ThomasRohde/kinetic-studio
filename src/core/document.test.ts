@@ -66,9 +66,13 @@ describe('portable scene', () => {
   })
   it('loads the guide as a real project and evaluates its counter-rotating linked copy', () => {
     const guide = readFileSync(new URL('../../docs/format.md', import.meta.url), 'utf8')
-    const [file, sound, batch] = Array.from(guide.matchAll(/^```json\r?\n([\s\S]*?)^```/gm), (match) =>
+    const examples = Array.from(guide.matchAll(/^```json\r?\n([\s\S]*?)^```/gm), (match) =>
       JSON.parse(match[1]),
     )
+    const file = examples.find((value) => value.format === 'kinetic')
+    const sound = examples.find((value) => value.sound)
+    const batch = examples.find(Array.isArray)
+    if (!batch) throw new Error('Missing pointer commands in docs/format.md')
     expect(parseDocument(file).sound).toBeUndefined()
     const doc = applyCommands(parseDocument({ ...file, ...sound }), batch)
     expect(doc.sound?.sources[0]).toMatchObject({ targetId: 'arm', profile: 'bells', note: 'D5' })
@@ -76,6 +80,23 @@ describe('portable scene', () => {
     expect(frame.get('arm')!.elements[13]).toBeCloseTo(18)
     expect(frame.get('echo')!.elements[13]).toBeCloseTo(-18)
     expect(frame.get('echo')!.elements[14]).toBeCloseTo(5)
+    const opening = applyCommands(parseDocument(file), [
+      { op: 'timeline', patch: { duration: 10 } },
+      { op: 'motion', motion: examples.find((value) => value.kind === 'keys') },
+    ])
+    expect(opening.version).toBe(3)
+    for (const [time, degrees] of [
+      [0, 0],
+      [2, 45],
+      [5, 90],
+      [8, 45],
+      [10, 0],
+    ]) {
+      // The pointer's original spin is additive after the vector track.
+      const e = worldMatrices(opening, evaluate(opening, time)).get('arm')!.elements
+      expect(e[12]).toBeCloseTo(18 * Math.cos(((degrees + 60 * time) * Math.PI) / 180))
+      expect(e[13]).toBeCloseTo(18 * Math.sin(((degrees + 60 * time) * Math.PI) / 180))
+    }
   })
 
   it('round-trips procedural inputs, linked solids, references, sparse defaults, camera and motion', () => {

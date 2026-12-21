@@ -27,6 +27,13 @@ flowchart TD
   R1 -->|accepted bake| S
   E --> T[Three.js viewport]
   E --> X[Static and animated exports]
+  E --> M[Sampled matrices]
+  M --> J[Spatial worker]
+  M --> O[Photo worker]
+  C -->|immutable mesh snapshot| O
+  C -->|scoped triangle data| J
+  P --> Q[Sound plan and offline mix]
+  Q --> X
 ```
 
 | Responsibility                                                 | Entry point                                                         |
@@ -44,11 +51,13 @@ flowchart TD
 | Authoring services, channel recipes and library                | [surface](../src/surface)                                           |
 | Texture staging, projections and disposal                      | [surfaces](../src/render/surfaces)                                  |
 | Simulation state, worker and cross-field validation            | [simulation.ts](../src/simulation.ts) and [physics](../src/physics) |
-| Public command recipes                                         | [examples](../src/examples)                                         |
+| Sampled assembly bounds, clearances, floor contact | [bounds.ts](../src/core/bounds.ts) and [spatial](../src/spatial) |
+| Procedural audio, activity, bindings and measurement | [sound](../src/sound) |
+| Public command recipes | [examples](../src/examples) and [Kestrel builder](../scripts/metamorphosis.mjs) |
 
 ## Identity and concurrency
 
-An immutable [v2 document](format.md) holds authoring state. Meshes, the playback clock, the undo stack and agent events are derived or session-local. A node ID remains stable when its name, procedural recipe, material or parent changes. Instances point to an owning solid and can keep their own material and motion. Assigning a parent keeps the local values. This makes deliberate local placement predictable and can change world position.
+An immutable [v2 or v3 document](format.md) holds authoring state. Meshes, the playback clock, the undo stack and agent events are derived or session-local. A node ID remains stable when its name, procedural recipe, material or parent changes. Instances point to an owning solid and can keep their own material and motion. Assigning a parent keeps the local values. This makes deliberate local placement predictable and can change world position.
 
 1. Both authors submit the same commands to [SceneStore](../src/core/store.ts). The outer tool schema stays compact. Full discriminated schemas, dependency checks and size budgets run before modeling. Intermediate references inside a batch may point forward if the final graph is valid.
 2. The store captures a project ID, revision and internal epoch. The worker compiles missing geometry into a staging area. A cancel signal, kernel error, invalid topology, excessive size or rejected GLB leaves the visible model intact.
@@ -56,7 +65,7 @@ An immutable [v2 document](format.md) holds authoring state. Meshes, the playbac
 4. Only then does the renderer synchronously swap changed assets. The store publishes a revision and records the previous snapshot. Undo and redo also advance the revision. The stack is bounded to 80 entries and 64 MiB combined, measured using snapshot JSON sizes. The user can undo either author's work. Agent undo and redo check the actor at the top.
 5. The editor keeps up to 80 recent tool events. The activity panel and the global modeling indicator expose status and cancellation. The current view remains usable while a pending transaction runs.
 
-Camera navigation, selection and playback are frequent view changes. Selecting and orbiting update the document without consuming model revisions. The playhead, speed and manual explosion override live in the viewport. Explicit camera commands, recorded camera keys, loop mode, duration and frame rate are document edits.
+Camera navigation, selection and playback are frequent view changes. Selecting and orbiting update the document without consuming model revisions. The playhead, speed and manual explosion override live in the viewport. Explicit camera commands, recorded camera keys, loop mode, duration and frame rate are document edits. During a gesture, the live lens belongs to the user until the final orbit state is stored. The store checks an agent's camera change before staging and again at commit. A conflicting frame, patch or camera undo returns `conflict`. Independent edits and read-only inspections can continue.
 
 ### Selection as a precondition
 
@@ -76,19 +85,43 @@ The worker retains a WASM engine. Each uncached compile opens a fresh session an
 
 The [assembly](../src/render/assembly.ts) maps canonical source to live assets and stable IDs to transform groups. Shared geometry references are reused across instances. Material-only edits, playback and timeline changes do not recompile solids. The renderer disposes superseded material overrides, unreferenced assets, abandoned staging results and render targets it owns. The resource test in [scale.spec.mjs](../tests/browser/scale.spec.mjs) measures this through the visible About dialog.
 
+### Finish ownership and reflection
+
+[Material resolution](../src/core/materials.ts) reads v2 inline shared definitions or a v3 palette, following at most one source hop. It supplies the same effective surface to the editor, mesh compiler and exporters. Sparse edits make a local copy. References, unused definitions and their image dependencies are checked before the scene is published. A plain immutable GPU finish may serve unrelated authors' parts with the same parameters. That optimization creates no document link.
+
+[Reflection](../src/render/mirror.ts) is a derived asset keyed by the original recipe and a local axis. For reflection matrix F and nested transform L, each local transform becomes FLF and each vertex becomes Fv. Interior reflections cancel. Indices reverse within each face, tangent handedness flips, normals transform and UVs stay on the same vertices. Positive scales keep the same conventions for picking, texture projection, physics and export. A mirror produces a single variant and leaves the ownership graph untouched. The [Sculta guide](geometry.md) covers the different meanings of the source operator.
+
 ## Motion and output
 
-- [evaluate](../src/core/motion.ts) samples keyed channels in seconds, resolves drivers in dependency order and adds procedural offsets. A local transform is `T(position) T(pivot) Rxyz S T(-pivot)`. A separate world traversal composes parents. Drivers and parents each form acyclic graphs. Expressions are limited to the supported track kinds.
+- [evaluate](../src/core/motion.ts) samples keyed channels in seconds, resolves drivers in dependency order and adds procedural offsets. A local transform is `T(position) T(pivot) Rxyz S T(-pivot)`. A separate world traversal composes parents. Drivers and parents each form acyclic graphs. Expressions are limited to the supported track kinds. [Key sampling](../src/core/keys.ts) maps each return to its authored time, applies a vector then scalar overrides, and exposes knot and curve extrema times to sound and GLB. The same mapping takes a return-stroke gizmo edit back to its forward key.
 - [Authoring](../src/core/author.ts) maps gizmo deltas back through orbit rotations. A keyed axis inserts or updates a key before continuous and driven motion. Transform fields show authored values, so a spinning part's Z field can remain still while its rendered pose turns.
 - The editor uses right-handed, Z-up millimetres. Sculta GLBs have their own transforms. An outer +90° X rotation and 1,000× scale converts the whole asset to editor coordinates. Nested translations, instance transforms and geometry pivots remain intact. GLB export wraps the scene with the inverse basis and camera conversion to Y-up metres.
 - [The viewport](../src/render/viewport.ts) draws on demand when idle. Separate subscriptions drive the playhead. A depth-tested selection mask keeps the outline at a consistent display width. The lighting rig prefilters procedurally generated softboxes for PBR reflections and uses a variance shadow map. GLB carries [PBR channels and projected coordinates](mapping.md#export-and-limits). The stage and view-dependent polish are local shading.
-- [GLB export](../src/render/glb.ts) snapshots geometry and materials, samples motion at project fps, normalizes quaternion continuity and drops constant channels. [Video export](../src/render/video.ts) draws a separate scene at fixed timestamps. [Mediabunny](https://mediabunny.dev/guide/writing-media-files) muxes the [WebCodecs](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API) output in memory. Encoders vary by platform. Animated GLB is available independently.
+- [GLB export](../src/render/glb.ts) snapshots geometry and materials, samples motion at project fps and additional keyed times, normalizes quaternion continuity and drops constant channels. [Video export](../src/render/video.ts) draws a separate scene at fixed timestamps. [Mediabunny](https://mediabunny.dev/guide/writing-media-files) muxes the [WebCodecs](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API) output in memory. Encoders vary by platform. Animated GLB is available independently.
+
+## Rendering and photography
+
+The viewport invalidates a lens independently of the assembly. It reuses the last pose and shadow during a paused orbit, and samples the lens alone for camera-only motion. An immutable assembly generation keeps geometry and the worker snapshot alive across timeline and sound changes. At playback, sustained slow frames can temporarily reduce pixel density and shadow cost. Pausing restores full detail.
+
+[Preview batches](../src/render/batches.ts) draw repeated opaque primitives as hardware instances when at least 24 calls can be saved. Transparent materials, transmission and sheared bases retain their own draw. A temporary layer is removed in a `finally` block before outlining and picking. Export and analysis always operate on separate, individually identifiable objects. [Orbit measurements](articulation-performance.md) compare actual drags and separate WebGL submission counts.
+
+[LightStage](../src/render/lights.ts) shares one procedural reflection map and shadow rig per renderer. The floor is established from the assembly at time zero. Three additional environments use a small camera-independent contact field. [The lens](../src/render/lens.ts) projects near corners of the visible boxes to improve depth precision on thin trim without clipping a foreground part. Optional bloom takes a thresholded four-level blur of bright linear values, combines it with the original and tone maps once. It needs a floating-point color attachment. Above 2.2 megapixels the HDR path omits multisampling. Above 8.4 megapixels or without that attachment it draws the base image. No external HDR file is fetched.
+
+[Shot planning](../src/render/shots.ts) samples distinct times and constructs a lens per cell. A metadata-only call ends there. For an image, [the photographer](../src/render/capture.ts) copies immutable buffers and per-cell matrices into a dedicated worker with its own WebGL renderer. The worker reuses a model across exposures and one shadow per consecutive pose. A 2D sheet separates readback from asynchronous PNG encoding. With no worker canvas the fallback uses a detached renderer and yields between cells. Neither path borrows the visible canvas, sets the playhead, writes the camera or touches sound transport.
+
+Only one picture job owns a renderer. Cancellation or an error discards the cached session. The timeout and idle retirement are both 45 seconds. Snapshot budgets include 192 MiB of unique buffers, 24,000 visible meshes and 18 million triangles summed over cells. The [wire limits](webmcp.md#visual-feedback) apply before any image reaches a host. Cold startup, copying and shared GPU contention still have a cost.
+
+## Spatial checks
+
+[Aggregate bounds](../src/core/bounds.ts) transform local boxes and union descendants in world space. An explicit spatial request stages a separate [worker](../src/spatial/client.ts) with scoped geometry and poses. It projects actual vertices onto the ground normal. For interference it prunes distant boxes, traverses triangle bounds and measures surfaces. Interior probes supplement triangle crossings. Counts and limits belong to this request. A scene's local topology verdict is independent of the sampled spatial findings. No Rapier run, bake or playback change is involved. See [scope and limitations](articulation.md#spatial-checks).
 
 ## Audio
 
 The [sound architecture](sound.md) follows the same transaction boundary. A physics run writes compact contact evidence beside dynamic poses. The optional sound worker plans discrete attacks and continuous motion, renders original voices or imported clips, and mixes against the camera. One stereo source follows the audio clock. Independent offline jobs deliver stereo PCM to WAV and [movie export](audio-export.md). The [acoustic material guide](acoustics.md) describes the user controls.
 
 The asset manifest also owns recordings. Only original verified bytes persist. The pool bounds resampled mono data independently of textures and history. Acoustic properties, shared profiles and the mix live in the scene. The device context, permissions, meters, events, stems and export jobs stay outside it.
+
+[Metering](../src/sound/metering.ts) keeps trigger counts and sustained-source bins separate from measured output. Remote-drive advisories never rewrite a score. A project can be inspected without unlocking a device. Offline PCM analysis reports stereo levels, energy and quiet intervals. The [SDT build](sdt.md) includes the treatment of silent parts of continuous voices.
 
 ## Browser storage and trust
 

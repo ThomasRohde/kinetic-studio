@@ -375,6 +375,15 @@ try {
       }
     }
     if (gallery) {
+      await capture('lift', {
+        times: [0, 4.93, 10.73],
+        width: 660,
+        height: 562,
+        columns: 3,
+        camera: { position: [365, -458, 202], target: [0, 42, 105], fov: 29 },
+        fit: true,
+        labels: false,
+      })
       await capture('angles', {
         views: ['front', 'right', 'rear', 'left', 'top', 'bottom'],
         times: [0, 10.7],

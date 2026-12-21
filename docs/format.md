@@ -1,8 +1,18 @@
-# Kinetic Studio project format v2
+# Kinetic Studio project format
 
-The scene is UTF-8 JSON. **Export → Project** writes `.kinetic.json` for a scene without images or audio. When an image or recording is registered it writes a single `.kinetic` file with that JSON and all original bytes. See the [package layout and validation](assets.md#binary-package-v1). The binary container version (1) is independent of the scene version (2).
+## Versions and compatibility
 
-The reader accepts an original v1 JSON project, upgrades its version in memory and preserves its nodes, transforms, motion, materials, IDs, camera, lighting and selection. No image, physics, pin or selection-set fields are required. The v1 reader path rejects those new sections. Import gives the copy a new project ID and resets its revision. Existing browser saves are read on demand. Keep a v1 backup for older versions of the application. New saves and exports use v2.
+The portable scene is UTF-8 JSON. **Export → Project** writes `.kinetic.json` without registered images or recordings. With assets, it writes one `.kinetic` file containing the JSON and all original bytes. The [binary envelope](assets.md#binary-package-v1) stays at version 1. The reader also accepts plain scene JSON in a `.kinetic` file, as used for Kestrel.
+
+| Input | What Studio 2.2 reads and saves |
+| --- | --- |
+| v1 | Opens as v2, preserving the original node IDs, poses, tracks, materials, lens, light and selection. Later sections such as assets and physics are invalid in v1. |
+| v2 | Remains v2 on ordinary edits. Existing instance assignments, including explicit null, keep their original appearance. Sound, images and physics can all remain in v2. |
+| v3 | Adds single-copy named finishes, inherited assignments, local reflection, vector keys, new curves, return timing and optional lighting fields. Reading requires Studio 2.2 or newer. |
+
+A batch introducing any v3 field or defining a named material promotes the whole document atomically. During promotion each equal set of v2 `material.shared` records becomes one definition and its users take references. Conflicts fail before commit. Removing the last new field keeps v3. Undo across the promotion recovers the prior document. Earlier editors cannot open a v3 document. Keep an older copy for collaborators using 2.1. Editing the version number does not convert it.
+
+Import assigns a fresh project ID and revision zero. Local saves are read on demand. The following fully specified example uses v2.
 
 Save the example below as `pointer.kinetic.json` and import it to see a brass arm sweep about its left end once every six seconds. The file contains the authoring data needed to rebuild the scene locally, including Sculta source when present.
 
@@ -61,13 +71,19 @@ Save the example below as `pointer.kinetic.json` and import it to see a brass ar
 
 ## Identity and coordinates
 
-- `format`, `version` and `units` must match the example. The reader rejects unknown fields and unsupported versions. `revision` is a nonnegative safe integer.
+- `format` and `units` must match the example. Follow the version rules above. Unknown fields and unsupported versions are rejected. `revision` is a nonnegative safe integer.
 - IDs are case-sensitive and match `^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$`. Nodes and motions each have a separate set of unique IDs. Names may repeat and contain 1–128 characters after trimming. The special motion target `$camera` is reserved.
 - `nodes` is a flat ordered array. Every node has the fields shown on the pointer, plus an optional `sourceId`. `parentId: null` places a node at the root. Parents may occur after their children. Hiding a parent hides its subtree. `selection` contains distinct node IDs, with the active item last.
 - Coordinates are right-handed and Z-up. Distances use millimetres, angles use degrees, time uses seconds. Each transform is local to the parent. The local matrix for column vectors is `T(position) T(pivot) R_XYZ(rotation) S(scale) T(-pivot)`. XYZ is the Three.js Euler order. A child's world matrix is its parent's world matrix times the child's local matrix.
 - The pivot is a point in the untransformed part. In the example, `position + pivot` is the world origin. At 1.5 seconds the box centre has moved from `[18, 0, 0]` to `[0, 18, 0]` while the pivot stays put. Scaling and rotation also affect children. Reparenting retains the local transform.
 - `camera` uses world-space position and target, a `perspective` or `orthographic` projection and a field angle of 5–150 degrees on the shorter viewport dimension. The camera must start away from its target. `lighting` controls stage intensity (0–20), azimuth, background and shadows. Colours use six-digit sRGB hex.
 - `timeline` holds duration (0.01–86,400 seconds), integer frame rate (1–240) and loop preference. An optional `loopRange: [start, end]` in seconds must span at least 20 ms within the timeline. Set it to `null` to restore the full range. The range restricts looping playback only. Playhead, playback speed, playing state and the live explosion preview stay in the current session.
+
+### Lighting
+
+The v2 fields `intensity`, `azimuth`, `background` and `shadows` retain their meaning. In v3, `environment` is one of `studio` (default), `showroom`, `darkRim` or `warm`. The optional key `elevation` is in degrees from 0 to 89. The original light slope applies when omitted. `envIntensity` (0–20) defaults to 0.94 times intensity. `exposure` (0.05–5) defaults to 1.02.
+
+The optional `bloom` object requires `enabled`. Its `strength` is 0–1.5 (default 0.26) and `threshold` is 0.1–16 (default 1.5) in linear light. A lighting patch replaces the supplied bloom object. The stored recipe survives devices without the HDR path. See [visual limits](architecture.md#rendering-and-photography).
 
 ## Solids, groups and instances
 
@@ -79,7 +95,26 @@ Save the example below as `pointer.kinetic.json` and import it to see a brass ar
 
 A linked part must point directly to the owning solid. Detach it by giving it a copy of the definition and setting `sourceId` to `null` in the same update. Do this before removing a source that has surviving instances.
 
-A material applies to the solid on that node. `null` keeps the materials generated by Sculta. An override has `color`, `metalness` and `roughness`, with both numeric channels in [0, 1].
+### Finishes and inheritance
+
+The snapshot always carries a nullable `material` on each node. A local material has `color`, `metalness` and `roughness`, with both numeric channels in [0, 1]. Its values replace the native appearance of **all** submeshes on that solid. Material linkage and geometry linkage are independent.
+
+| On a node in a v3 snapshot | Meaning |
+| --- | --- |
+| `material: null` alone | Retain all native Sculta submesh materials. This includes an instance with an explicitly null assignment. |
+| `material: {...}` | Local finish. The node can still reference another solid's shape. |
+| `material: null, materialId: "satin"` | Read the unique entry with `shared: "satin"` in the top-level `materials` array. The array can include unused definitions. |
+| `material: null, inheritMaterial: true` | On a direct instance, follow the owner's current assignment including local, linked or native finishes. |
+
+For commands, provide only one assignment field at a time. On **create**, omission on an owner means native, while omission with `sourceId` means follow. In an **update**, omission preserves the assignment. A sparse `patch.material` detaches and edits the current resolved finish. `patch.materialId: null` keeps a local snapshot, `patch.material: null` reveals Sculta, and `patch.inheritMaterial: true` resumes following. Unlinking the geometry of a follower keeps its effective finish. Define a finish before copying or patching its value. Direct ID references resolve against the final batch.
+
+Use `op: "material"` to define up to 4,000 named finishes. Replacing an existing one requires `replace: true` and supplies the whole definition. Use `op: "finish"` to assign a definition by `materialId` to several solids. `removeMaterial` requires all references to have been removed or reassigned by the end of the batch. Unused definitions still retain their images. See the [editing contract](webmcp.md#finishes-and-image-transport).
+
+### Reflection
+
+An optional `mirror` of `x`, `y` or `z` negates that local coordinate about zero before applying the node's pose. It reflects the solid, including nested Sculta geometry. Its pivot, children and authored transform remain in the original node frame. Each instance chooses its own reflection of the owner's unreflected geometry. Only solids and instances can mirror. Use `mirror: null` in an update to clear it. A mesh collider follows the solid. Check and refit manually placed primitive colliders and inspect invalidated pins after a change.
+
+### Surface maps
 
 A finish can also carry `maps` keyed by `baseColor`, `normal`, `roughness`, `metalness`, `ao`, `emissive` or `opacity`, with registered image IDs as values. Its optional `mapping` sets projection, axis, size, offset, rotation and reflected repeat. Additional scalars control coat, opacity, transmission, refraction, image mix, relief, AO and emission. Matching `shared` IDs require equal definitions. A normal patch to one part detaches it. A linked edit updates the whole named finish. See [mapping](mapping.md) and [image metadata](assets.md#project-format).
 
@@ -93,7 +128,7 @@ Each motion has an `id`, a `targetId`, a `kind` and an `enabled` flag that defau
 
 | Kind        | Effect                                                                                                                                                                                                                           |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keys`      | Sets one absolute axis of `position`, `rotation` or `scale`. For `$camera`, use `cameraPosition` or `cameraTarget`.                                                                                                              |
+| `keys` | Sets absolute components of `position`, `rotation` or `scale`. For `$camera`, use `cameraPosition` or `cameraTarget` in world coordinates. |
 | `spin`      | Adds `speed * time + phase` to the rotation. Speed is degrees per second.                                                                                                                                                        |
 | `oscillate` | Adds a sinusoid of the given `amplitude`, `frequency` in Hz and angular `phase`. Its `property` is rotation by default, or position.                                                                                             |
 | `link`      | Adds the angle of `sourceId` multiplied by a signed `ratio`, plus phase.                                                                                                                                                         |
@@ -102,7 +137,36 @@ Each motion has an `id`, a `targetId`, a `kind` and an `enabled` flag that defau
 | `orbit`     | Rotates the position around a parent-space `pivot` at the given speed and phase. The part retains its orientation.                                                                                                               |
 | `explode`   | Adds a fraction of `offset` in parent space. Supply both `start` and `end` for a smooth timed separation. An untimed track stays assembled until previewed. The preview amount in [0, 1] overrides all enabled explosion tracks. |
 
-Keys are strictly increasing by time, with one track per target, property and axis. The left key selects `linear` (default), `smooth` (cubic smoothstep) or `step` interpolation. Values hold before the first and after the last key. Angles can pass through several turns. After the absolute keys, the evaluator applies additive motions, then orbits in document order, then explosion offsets. It evaluates drivers before followers, including hidden drivers.
+### Channels, curves and return timing
+
+Use strictly increasing times in seconds. A scalar lane needs `axis` and numeric values. A vector lane omits `axis` and uses three numbers on every key. Each target and property gets at most one vector lane and one lane per axis, counting disabled tracks. A vector supplies the base. Enabled scalars replace only their own components, irrespective of creation order. Each lane uses its own clock. Drivers evaluate before followers, including hidden drivers. The evaluator applies additive motions after keys, then orbits in document order and finally explosion offsets.
+
+Interpolate the raw XYZ Euler angles in degrees. A Z change from 10 to 730 makes two complete turns. A change from 350 to 10 takes the long negative turn. Use 370 for the short positive move. Colors and quaternions are outside this key type.
+
+The left key chooses how the normalized interval progresses. Vectors use the same progress for each component. First and last values hold outside the keys. See [the evaluator](../src/core/keys.ts) for exact arithmetic.
+
+| `interpolation` | Progress |
+| --- | --- |
+| `linear`, `step`, `smooth` | Constant rate (default), hold until the next key, or cubic smoothstep. |
+| `easeIn`, `easeOut`, `easeInOut` | Cubic acceleration, cubic braking or equal half-intervals of both. |
+| `backIn`, `backOut` | Anticipate with `u²(2.35u − 1.35)`, or reflect that curve about the midpoint for overshoot. |
+| `settle` | Smooth segments reaching 105.5% at 68%, 98.8% at 87%, then 100%. |
+| `bezier` | Supply `bezier: [x1,y1,x2,y2]` on the key. X controls are 0–1 and Y controls −2–3. Time is inverted by bisection. The controls alone imply this mode. |
+
+Scale including interior extrema must remain in [0.00001, 10000]. The reader rejects mixing scalar and vector keys in one lane.
+
+```json
+{
+  "kind": "keys", "id": "open", "targetId": "arm", "property": "rotation",
+  "keys": [
+    { "time": 0, "value": [0,0,0], "interpolation": "easeInOut" },
+    { "time": 4, "value": [0,0,90] }
+  ],
+  "pingPong": { "hold": [4,6], "returnEnd": 10 }
+}
+```
+
+For this track, set the timeline to at least 10 seconds and replace any Z key if the vector should control Z. `pingPong` maps absolute time onto one forward interval. Require `start < hold[0] ≤ hold[1] < returnEnd`. Start defaults to zero. All authored keys must fall within the forward interval from start through the first hold time. The end pose holds through the second hold time, then the whole interval runs backwards at a constant time ratio. Outside this sequence the first pose holds. Reuse the same timing on staggered lanes to reverse their order. A timeline loop repeats the sequence. A seek or key recorded during the return uses the corresponding forward time.
 
 ## Optional authoring sections
 
@@ -134,7 +198,7 @@ Add the section to the example above using its actual part ID. The [sound schema
 
 ## Commands, history and recovery
 
-A project is a complete snapshot. [WebMCP commands](webmcp.md) and editor actions can use shorter inputs because `create` supplies identity transforms, visibility and null fields. For example, applying this batch to the pointer places a linked copy five millimetres higher and drives it in reverse.
+A project is a complete snapshot. [WebMCP commands](webmcp.md) and editor actions can use shorter inputs because `create` supplies identity transforms, visibility and finish defaults. Applying this batch to the original pointer creates a copy five millimetres higher. It follows the original finish and turns in reverse.
 
 ```json
 [
@@ -165,5 +229,5 @@ Undo and redo share a session budget of 80 entries and 64 MiB of estimated seria
 - A source definition accepts up to 131,072 UTF-16 code units. A primitive accepts up to 32 operations and 2,048 combined pattern copies. The modeling and rendering stages can reject excessively large or invalid results.
 - Bake or reset an active simulation preview before exporting anything except a PNG. A short bake holds its last pose. The editable document preserves the physical initial conditions. Still exports sample the playhead. Animated exports sample the accepted recording alongside authored tracks.
 - [WAV and video export](audio-export.md) render a complete pass with the authored camera path. GLB has no Studio audio track.
-- [GLB export](../src/render/glb.ts) converts the visible model to Y-up metres, with its materials and camera. A still captures the current pose. Animated GLB bakes transforms from zero through the duration at project fps, including a final partial frame. It interpolates between samples, so sharp steps and fast spins can lose detail. Raise the frame rate if a part turns 180° or more between samples. A supplied explosion preview stays fixed during sampling.
+- [GLB export](../src/render/glb.ts) converts visible geometry to Y-up metres, with its materials and camera. Animated GLB samples from zero through the duration at project fps, adds key and return times, brackets step changes and subdivides large keyed rotations. Float32 sample times and interpolation between them still limit fidelity. Increase fps for rapid driven motion. A supplied explosion preview stays fixed during sampling.
 - GLB uses a square camera aspect and fixes orthographic magnification at the first pose. Studio lighting, helpers, modeling recipes and mechanical constraints stay in the project. Animated export requires measurable motion and allows up to 36,001 time samples and two million node samples. Unique geometry buffers are limited to 160 MiB.
