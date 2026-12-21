@@ -627,6 +627,7 @@ export function tools(ports: AgentPorts): Tool[] {
         if (!ports.frame) return unavailable('Camera framing')
         const missing = checkIds(get(), args.ids)
         if (missing) return missing
+        store.assertAgentCameraFree()
         ports.frame(args.ids ?? [])
       }
       return { camera: get().camera }

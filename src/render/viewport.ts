@@ -1,11 +1,11 @@
 import * as T from 'three'
-import { evaluate, type SceneStore, type SceneDocument } from '../core'
+import { cameraAt, evaluate, type SceneStore, type SceneDocument } from '../core'
 import type { TimelineState } from '../agent'
 import { Rig, type presets } from './rig'
 import type { Assembly } from './assembly'
 import { LightStage } from './lights'
 import { Editing } from './editing'
-import { PlaybackBudget, playbackAt } from './preview'
+import { PlaybackBudget, playbackAt, movingParts } from './preview'
 import { Photographer } from './capture'
 import { planShots, type ShotPlan } from './shots'
 import { collisionLines } from '../physics/debug'
@@ -197,7 +197,12 @@ export class Viewport {
       const next = this.soundClock?.() ?? this.time.time + dt * this.time.speed
       this.time = { ...this.time, ...playbackAt(next, doc.timeline) }
       this.emit()
-      this.dirty = true
+      const sample = this.sample()
+      if (
+        movingParts(sample, this.time.explode) ||
+        (this.cameraPreview && sample.motions.some((m) => m.enabled && m.targetId === '$camera'))
+      )
+        this.dirty = true
     }
     if (this.dirty) {
       this.previewLevel = this.budget.sample(dt, this.time.playing, !document.hidden)
@@ -210,8 +215,9 @@ export class Viewport {
   draw() {
     const doc = this.sample()
     if (doc.timeline.duration < this.time.time) this.control({ time: doc.timeline.duration })
+    const timeChanged = this.lastTime !== this.time.time
     const changed =
-      this.lastTime !== this.time.time ||
+      (timeChanged && movingParts(doc, this.time.explode)) ||
       this.lastGeneration !== this.model.generation ||
       this.lastDoc?.nodes !== doc.nodes ||
       this.lastDoc?.motions !== doc.motions ||
@@ -219,8 +225,9 @@ export class Viewport {
       this.lastExplode !== this.time.explode
     // Orbit gestures invalidate the lens, not the assembly or its shadow.
     const dirty = changed || this.wasEditing || this.edit.manipulating
-    if (dirty || !this.lastFrame || (this.cameraPreview && this.lastDoc?.camera !== doc.camera))
-      this.lastFrame = evaluate(doc, this.time.time, this.time.explode)
+    if (dirty || !this.lastFrame) this.lastFrame = evaluate(doc, this.time.time, this.time.explode)
+    else if (this.cameraPreview && (timeChanged || this.lastDoc?.camera !== doc.camera))
+      this.lastFrame.camera = cameraAt(doc, this.time.time)
     const frame = this.lastFrame
     if (dirty) this.model.pose(frame.transforms, this.edit.dragging)
     this.lastTime = this.time.time

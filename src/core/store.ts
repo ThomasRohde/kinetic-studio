@@ -96,7 +96,11 @@ export class SceneStore {
   }
   private lastRevision = new Map<string, number>()
 
-  constructor(document: SceneDocument, prepare?: Prepare) {
+  constructor(
+    document: SceneDocument,
+    prepare?: Prepare,
+    private readonly cameraGesture?: () => boolean,
+  ) {
     this.doc = parseDocument(document)
     this.prepare = prepare
   }
@@ -163,6 +167,14 @@ export class SceneStore {
     this.doc = requirePortableSize(freeze({ ...this.doc, selection }))
     this.selectionEpoch++
     this.emit()
+  }
+
+  assertAgentCameraFree() {
+    if (this.cameraGesture?.())
+      throw new SceneError(
+        'conflict',
+        'The user is moving the camera. Use scene_capture with a temporary view, or wait for the gesture to end before changing the view.',
+      )
   }
 
   setCamera(camera: Camera) {
@@ -254,6 +266,8 @@ export class SceneStore {
     const previous = this.doc,
       epoch = this.epoch
     if (!Number.isSafeInteger(draft.revision)) throw new SceneError('invalid', 'Invalid document revision.')
+    const cameraEdit = options.actor === 'agent' && draft.camera !== previous.camera
+    if (cameraEdit) this.assertAgentCameraFree()
     const controller = new AbortController()
     const abort = () => controller.abort()
     if (options.signal?.aborted) cancelled()
@@ -272,6 +286,7 @@ export class SceneStore {
       assertRevision(this.doc, options)
       this.checkSelection(options)
       const current = this.doc
+      if (cameraEdit) this.assertAgentCameraFree()
       if (replace && current !== previous)
         throw new SceneError('stale', 'The active view changed while opening a project. Retry the switch.')
       if (!replace && current.camera !== previous.camera && draft.camera !== previous.camera)

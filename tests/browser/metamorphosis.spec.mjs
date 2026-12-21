@@ -51,6 +51,17 @@ test('Metamorphosis • open a fresh copy, inspect the return, change linked lam
   for (const sample of mates.spatial.samples) expect(sample.ground[0].state).toBe('grounded')
   expect(mates.spatial.samples[2].ground[1].state).toBe('grounded')
   const sonic = await call('sound_inspect', { detail: 'activity' })
+  // Live framing is a single view change. Pause before framing a moving sensor.
+  const stamp = { projectId: first.projectId, revision: first.revision }
+  await call('timeline_control', { ...stamp, playing: false, time: 11 })
+  const framed = await call('camera_control', { ...stamp, action: 'frame', ids: ['neck'] })
+  expect(framed.ok).toBe(true)
+  const live = await call('scene_capture', { width: 320, height: 240 })
+  expect(live).toMatchObject({ actualCamera: framed.camera, cameraSource: 'live', time: 11, revision: 0 })
+  const timed = await call('scene_capture', { time: 11, width: 320, height: 240 })
+  expect(timed.cameraSource).toBe('track')
+  expect(timed.actualCamera).not.toEqual(framed.camera)
+  expect((await inspect('summary')).camera).toEqual(framed.camera)
   expect(sonic.events.reduce((a, b) => a + b, 0)).toEqual(371)
   expect((await call('sound_inspect', { detail: 'bindings' })).reviewCount).toBe(0)
   const lamps = () => inspect('palette', { materialId: 'frost' })

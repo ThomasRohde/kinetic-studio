@@ -65,10 +65,14 @@ export class Studio {
   readonly assets = new AssetPool()
   readonly model = new Assembly(this.client, this.assets.read)
   readonly spatial = new SpatialInspector(this.model)
-  readonly store = new SceneStore(createDocument(), (doc, signal) => {
-    this.assets.bind(doc)
-    return this.model.prepare(doc, signal)
-  })
+  readonly store = new SceneStore(
+    createDocument(),
+    (doc, signal) => {
+      this.assets.bind(doc)
+      return this.model.prepare(doc, signal)
+    },
+    () => this.view.rig.interacting,
+  )
   readonly library = new Library(this.assets)
   readonly workshop = new Workshop(
     this.assets,

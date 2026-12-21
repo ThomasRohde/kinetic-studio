@@ -1,5 +1,17 @@
 import type { Camera, SceneDocument } from '../core'
 
+export function movingParts(doc: SceneDocument, explode?: number) {
+  return (
+    Boolean(doc.physics?.enabled && doc.physics.bake) ||
+    doc.motions.some(
+      (m) =>
+        m.enabled &&
+        m.targetId !== '$camera' &&
+        (m.kind !== 'explode' || (explode === undefined && m.start !== undefined)),
+    )
+  )
+}
+
 /** Fit a wide gallery composition once, before the free camera is handed
  * to the user. Rig already preserves horizontal framing in portrait. */
 export function galleryCamera(camera: Camera, aspect: number, framingAspect: number): Camera {

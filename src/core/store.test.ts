@@ -19,19 +19,43 @@ const edit: Command = { op: 'update', id: 'a', patch: { name: 'Revised' } }
 const base = applyCommands(createDocument(), [box, { op: 'create', node: { id: 'b', name: 'Part B' } }])
 const expected = { expectedProjectId: base.id, expectedRevision: base.revision }
 const agent = { ...expected, actor: 'agent' as const, label: 'Rename a part' }
-function stagedEdit() {
+function stagedEdit(cameraGesture?: () => boolean) {
   const stage = { commit: vi.fn(), cleanup: vi.fn() }
   let release!: () => void
   const pending = new Promise<PreparedEdit>((resolve) => {
     release = () => resolve(stage)
   })
-  const store = new SceneStore(base, (candidate) =>
-    candidate.nodes[0].name === 'Revised' ? pending : undefined,
+  const store = new SceneStore(
+    base,
+    (candidate) => (candidate.nodes[0].name === 'Revised' ? pending : undefined),
+    cameraGesture,
   )
   return { store, stage, release }
 }
 
 describe('shared history and transaction boundary', () => {
+  it('lets a human gesture win even if it starts while an agent camera edit is being prepared', async () => {
+    let active = false
+    const { store, stage, release } = stagedEdit(() => active)
+    const patch: Command = { op: 'camera', patch: { target: [0, 0, 14] } }
+    const pending = store.apply([edit, patch], agent)
+    active = true
+    release()
+    await expect(pending).rejects.toMatchObject({ code: 'conflict' })
+    expect(stage.commit).not.toHaveBeenCalled()
+    expect(stage.cleanup).toHaveBeenCalledOnce()
+    await expect(store.apply([patch], agent)).rejects.toMatchObject({ code: 'conflict' })
+    expect(store.getSnapshot()).toEqual(base)
+    expect(store.history).toHaveLength(0)
+    await expect(store.apply([edit], agent)).resolves.toMatchObject({ revision: base.revision + 1 })
+    active = false
+    await expect(store.apply([patch], { actor: 'agent' })).resolves.toMatchObject({
+      camera: { target: [0, 0, 14] },
+    })
+    active = true
+    await expect(store.undo({ actor: 'agent' })).rejects.toMatchObject({ code: 'conflict' })
+  })
+
   it('publishes the whole batch after preparation, preserving selection and orbit while pending', async () => {
     const { store, stage, release } = stagedEdit()
     const notify = vi.fn()

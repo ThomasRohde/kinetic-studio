@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { evaluate } from '../core/motion'
+import { cameraAt } from '../core/motion'
 import { planShots, type captureSchema } from '../render/shots'
 import type { AgentPorts } from './ports'
 
@@ -14,7 +14,7 @@ export async function captureScene(
   const { poses, ...layout } = planShots(doc, args, live, timeline, ports.diagnostic)
   const first = layout.cells[0]
   const sampledCamera = doc.motions.some((m) => m.enabled && m.targetId === '$camera')
-    ? evaluate(doc, first.time, timeline.explode).camera
+    ? cameraAt(doc, first.time)
     : undefined
   const info = {
     ok: true,

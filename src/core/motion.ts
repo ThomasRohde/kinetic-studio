@@ -31,19 +31,30 @@ function explodeWeight(m: Extract<Motion, { kind: 'explode' }>, time: number, ov
   return smooth(Math.min(1, Math.max(0, (time - m.start) / (m.end - m.start))))
 }
 
-/** Pure seek. No accumulated angle, frame counter, or playback state. */
-export function evaluate(doc: SceneDocument, time: number, explode?: number): Frame {
-  if (!Number.isFinite(time) || (explode !== undefined && !Number.isFinite(explode)))
-    invalid('Time and explode amount must be finite.')
-  const { driversFirst, byTarget, carrierFrames } = plan(doc)
+function lens(doc: SceneDocument, time: number, tracks: Motion[] | undefined) {
   const camera: Camera = { ...doc.camera, position: [...doc.camera.position], target: [...doc.camera.target] }
-  const transforms = new Map<string, Transform>()
-  for (const m of byTarget.get(CAMERA_ID) ?? []) {
+  for (const m of tracks ?? []) {
     if (m.enabled && m.kind === 'keys') {
       const property = m.property === 'cameraPosition' ? 'position' : 'target'
       applyKeys(camera[property], m, time)
     }
   }
+  return camera
+}
+
+/** Sample camera tracks alone when no assembly transforms need to change. */
+export function cameraAt(doc: SceneDocument, time: number) {
+  if (!Number.isFinite(time)) invalid('Time must be finite.')
+  return lens(doc, time, plan(doc).byTarget.get(CAMERA_ID))
+}
+
+/** Pure seek. No accumulated angle, frame counter, or playback state. */
+export function evaluate(doc: SceneDocument, time: number, explode?: number): Frame {
+  if (!Number.isFinite(time) || (explode !== undefined && !Number.isFinite(explode)))
+    invalid('Time and explode amount must be finite.')
+  const { driversFirst, byTarget, carrierFrames } = plan(doc)
+  const camera = lens(doc, time, byTarget.get(CAMERA_ID))
+  const transforms = new Map<string, Transform>()
   for (const n of driversFirst) {
     const pose: Transform = {
       position: [...n.position],
