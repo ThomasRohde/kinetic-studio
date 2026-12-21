@@ -70,7 +70,7 @@ flowchart TD
 
 ## Identity and concurrency
 
-An immutable [v2 or v3 document](format.md) holds authoring state. Meshes, the playback clock, the undo stack and agent events are derived or session-local. A node ID remains stable when its name, procedural recipe, material or parent changes. Instances point to an owning solid and can keep their own material and motion. Assigning a parent keeps the local values. This makes deliberate local placement predictable and can change world position.
+An immutable [v2, v3 or v4 document](format.md) holds authoring state. Meshes, the playback clock, the undo stack and agent events are derived or session-local. A node ID remains stable when its name, procedural recipe, material or parent changes. Instances point to an owning solid and can keep their own material and motion. Updating `parentId` keeps the local values. This makes deliberate local placement predictable and can change world position. The separate [reparent command](assemblies.md) preserves the world rest transform when it can be expressed without shear.
 
 1. Both authors submit the same commands to [SceneStore](../src/core/store.ts). The outer tool schema stays compact. Full discriminated schemas, dependency checks and size budgets run before modeling. Intermediate references inside a batch may point forward if the final graph is valid.
 2. The store captures a project ID, revision and internal epoch. The worker compiles missing geometry into a staging area. A cancel signal, kernel error, invalid topology, excessive size or rejected GLB leaves the visible model intact.

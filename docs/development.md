@@ -16,18 +16,22 @@ Use Node.js 24 and npm. The toolchain is pinned in [package-lock.json](../packag
 | `npm run notices`                 | Refresh the checked-in license texts after reviewing a dependency update.                                                   |
 | `npm run bundle:source`           | Package the committed source and pinned dependencies into the built distribution. Run after building from a clean checkout. |
 
-The editor uses relative ESM, WASM and worker URLs. Use an HTTP server rather than opening the built HTML as a file. Browsers grant secure-context APIs on HTTPS and loopback. For predictable testing, open a fresh profile or follow a `?new=1` link. `?example=atlas`, `?example=meridian` and `?example=tidal` always make fresh editable copies. The studio consumes the parameter so refreshing the tab reopens your ongoing project.
+The editor uses relative ESM, WASM and worker URLs. Use an HTTP server rather than opening the built HTML as a file. Browsers grant secure-context APIs on HTTPS and loopback. For predictable testing, open a fresh profile or follow a `?new=1` link. `?example=field-unit`, `?example=rigger`, `?example=foundry` and the six older gallery entries always make fresh editable copies. The studio consumes the parameter so refreshing the tab reopens your ongoing project.
 
 ## Test matrix
 
-The [Playwright configuration](../playwright.config.ts) accepts `STUDIO_URL` for another deployment, including its trailing slash, and `STUDIO_CHROME=chrome` for an installed Chrome. Set `CHECK_FFMPEG=1` with FFmpeg and ffprobe on PATH to decode the exported clip and check unique frames. Example for PowerShell 7 from a clean checkout
+The [Playwright configuration](../playwright.config.ts) accepts `STUDIO_URL` for another deployment, including its trailing slash, and `STUDIO_CHROME=chrome` for an installed Chrome. Set `CHECK_FFMPEG=1` with FFmpeg and ffprobe on PATH to decode the exported clip and check unique frames. After `npm run build`, start `npm run preview -- --port 4173 --strictPort` in a separate terminal. In PowerShell 7 run the following against that local build.
 
 ```powershell
 $env:STUDIO_CHROME = 'chrome'
-$env:STUDIO_URL = 'https://thomasrohde.github.io/kinetic-studio/'
+$env:STUDIO_URL = 'http://127.0.0.1:4173/kinetic-studio/'
 $env:CHECK_FFMPEG = '1'
 npm run test:browser
 ```
+
+Omit `STUDIO_URL` to let Playwright start its own server. Omit `STUDIO_CHROME` to use the matching Playwright browser. Set a private test output directory when using an unpublished project. See the [benchmark procedure](benchmarks.md) for private fixture variables and separate long-running checks.
+
+- [Production journeys](production-evidence.md) include source repair, linked definitions, routed line drivers, background studies, stale jobs, three additional examples, inspection and a portable project round trip. [Independent interchange](interchange-evidence.md) checks runtime animation and geometry. [Showcase verification](showcase.md) loads the actual editor downloads in a separate application and tests the source mapping of every visible triangle.
 
 - [Sound journeys](sound-journeys.md) cover actual native tools, recordings, contacts, stale selections, gear crossings and project round trips. [Sound export](../tests/browser/sound-export.spec.mjs) checks real WebCodecs tracks and a forced codec failure. [Listening](../tests/browser/listening.spec.mjs) disables WebMCP, including a simulated absence of AudioWorklet. [Gallery](../tests/browser/gallery-sound.spec.mjs) tests Aria and the phone-sized comparison page.
 - [Perception](../tests/browser/perception.spec.mjs) exercises the worked panel guide, grouped samples, mirror geometry, timed contact sheets, detached rendering and sound-enabled orbit. [Metamorphosis](../tests/browser/metamorphosis.spec.mjs) covers a new editable copy, reversals, shared lamp changes and history. [Rebuild the film](metamorphosis.md) separately for the full gallery shoot.
@@ -48,7 +52,7 @@ Browser traces, project downloads and disposable profiles are ignored by Git. Ke
 - To add a voice, start with [acoustic materials](../src/sound/materials.ts), [the bounded schema](../src/sound/schema.ts) and [sound architecture](sound.md). Keep event analysis separate from synthesis. Add fixtures to [the sound suite](../tests/sound) and expose the same operation through the inspector and public commands.
 
 - To add a parametric primitive, update [geometry/schema.ts](../src/geometry/schema.ts), the source generator, the Object form and the geometry examples exposed by `studio_describe`. Advanced operations can already use the source kind.
-- New finishes belong in [recipes](../src/surface/recipes.ts). Provide provenance and keep each projection consistent between live rendering and GLB. New image transports go through Workshop validation. Never put bytes into the scene document.
+- New finishes belong in [recipes](../src/surface/recipes.ts). Seeded material recipes and channel generation live in [finishes](../src/finishes). Provide provenance and keep each projection consistent between live rendering and GLB. New image transports go through Workshop validation. Never put bytes into the scene document.
 - New physical shapes need schema, budgets, initial preparation, worker, wire diagnostics and inspector tests. Exercise cancellation, cross-field validation and recording invalidation.
 - To add motion, extend the discriminated track union, graph dependency validation, pure evaluator, authoring controls, tool guide and tests. Verify random seek order, nested pivots, animation sampling and JSON round trips.
 - Keep host-specific bindings in [bridge.ts](../src/agent/bridge.ts). Do not expose the store on the window, run agent JavaScript or accept arbitrary file paths. Every new write must check the project ID and revision.
@@ -74,6 +78,7 @@ The browser downloads executable JavaScript and a GPL-licensed WASM engine. This
 | `rapier-0.21.0.tar.gz`    | [Rapier upstream source](https://github.com/dimforge/rapier/tree/b716d375efc0201003f0cd9ef7168eee0b62c177), including the Rust workspace and TypeScript binding generator for the pinned 0.21.0 npm package. |
 | `rust-crates.tar.gz`      | The registry crate archives pinned by Sculta's Cargo.lock and the additional crates identifiable in the shipped Rapier WASM.                                                                                 |
 | `runtime-packages.tar.gz` | Exact installed runtime packages, including the unmodified WASM, Three.js source, Mediabunny TypeScript, bundled fonts, icons and package licenses.                                                          |
+| `meshoptimizer-1.1.tar.gz` | Matching C++ source and build scripts for the Three.js simplifier. The MikkTSpace module is available as JavaScript in the Three.js archive. |
 | `sdt-83.0.0.tar.gz` | Unmodified Sound Design Toolkit code and license. |
 | `json-builder.tar.gz` and `json-parser.tar.gz` | Source of the two headers used during compilation. |
 | `sdt-adapter.tar.gz` | C wrapper, adapter build and verification scripts, license, notices and matching binary. |

@@ -4,6 +4,8 @@
 
 A browser-local save stays in that browser's storage. Before clearing site data or switching profiles, keep a downloaded copy of important work.
 
+[Procedural finishes](procedural-finish.md) store the recipe, physical mapping, seed, resolution and weather parameters. Studio regenerates the maps locally. These caches do not consume image IDs in the manifest. A project with only generated textures still downloads as JSON. [GLB export](interchange.md) bakes supported appearance into the model. Keep the editable project to change the recipes.
+
 ## Working with images
 
 Press **M → Images → Import images**, drop files onto the studio or paste a file from a compatible clipboard outside a text field. Drop one file onto a row under **Object → Texture maps** to import it and assign that channel together. The library shows dimensions, file type and size, name and current uses. Select the usage button to find those parts in the scene.
@@ -54,7 +56,7 @@ Rendering has an additional [texture budget](../src/render/surfaces/images.ts). 
 
 ## Project format
 
-[Scene formats v2 and v3](format.md) have an optional `assets` array. Each record describes an image or recording separately from its binary payload.
+[Scene formats v2, v3 and v4](format.md) have an optional `assets` array. Each record describes an image or recording separately from its binary payload.
 
 | Field                    | Meaning                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------ |

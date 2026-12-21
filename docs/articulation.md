@@ -1,6 +1,8 @@
 # Hinges, mirrored panels and contact checks
 
-Start with a blank 2.2 project for each exercise. In each call below use the active tab’s site tool. For a write, add the latest `projectId` and `revision`. If the person’s selection matters, also supply `selectionRevision`. Leave their lens, playhead and selection alone when testing. The [agent guide](agent-guide.md) covers discovery, permissions and recovery.
+Start with a blank project for each exercise. In each call below use the active tab’s site tool. For a write, add the latest `projectId` and `revision`. If the person’s selection matters, also supply `selectionRevision`. Leave their lens, playhead and selection alone when testing. The [agent guide](agent-guide.md) covers discovery, permissions and recovery.
+
+For shared moving groups, start with [linked assemblies](assemblies.md). For solved linkages, see [constraints and routing](mechanics.md). The short spatial queries below are useful for spot checks. For a study with many samples, see [production jobs](production.md) and [investigating clearances](inspection.md).
 
 ## Mount a camera on a vehicle door
 
