@@ -75,7 +75,7 @@ export function surfacesGuide() {
       'Choose kind, optional unsigned 32-bit seed, resolution 128, 256, 512 or 1024, detail and relief 0–2. Mapping size is mm per repeat except UV mode. Project files retain the recipe. GLB bakes maps. Reuse shared recipes. Limit 50,331,648 pixels across texture uploads.',
     library: finishKinds.map((kind) => ({ kind, ...finishes[kind] })),
     weather:
-      'Optional procedural.weather starts from style factory, service or abandoned. Override individual layers 0–1, age, distribution, interaction 0–1, color #rrggbb, scale 0.25–4 and direction ±360 degrees. Set age:0 for a clean comparison keeping layer settings. See weatherPresets. mapping.reliefMask:true projects local depth, edges and exposure for unrotated square planar tiles without mirroring. This is a baked local mask. Other modes use tile detail.',
+      'Optional procedural.weather starts from style factory, service or abandoned. Override individual layers 0–1, age, distribution, interaction 0–1, color #rrggbb, scale 0.25–4 and direction ±360 degrees. Set age:0 for a clean comparison keeping layer settings. See weatherPresets. mapping.reliefMask:true projects local depth, edges and exposure on square tiles without rotation or mirroring. For box mapping use zero offset and a tile at least 1.08 × largest component extent. Six local depth views cost six times the pixels. Planar uses one view, aligned to the local origin plus offset. Hidden layers share the topmost projection. Other modes use tile detail.',
     weatherPresets,
   }
 }

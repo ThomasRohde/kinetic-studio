@@ -14,7 +14,7 @@ import { geometryLimits, sceneMeshLimits } from '../geometry/limits'
 import { geometryKey } from '../geometry/source'
 import { geometryIssues, type GeometryDiagnostics, type GeometryIssue } from '../geometry/protocol'
 import type { Geometry } from '../geometry/schema'
-import { finishChannels } from '../finishes/types'
+import { generatedChannels, usesAtlas } from '../finishes/types'
 import type { Workload } from './jobs'
 
 export function solidWork(input: Geometry, deadlineMs = 20_000) {
@@ -49,12 +49,7 @@ function keyOf(g: Geometry) {
 
 /** Work on the validated candidate only. Count instances once for compile work,
  * once per draw for triangles. Never invoke Sculta or the texture generator. */
-export function editWork(
-  before: SceneDocument,
-  doc: SceneDocument,
-  commands: number,
-  current?: Current,
-): Workload {
+export function editWork(before: SceneDocument, doc: SceneDocument, commands: number, current?: Current) {
   const catalog = palette(doc)
   const exact = new Map<string, number>(),
     previous = new Set<string>()
@@ -106,7 +101,7 @@ export function editWork(
     ])
     if (textures.has(tag)) return
     textures.add(tag)
-    potentialMapPixels += finishChannels.length * (p.resolution ?? 256) ** 2
+    potentialMapPixels += generatedChannels(m).length * (p.resolution ?? 256) ** 2 * (usesAtlas(m) ? 6 : 1)
   }
   for (const n of doc.nodes) {
     const geometry = effectiveGeometry(doc, n)
@@ -196,5 +191,5 @@ export function editWork(
       deadlineMs: EDIT_DEADLINE,
       perSolid: geometryLimits,
     },
-  }
+  } satisfies Workload
 }

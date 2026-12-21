@@ -11,12 +11,19 @@ export interface MaskProjection {
   tileMm: number
   axis?: 'x' | 'y' | 'z'
   side?: 1 | -1
+  /** One edge-on face of a box chart may have sub-pixel coverage. */
+  allowEmpty?: boolean
+  /** Return front depths for baking a continuous multi-view finish. */
+  retainDepth?: boolean
   /** Centre in projection coordinates (right, down), before tile scaling. */
   center?: readonly [number, number]
   /** Direction pointing upward in the local XYZ basis. */
   up?: readonly [number, number, number]
 }
-export type ProjectedMasks = ExposureMasks & { coverage: Uint8Array<ArrayBuffer> }
+export type ProjectedMasks = ExposureMasks & {
+  coverage: Uint8Array<ArrayBuffer>
+  depthMm?: Float32Array<ArrayBuffer>
+}
 
 /** Orthographic front surface of one bounded, square chart. This is a
  * depth raster, so an overhang hides its underside and an edge-on face
@@ -24,7 +31,15 @@ export type ProjectedMasks = ExposureMasks & { coverage: Uint8Array<ArrayBuffer>
  * wear for two surfaces that land on the same texel. */
 export function projectMasks(
   { positions, indices }: ChartMesh,
-  { size, tileMm, axis = 'z', side = axis === 'y' ? -1 : 1, center = [0, 0], up = [0, 0, 1] }: MaskProjection,
+  {
+    size,
+    tileMm,
+    axis = 'z',
+    side = axis === 'y' ? -1 : 1,
+    center = [0, 0],
+    up = [0, 0, 1],
+    retainDepth,
+  }: MaskProjection,
 ): ProjectedMasks {
   if (!Number.isInteger(size) || size < 16 || size > 1024 || !(tileMm > 0) || !Number.isFinite(tileMm))
     throw Error('Use 16 to 1024 pixels and a positive projection width in millimetres.')
@@ -109,9 +124,10 @@ export function projectMasks(
   const maps = heightMasks(chart, size, tileMm, [up[right] * sign, up[vertical], up[depth] * side])
   for (let i = 0; i < pixels; i++)
     if (!coverage[i]) {
+      chart[i] = -Infinity
       maps.edge[i] = maps.cavity[i] = maps.exposure[i] = maps.up[i] = 0
       maps.normal[4 * i] = maps.normal[4 * i + 1] = 128
       maps.normal[4 * i + 2] = 255
     }
-  return { ...maps, coverage }
+  return { ...maps, coverage, ...(retainDepth ? { depthMm: chart } : {}) }
 }

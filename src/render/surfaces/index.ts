@@ -12,7 +12,7 @@ import { geometryRegions } from '../../geometry/regions'
 import { sceneMeshLimits } from '../../geometry/limits'
 import { creaseOf, shade, type NormalSet } from './shading'
 import { loadTexture, maxTexturePixels, textureView, type ReadImage } from './images'
-import { finishChannels } from '../../finishes/types'
+import { generatedChannels, usesAtlas } from '../../finishes/types'
 import { factors, makeTextures, normalizedSurface, substrateKey } from './procedural'
 import { createFinish, textureSlots, type FinishMaps } from './material'
 import { chartKey, project, textureTransform, type Chart, type MappingInfo } from './projection'
@@ -127,13 +127,14 @@ export class SurfacePool {
     }
     if (recipe.procedural) {
       const signature = 'local/' + substrateKey(recipe, maps, model)
-      const keys = finishChannels.map((k) => signature + '/' + k)
+      const channels = generatedChannels(recipe)
+      const keys = channels.map((k) => signature + '/' + k)
       const mirror = recipe.mapping?.mirror
       const size = recipe.procedural.resolution ?? 256
       const upload = keys.map((key) => key + (mirror ? '/mirror' : '/repeat'))
       for (const key of upload) {
         if (this.uploads.has(key)) continue
-        this.pixels += size * size
+        this.pixels += size * size * (usesAtlas(recipe) ? 6 : 1)
         if (this.pixels > maxTexturePixels)
           throw Error(
             'Generated surfaces exceed 50,331,648 pixels. Reuse shared recipes, reduce tile resolution or use tiled weathering.',
@@ -144,7 +145,7 @@ export class SurfacePool {
       const images = found.every(Boolean)
         ? (found as T.DataTexture[])
         : await makeTextures(recipe, maps, signal, model)
-      finishChannels.forEach((channel, i) => {
+      channels.forEach((channel, i) => {
         const image = images[i]
         this.images.set(keys[i], image)
         const key = upload[i] + '/' + matrix.elements.join(',')

@@ -11,6 +11,9 @@ import {
 import { resolvedRegions, usedMaterials, regionMaterial, palette } from '../src/core/materials'
 import { impact } from '../src/core/impact'
 import { shadeGeometry } from '../src/render/surfaces/shading'
+import { project, textureTransform } from '../src/render/surfaces/projection'
+import { makeTextures } from '../src/render/surfaces/procedural'
+import { joinCharts } from '../src/render/surfaces/join'
 import { readRegions, prepareRegions } from '../src/geometry/regions'
 import { sourceIndex } from '../src/geometry/patches'
 import { snapshot, restoreSnapshot } from '../src/render/snapshot'
@@ -259,6 +262,87 @@ it('shares generated channel data, refreshes on seed edits, preserves the clean 
   } finally {
     model.dispose()
   }
+})
+it('centres signed box charts in local millimetres and aligns colour, emission and alpha on all six faces', async () => {
+  const owner = new T.Group(),
+    part = new T.Group()
+  owner.add(part)
+  owner.rotation.x = 1.36
+  const mesh = new T.Mesh(new T.BoxGeometry(16, 12, 8), new T.MeshStandardMaterial())
+  mesh.position.set(123, -311, 79)
+  part.add(mesh)
+  owner.updateMatrixWorld(true)
+  const mapping = { mode: 'box' as const, reliefMask: true, size: [20, 20] as [number, number] }
+  const chart = await project(part, mapping, signal, 1048576)
+  const uv = (chart.model.children[0] as T.Mesh).geometry.attributes.uv
+  const normal = (chart.model.children[0] as T.Mesh).geometry.attributes.normal
+  const seen = new Set()
+  for (let i = 0; i < uv.count; i++) {
+    const side = Math.floor(uv.getY(i) * 2) * 3 + Math.floor(uv.getX(i) * 3)
+    const n = new T.Vector3().fromBufferAttribute(normal, i)
+    expect(side).toBe(n.z > 0 ? 0 : n.z < 0 ? 1 : n.x > 0 ? 2 : n.x < 0 ? 3 : n.y > 0 ? 4 : 5)
+    seen.add(side)
+  }
+  expect(seen.size).toBe(6)
+  expect(textureTransform(chart, mapping).matrix.equals(new T.Matrix3())).toBe(true)
+  await expect(project(part, { ...mapping, size: [16, 16] }, signal, 1048576)).rejects.toThrow('17.28 mm')
+  const data = new Uint8Array(4 * 4 * 4)
+  for (let i = 0; i < data.length; i++) data[i] = i
+  const image = new T.DataTexture(data, 4, 4)
+  const maps = await makeTextures(
+    {
+      color: '#995533',
+      metalness: 0.2,
+      roughness: 0.5,
+      mapping,
+      procedural: { kind: 'paintedSteel', resolution: 128, weather: { style: 'abandoned' } },
+      maps: { emissive: 'source', opacity: 'source' },
+    },
+    { emissive: image, opacity: image },
+    signal,
+    part,
+  )
+  expect(maps).toHaveLength(7)
+  expect(maps[5].colorSpace).toBe(T.SRGBColorSpace)
+  expect(maps[6].colorSpace).toBe(T.NoColorSpace)
+  for (const t of maps) expect([t.image.width, t.image.height]).toEqual([384, 256])
+  for (const t of maps.slice(5))
+    for (let i = 0; i < 6; i++) {
+      const start = (Math.floor(i / 3) * 384 * 128 + (i % 3) * 128) * 4
+      expect(t.image.data![start + 2]).toBe(2)
+      expect(t.image.data![start + (127 * 384 + 127) * 4 + 2]).toBe(62)
+    }
+  // The local Z+ face catches different levels of dust than its underside.
+  const packed = maps[0].image.data!
+  let different = 0
+  for (let y = 32; y < 96; y++)
+    for (let x = 32; x < 96; x++) {
+      const i = 4 * (384 * y + x)
+      if (packed[i] !== packed[i + 128 * 4]) different++
+    }
+  expect(different).toBeGreaterThan(1000)
+  chart.dispose()
+  for (const t of [...maps, image, mesh.geometry, mesh.material]) t.dispose()
+})
+it('blends matching inclined faces, protects foreground occluders and preserves unshared steps', async () => {
+  const size = 32
+  const faces = Array.from({ length: 6 }, () => new Float32Array(size ** 2).fill(-Infinity))
+  const color = new Uint8Array(4 * 6 * size ** 2)
+  // Plane x+y=10. View X+ has u=y and view Y+ has u=-x.
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      faces[2][y * size + x] = 10 - (x - 15.5)
+      faces[4][y * size + x] = 10 + (x - 15.5) + (y < 7 ? 5 : 0)
+      color[4 * ((y + size) * size * 3 + size + x)] = 200
+    }
+  const pixel = (x: number, y: number) => color[4 * (y * size * 3 + 2 * size + x)]
+  await joinCharts(faces, [color], size, 32, signal)
+  expect(pixel(20, 15)).toBe(100)
+  expect(pixel(20, 3)).toBe(0)
+  expect(pixel(20, 6)).toBe(0)
+  const ac = new AbortController()
+  ac.abort()
+  await expect(joinCharts(faces, [color], size, 32, ac.signal)).rejects.toMatchObject({ name: 'AbortError' })
 })
 it('welds render normals across UV seams within a crease without rounding positions or eroding end caps', async () => {
   const original = new T.CylinderGeometry(12, 12, 16, 16, 1)

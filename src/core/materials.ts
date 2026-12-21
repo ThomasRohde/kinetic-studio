@@ -84,16 +84,32 @@ function register(table: Table, m: Named) {
   if (!old) table.set(m.shared, m)
 }
 
+export function nodeRegions(n: SceneNode) {
+  try {
+    return geometryRegions(n.geometry ?? undefined)
+  } catch (error) {
+    if (error instanceof GeometryFailure)
+      throw new SceneError('geometry', error.message, { nodeId: n.id, issues: error.issues })
+    throw error
+  }
+}
 export function checkMaterials(doc: SceneDocument, imageIds: Set<string>) {
   const table: Table = new Map()
   function checkMaps(m: Material, name: string) {
     if (m.mapping?.reliefMask) {
       const { mode, rotation, mirror, size } = m.mapping
-      if (!m.procedural || mode !== 'planar' || rotation || mirror || (size && size[0] !== size[1]))
+      if (
+        !m.procedural ||
+        (mode !== 'planar' && mode !== 'box') ||
+        rotation ||
+        mirror ||
+        (size && size[0] !== size[1]) ||
+        (mode === 'box' && m.mapping.offset?.some((v) => v !== 0))
+      )
         invalid(
           'Projected weathering on “' +
             name +
-            '” needs a procedural finish and a square planar tile without rotation or mirroring.',
+            '” needs a procedural finish and square planar or box mapping without rotation or mirroring. Box charts are centred automatically.',
         )
     }
     for (const id of Object.values(m.maps ?? {}))
@@ -121,25 +137,36 @@ export function checkMaterials(doc: SceneDocument, imageIds: Set<string>) {
             part +
             '. Reassign the region first.',
         )
-    try {
-      for (const { id, line, offset } of geometryRegions(n.geometry ?? undefined))
-        if (!table.has(id))
-          throw new SceneError(
-            'invalid',
-            'Material “' +
-              id +
-              '” is missing or still in use in “' +
-              n.id +
-              '” on line ' +
-              line +
-              '. Define it or change the mat() reference first.',
-            { nodeId: n.id, materialId: id, line, offset },
-          )
-    } catch (error) {
-      if (error instanceof GeometryFailure)
-        throw new SceneError('geometry', error.message, { nodeId: n.id, issues: error.issues })
-      throw error
-    }
+    for (const { id, line, column, offset, end } of nodeRegions(n))
+      if (!table.has(id))
+        throw new SceneError(
+          'invalid',
+          'Material “' +
+            id +
+            '” is missing or still in use in “' +
+            n.id +
+            '” on line ' +
+            line +
+            '. Define it or change the mat() reference first.',
+          {
+            nodeId: n.id,
+            materialId: id,
+            line,
+            offset,
+            issues: [
+              {
+                severity: 'error',
+                code: 'missing_material',
+                line,
+                column,
+                offset,
+                end,
+                message: 'Unknown project material “' + id + '”.',
+                repair: 'Choose an existing shared material or define it before assigning it here.',
+              },
+            ],
+          },
+        )
     if (n.mirror && !n.geometry && !n.sourceId)
       invalid('Mirror a solid or instance. Group “' + n.id + '” has no geometry.')
     if (n.inheritMaterial && (!n.sourceId || n.materialId || n.material))

@@ -6,6 +6,7 @@ import { machined } from './finish'
 import { evaluate, worldMatrices } from '../core/motion'
 import { interruptible } from '../core/interrupt'
 import { SceneError } from '../core/errors'
+import { geometryIssues } from '../geometry/protocol'
 import { sceneMeshLimits } from '../geometry/limits'
 import { localMeshes } from './snapshot'
 import {
@@ -193,6 +194,7 @@ export class Assembly {
       for (const asset of staged.values()) disposeAsset(asset)
       staged.clear()
     }
+    let subject: string | undefined
     try {
       let geometryBytes = 0,
         triangles = 0
@@ -200,6 +202,7 @@ export class Assembly {
       surfaces.preflight(nodes)
       let when = performance.now()
       for (const node of nodes) {
+        subject = node.id
         if (performance.now() - when > 14) {
           await new Promise<void>((resolve) => setTimeout(resolve, 0))
           signal.throwIfAborted()
@@ -247,6 +250,18 @@ export class Assembly {
       }
     } catch (error) {
       cleanup()
+      if (subject && !signal.aborted) {
+        if (error instanceof SceneError)
+          throw new SceneError(error.code, error.message, { nodeId: subject, ...error.details })
+        if (error instanceof Error && error.name !== 'AbortError') {
+          const issues = geometryIssues(error)
+          throw new SceneError(
+            /memory|exceeds|too many|limit/i.test(error.message) ? 'resource_limit' : 'geometry',
+            error.message,
+            { nodeId: subject, ...(issues ? { issues } : {}) },
+          )
+        }
+      }
       throw error
     }
     return {

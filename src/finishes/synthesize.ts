@@ -86,11 +86,13 @@ function finishRow(target: Tile, input: FinishInput, height: Uint8Array, amount:
 export function* buildFinish(recipe: Procedural, input: FinishInput = {}): Generator<void, FinishResult> {
   const parsed = proceduralSchema.parse(recipe)
   const size = input.size ?? parsed.resolution ?? 256
+  let depthMm: Float32Array<ArrayBuffer> | undefined
   if (input.projection) {
     const masks = projectMasks(input.projection.mesh, { ...input.projection.options, size })
-    if (!masks.coverage.some(Boolean))
+    if (!input.projection.options.allowEmpty && !masks.coverage.some(Boolean))
       throw Error('The weathering tile misses the component. Increase its size or adjust the offset.')
     const { edge, cavity, exposure, up, coverage } = masks
+    depthMm = masks.depthMm
     input = { ...input, edge, cavity, exposure, up, coverage }
   }
   validateFinishInput(input, size)
@@ -119,7 +121,13 @@ export function* buildFinish(recipe: Procedural, input: FinishInput = {}): Gener
       if (source && (key === 'ao' || input[key] === 1)) target.maps[key].set(source)
     }
   }
-  return { size, maps: target.maps, height, thumbnail: previewFinish(target) }
+  return {
+    size,
+    maps: target.maps,
+    height,
+    thumbnail: previewFinish(target),
+    ...(depthMm ? { depthMm } : {}),
+  }
 }
 
 export function synthesizeFinish(recipe: Procedural, input?: FinishInput): FinishResult {

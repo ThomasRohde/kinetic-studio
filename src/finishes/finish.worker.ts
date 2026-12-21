@@ -9,7 +9,12 @@ onmessage = ({ data: { recipe, input } }: MessageEvent<FinishRequest>) => {
     const result = synthesizeFinish(recipe, input)
     reply(
       result,
-      [...Object.values(result.maps), result.height, result.thumbnail].map((v) => v.buffer),
+      [
+        ...Object.values(result.maps),
+        result.height,
+        result.thumbnail,
+        ...(result.depthMm ? [result.depthMm] : []),
+      ].map((v) => v.buffer),
     )
   } catch (e) {
     reply({ error: e instanceof Error ? e.message : 'Unable to generate this finish.' })

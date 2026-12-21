@@ -42,7 +42,14 @@ export function chartKey(model: T.Group, mapping?: Mapping) {
   // explicit box projection. Only the units of the tile controls differ.
   const mode = resolvedMode(model, mapping)
   const axis = mode === 'box' || mode === 'uv' ? 'z' : (mapping?.axis ?? 'z')
-  return model.uuid + '/' + mode + '/' + axis
+  return (
+    model.uuid +
+    '/' +
+    mode +
+    '/' +
+    axis +
+    (mode === 'box' && mapping?.reliefMask ? '/atlas/' + mapping.size?.[0] : '')
+  )
 }
 
 /** Texture coordinates start at the top left for glTF and the unflipped
@@ -68,6 +75,7 @@ export function textureTransform(chart: Pick<Chart, 'mode' | 'axis' | 'circumfer
   const mirror = mapping?.mirror ?? false
   const period = mirror ? 2 : 1
   const info: MappingInfo = { mode, axis, fallback, size, offset, rotation, mirror }
+  if (mode === 'box' && mapping?.reliefMask) return { matrix: new T.Matrix3(), info }
   if (circumference) {
     // Crossing the seam must change each texture coordinate by an integer,
     // even for rotated grain. Keep at least one wrap around a small shaft.
@@ -156,6 +164,7 @@ async function projectMesh(
   axis: Axis,
   circumference: number | undefined,
   signal: AbortSignal,
+  atlas?: { center: T.Vector3; span: number },
 ) {
   const g = mesh.geometry as T.BufferGeometry
   const position = g.getAttribute('position'),
@@ -216,7 +225,13 @@ async function projectMesh(
         charts[out] = zone
         if (mode === 'uv') tex.set(uv.getX(id), uv.getY(id))
         else if (side === 6) tex.set((angles[j] + (zone === 7 ? 1 : 0)) * circumference!, -p.z)
-        else planar(tex, p, side)
+        else if (atlas) {
+          planar(tex, p.sub(atlas.center), side)
+          tex.set(
+            (tex.x / atlas.span + 0.5 + (side % 3)) / 3,
+            (tex.y / atlas.span + 0.5 + Math.floor(side / 3)) / 2,
+          )
+        } else planar(tex, p, side)
         tex.toArray(uvs, out * 2)
         positions[out * 3] = position.getX(id)
         positions[out * 3 + 1] = position.getY(id)
@@ -253,6 +268,8 @@ export async function project(
   const mode = resolvedMode(model, mapping)
   const axis = mode === 'box' || mode === 'uv' ? 'z' : (mapping?.axis ?? 'z')
   const circumference = mode === 'cylindrical' ? perimeter(meshes, axis) : undefined
+  const atlas =
+    mode === 'box' && mapping?.reliefMask ? atlasBounds(model, mapping.size?.[0] ?? 50) : undefined
   const owned = new Map<string, T.BufferGeometry>()
   const dispose = () => {
     for (const g of owned.values()) g.dispose()
@@ -268,7 +285,7 @@ export async function project(
       const key = mesh.geometry.uuid + (mode === 'uv' ? '' : mesh.matrixWorld.elements.join(','))
       let geometry = owned.get(key)
       if (!geometry) {
-        geometry = await projectMesh(mesh, mode, axis, circumference, signal)
+        geometry = await projectMesh(mesh, mode, axis, circumference, signal, atlas)
         owned.set(key, geometry)
         bytes += geometryBytes(geometry)
         if (bytes > available)
@@ -282,4 +299,20 @@ export async function project(
     dispose()
     throw e
   }
+}
+/** Six signed projections occupy a 3 × 2 atlas. A minimum border keeps
+ * finite footprints inside their own face when mipmaps are generated. */
+export function atlasBounds(model: T.Group, span: number) {
+  if (model.parent) model = model.clone()
+  model.updateMatrixWorld(true)
+  const bounds = new T.Box3().setFromObject(model, true)
+  const center = bounds.getCenter(new T.Vector3())
+  const extent = Math.max(...bounds.getSize(new T.Vector3()).toArray()) * 1.08
+  if (extent > span + 1e-8)
+    throw Error(
+      'Increase box wear tile size to at least ' +
+        Number((Math.ceil(extent * 1000) / 1000).toPrecision(8)) +
+        ' mm to include all six faces.',
+    )
+  return { center, span }
 }

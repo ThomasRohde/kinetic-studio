@@ -36,6 +36,15 @@ async function smooth(g: T.BufferGeometry, crease: number, signal: AbortSignal) 
     ac = new T.Vector3(),
     normal = new T.Vector3()
   let then = performance.now()
+  // Keep the open-address tables bounded even on a pathological input.
+  let probes = 0
+  const maxProbes = 128 * n + 32768
+  function countProbe() {
+    if (++probes > maxProbes)
+      throw Error(
+        'This mesh has too many coincident edges for automatic smoothing. Use source normals or separate the repeated solids.',
+      )
+  }
   async function pause() {
     await new Promise((resolve) => setTimeout(resolve, 0))
     signal.throwIfAborted()
@@ -54,6 +63,7 @@ async function smooth(g: T.BufferGeometry, crease: number, signal: AbortSignal) 
     let slot = (key ^ (key >>> 16)) & mask
     let id = i
     while (table[slot]) {
+      countProbe()
       const j = table[slot] - 1,
         k = j * 3
       if (x === coords[k] && y === coords[k + 1] && z === coords[k + 2]) {
@@ -100,6 +110,7 @@ async function smooth(g: T.BufferGeometry, crease: number, signal: AbortSignal) 
       const h = hash(Math.min(x, y), Math.max(x, y))
       let slot = (h ^ (h >>> 16)) & mask
       while (table[slot]) {
+        countProbe()
         const left = table[slot] - 1,
           right = next(left)
         if (representative[left] === y && representative[right] === x) {
