@@ -103,7 +103,7 @@ try {
   const hello = await request('initialize', {
     protocolVersion: '2025-11-25',
     capabilities: {},
-    clientInfo: { name: 'kinetic-studio-journey', version: '2.2.0' },
+    clientInfo: { name: 'kinetic-studio-journey', version: '2.3.0' },
   })
   console.log('Ternlet MCP server', hello.serverInfo, hello.protocolVersion)
   assert(hello.capabilities?.tools)
