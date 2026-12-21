@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import { cameraAt } from '../core/motion'
+import { directedCamera } from '../render/preview'
 import { planShots, type captureSchema } from '../render/shots'
 import type { AgentPorts } from './ports'
 
@@ -11,11 +12,10 @@ export async function captureScene(
   const doc = ports.preview?.() ?? ports.store.getSnapshot()
   const live = ports.viewState?.()
   const timeline = ports.timeline?.() ?? { time: 0, explode: undefined }
-  const { poses, ...layout } = planShots(doc, args, live, timeline, ports.diagnostic)
+  const plan = planShots(doc, args, live, timeline, ports.diagnostic)
+  const { poses: _poses, drawing: _drawing, ...layout } = plan
   const first = layout.cells[0]
-  const sampledCamera = doc.motions.some((m) => m.enabled && m.targetId === '$camera')
-    ? cameraAt(doc, first.time)
-    : undefined
+  const sampledCamera = directedCamera(doc) ? cameraAt(doc, first.time) : undefined
   const info = {
     ok: true,
     projectId: doc.id,
@@ -30,7 +30,33 @@ export async function captureScene(
     objects: doc.nodes.length,
     selection: doc.selection.slice(0, 30),
     ...layout,
+    ...(layout.inspection
+      ? {
+          replay: {
+            cameras: layout.cells
+              .slice(0, args.cameras?.length ?? args.views?.length ?? 1)
+              .map((c) => c.camera),
+            lighting: layout.lighting,
+            explode: layout.explode,
+            stage: layout.stage,
+            width: layout.cellWidth,
+            height: layout.cellHeight,
+            columns: layout.columns,
+            times: args.times ?? [first.time],
+            labels: layout.labels,
+          },
+          replayNote: layout.fixedFrame
+            ? 'Use these exact lenses and the same inspection options to compare revisions.'
+            : 'First timestamp lenses only. Use fixedFrame:true for a common series.',
+        }
+      : {}),
   }
+  if (args.estimate)
+    return {
+      ...info,
+      preview: false,
+      tip: 'Workload estimate only. Omit estimate and set inline:true to render.',
+    }
   if (!ports.capture)
     return { ...info, preview: false, tip: 'Viewport capture is unavailable. Use a host screenshot.' }
   if (!args.inline)
@@ -39,7 +65,7 @@ export async function captureScene(
       preview: false,
       tip: 'Use inline:true for PNG-capable clients. Text clients can inspect world and scene_validate.',
     }
-  const image = await ports.capture({ ...layout, poses }, signal)
+  const image = await ports.capture(plan, signal)
   signal.throwIfAborted()
   const url = typeof image === 'string' ? image : image.url
   if (!url.startsWith('data:image/png;base64,') || url.length > 3_800_000)

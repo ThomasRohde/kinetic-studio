@@ -29,6 +29,21 @@ import {
 import { exportFormats, type AgentPorts, type Result, type Tool } from './ports'
 
 const revision = z.number().int().nonnegative()
+// Keep nested lighting, stage and replay descriptors behind the perception
+// topic, as for geometry and motion. Full validation precedes capture.
+const captureFields = captureSchema.extend({
+  inspection: z
+    .looseObject({
+      mode: captureSchema.shape.inspection.unwrap().shape.mode,
+      scope: captureSchema.shape.inspection.unwrap().shape.scope,
+      context: captureSchema.shape.inspection.unwrap().shape.context,
+    })
+    .describe('ids, peers, section and datum. See perception.')
+    .optional(),
+  cameras: z.array(z.looseObject({})).min(1).max(12).optional(),
+  lighting: z.looseObject({}).optional(),
+  stage: z.looseObject({}).optional(),
+})
 const target = { projectId: idSchema, revision }
 const commit = {
   ...target,
@@ -761,10 +776,14 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'scene_capture',
-    'Inspect without moving the editor. Set inline for PNG. Choose view or views, time or times, fit and projection. See studio_describe perception.',
+    'Inspect without moving the editor. Request inline PNG or estimate. Isolate, ghost, clip, inspect surfaces and replay a fixed-frame sheet. See studio_describe perception.',
     true,
-    captureSchema,
-    (args, signal) => captureScene(ports, args, signal),
+    captureFields,
+    async (args, signal) => {
+      const request = captureSchema.safeParse(args)
+      if (!request.success) return recovery(request.error, 'scene_capture', args, captureSchema)
+      return captureScene(ports, request.data, signal)
+    },
     ({ inline, views, times }) =>
       !inline ? 'Inspect viewpoint' : views || times ? 'Capture contact sheet' : 'Capture picture',
   )

@@ -260,13 +260,19 @@ export class Viewport {
   viewState = () => {
     const d = this.sample()
     return {
+      stage: (doc: SceneDocument, explode?: number) => {
+        const box = this.model.stage(doc, explode)
+        return box.isEmpty() ? undefined : { min: box.min.toArray(), max: box.max.toArray() }
+      },
       aspect: this.width / this.height,
       following: this.cameraPreview && !this.rig.interacting && directedCamera(d),
       camera: this.rig.interacting ? this.rig.read() : d.camera,
     }
   }
   capture = (plan: ShotPlan, signal: AbortSignal) =>
-    this.photographer.take(plan, this.sample(), signal, true, this.time.explode)
+    this.photographer.take(plan, this.sample(), signal, true, plan.explode ?? undefined)
+  inspectPhoto = (plan: ShotPlan, d: SceneDocument, signal: AbortSignal, explode?: number) =>
+    this.thumbnails.take(plan, d, signal, false, explode)
   still = async (
     width: number,
     signal: AbortSignal,

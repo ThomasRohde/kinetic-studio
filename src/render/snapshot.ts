@@ -113,7 +113,7 @@ function catalog<T extends object, R>(rows: R[], record: (key: T) => R) {
 
 /** Structured clone copies each immutable typed buffer once into the worker.
  * Never transfer a live mesh, sampler or renderer context. */
-export function snapshot(model: Assembly): Snapshot {
+export function snapshot(model: Assembly, include?: ReadonlySet<string>): Snapshot {
   const result: Snapshot = { textures: [], surfaces: [], geometries: [], meshes: [], triangles: 0 }
   const buffers = new Set<ArrayBufferLike>()
   let bytes = 0
@@ -138,10 +138,12 @@ export function snapshot(model: Assembly): Snapshot {
   })
   model.root.traverseVisible((o) => {
     const owner = o.userData.kineticId
+    if (include && !include.has(owner)) return
     const part = typeof owner === 'string' ? model.parts.get(owner) : undefined
     if (!part?.solid) return
     localMeshes(part.solid, (mesh, local) => {
-      if (result.meshes.length >= 24000) invalid('Limit snapshots to 24,000 visible meshes. Hide distant parts.')
+      if (result.meshes.length >= 24000)
+        invalid('Limit snapshots to 24,000 visible meshes. Hide distant parts.')
       result.triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3
       result.meshes.push({
         owner,

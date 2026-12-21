@@ -5,6 +5,8 @@ import { restoreSnapshot, type Snapshot } from './snapshot'
 import type { ShotPlan } from './shots'
 import { LightStage } from './lights'
 import { focusDepth, writeLens } from './lens'
+import { drawInspection, inspectionLighting } from './inspection/draw'
+import { accents } from './inspection/group'
 
 export interface Exposure {
   plan: ShotPlan
@@ -39,7 +41,12 @@ function caption(
   ctx.translate(x + 6, y + 6)
   ctx.font = '600 ' + Math.round(h * 0.54) + 'px system-ui, sans-serif'
   ctx.textBaseline = 'middle'
-  const text = view.toUpperCase() + '   ' + Number(time.toFixed(5)) + ' s'
+  const text =
+    view.toUpperCase() +
+    '   ' +
+    Number(time.toFixed(5)) +
+    ' s' +
+    (plan.drawing ? '   /   ' + plan.drawing.mode : '')
   const w = Math.min(plan.cellWidth - 12, Math.ceil(ctx.measureText(text).width) + 19)
   ctx.fillStyle = 'rgba(10,14,20,.78)'
   ctx.fillRect(0, 0, w, h)
@@ -47,6 +54,31 @@ function caption(
   ctx.fillRect(0, 0, 2, h)
   ctx.fillStyle = '#f6fafc'
   ctx.fillText(text, 9, h * 0.53, w - 17)
+  const d = plan.drawing
+  const items: { name: string; color: string }[] = []
+  if (d?.mode === 'materials') items.push(...plan.inspection!.materials)
+  if (d?.mode === 'highlight' || d?.mode === 'clearance') {
+    items.push({ name: 'Focus', color: accents.focus })
+    if (d.secondary.size) items.push({ name: 'Peer', color: accents.peer })
+  }
+  if (d?.datum) items.push({ name: 'Datum', color: accents.datum })
+  if (d?.section) items.push({ name: 'Cut', color: accents.cut })
+  if (items.length && plan.cellHeight >= 120) {
+    ctx.translate(0, plan.cellHeight - h - 12)
+    let remaining = plan.cellWidth - 12
+    for (const entry of items.slice(0, 6)) {
+      const length = Math.min(remaining, Math.ceil(ctx.measureText(entry.name).width) + h + 10)
+      if (length < h + 38) break
+      ctx.fillStyle = 'rgba(10,14,20,.84)'
+      ctx.fillRect(0, 0, length, h)
+      ctx.fillStyle = entry.color
+      ctx.fillRect(h * 0.25, h * 0.25, h * 0.5, h * 0.5)
+      ctx.fillStyle = '#f6fafc'
+      ctx.fillText(entry.name, h, h * 0.53, length - h - 7)
+      ctx.translate(length + 2, 0)
+      remaining -= length + 2
+    }
+  }
   ctx.restore()
 }
 
@@ -79,6 +111,7 @@ export class PhotoStudio {
     if (!this.model) throw Error('Missing capture model. Retry the picture.')
     if (this.canvas.width !== w || this.canvas.height !== h) this.renderer.setSize(w, h, false)
     this.lights.preview(quality === 'draft' ? 2 : quality === 'standard' ? 1 : 0)
+    lighting = inspectionLighting(plan.drawing, lighting)
     this.lights.update(lighting, stage ? boxOf(stage) : new T.Box3())
     // Keep GPU readback separate from PNG compression. Blink's direct
     // WebGL OffscreenCanvas.convertToBlob can wait several extra frames.
@@ -93,26 +126,32 @@ export class PhotoStudio {
       ctx.fillRect(0, 0, plan.width, plan.height)
     }
     let last: number | undefined
-    for (const [i, cell] of plan.cells.entries()) {
-      signal?.throwIfAborted()
-      if (last !== cell.time) {
-        this.model.pose(plan.poses.get(cell.time)!)
-        this.renderer.shadowMap.needsUpdate = true
-        last = cell.time
+    const inspection = plan.drawing ? drawInspection(this.renderer, this.model, plan.drawing) : undefined
+    try {
+      for (const [i, cell] of plan.cells.entries()) {
+        signal?.throwIfAborted()
+        if (last !== cell.time) {
+          this.model.pose(plan.poses.get(cell.time)!)
+          inspection?.pose()
+          this.renderer.shadowMap.needsUpdate = true
+          last = cell.time
+        }
+        const camera = cell.camera.projection === 'perspective' ? this.perspective : this.ortho
+        writeLens(camera, cell.camera, w / h)
+        focusDepth(camera, this.model.root, camera.position.distanceTo(new T.Vector3(...cell.camera.target)))
+        this.lights.render(camera)
+        if (this.renderer.getContext().isContextLost())
+          throw Error('Capture context lost. Try fewer views or smaller pictures.')
+        if (ctx) {
+          ctx.drawImage(this.canvas, cell.x, cell.y)
+          if (plan.labels) caption(ctx, plan, i)
+        }
+        if (i + 1 < plan.cells.length) await new Promise((r) => setTimeout(r, 0))
       }
-      const camera = cell.camera.projection === 'perspective' ? this.perspective : this.ortho
-      writeLens(camera, cell.camera, w / h)
-      focusDepth(camera, this.model.root, camera.position.distanceTo(new T.Vector3(...cell.camera.target)))
-      this.lights.render(camera)
-      if (this.renderer.getContext().isContextLost())
-        throw Error('Capture context lost. Try fewer views or smaller pictures.')
-      if (ctx) {
-        ctx.drawImage(this.canvas, cell.x, cell.y)
-        if (plan.labels) caption(ctx, plan, i)
-      }
-      if (i + 1 < plan.cells.length) await new Promise((r) => setTimeout(r, 0))
+      return await encode(sheet ?? this.canvas)
+    } finally {
+      inspection?.restore()
     }
-    return encode(sheet ?? this.canvas)
   }
   dispose() {
     this.model?.dispose()

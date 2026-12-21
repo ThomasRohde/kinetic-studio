@@ -27,6 +27,7 @@ export class Photographer {
   private worker?: Worker
   private local?: PhotoStudio
   private loaded = -1
+  private scope = ''
   private triangles = 0
   private idle?: ReturnType<typeof setTimeout>
   private active?: AbortController
@@ -88,7 +89,15 @@ export class Photographer {
     clearTimeout(this.idle)
     try {
       const generation = this.model.generation
-      const model = this.loaded === generation ? undefined : snapshot(this.model)
+      const selected =
+        plan.drawing?.context === 'hide'
+          ? new Set([...plan.drawing.primary, ...plan.drawing.secondary])
+          : undefined
+      const scope = selected ? JSON.stringify([...selected]) : ''
+      if (plan.workload && !plan.workload.feasible)
+        throw new SceneError('resource_limit', plan.workload.blockers[0], { workload: plan.workload })
+      const model =
+        this.loaded === generation && this.scope === scope ? undefined : snapshot(this.model, selected)
       if (model) this.triangles = model.triangles
       if (this.triangles * plan.cells.length > 18000000)
         invalid(
@@ -98,9 +107,9 @@ export class Photographer {
       const request: Exposure = {
         plan,
         model,
-        lighting: d.lighting,
+        lighting: plan.lighting ?? d.lighting,
         quality,
-        stage: box.isEmpty() ? undefined : { min: box.min.toArray(), max: box.max.toArray() },
+        stage: plan.stage ?? (box.isEmpty() ? undefined : { min: box.min.toArray(), max: box.max.toArray() }),
       }
       // Creating a second WebGL context can stall the shared GPU even in a
       // worker. Preserve this exact snapshot, but let a moving hand finish
@@ -130,6 +139,7 @@ export class Photographer {
         image = await this.local.expose(request, signal)
       }
       this.loaded = generation
+      this.scope = scope
       signal.throwIfAborted()
       const url = inline ? await dataURL(image, signal) : ''
       return { image, url, renderer: this.fallback ? 'detached' : 'worker' }

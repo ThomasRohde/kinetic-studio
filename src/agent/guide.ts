@@ -204,6 +204,14 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'perception':
       return {
+        replayInputs:
+          'cameras is 1–12 exact lenses. Each has position and target XYZ in mm, projection perspective or orthographic and fov 5–150. stage uses min and max XYZ. lighting requires intensity 0–20, azimuth in degrees, background hex and shadows boolean. Copy scene_inspect lighting to retain optional environment and quality fields. explode 0–1 overrides the live amount. null evaluates authored tracks. Omit to use the current setting.',
+        inspection:
+          'Optional inspection selects a temporary render mode. ids is an array of solid or group IDs, or "selection". Omit for all visible solids. scope nodes is literal. subtrees (default) includes children. linked also includes source and variants, driven follows enabled downstream drivers, mechanism includes their inputs. Hidden branches stay hidden. context hide, ghost or show. ghostOpacity 0.015 to 0.65.',
+        modes:
+          'shaded, wireframe, shadedWire, materials (ID colors), normals (view-space), clay, highlight, clearance. For clearance use ids and peers, or datum:{normal:[0,0,1],offsetMm:0}. This colors the two groups. Use scene_validate or production validation for numbers. For an open section add section:{normal:[0,-1,0],offsetMm:0} inside inspection. Keep dot(unit normal, world XYZ) >= offsetMm. Cut contours are rose.',
+        compare:
+          'For times and views use fixedFrame:true to hold the first lens per angle and fit the union at all sampled times. This defaults on with inspection. Supply both dimensions. Repeat the returned replay with identical inspection across edits. It fixes cameras and lighting. stage optionally locks floor and light bounds. estimate:true skips PNG. Metadata lists candidate targets before clipping and occlusion, with material assignments and sampling limits.',
         inspect:
           'Use scene_capture with inline:true only in clients that can display PNG blocks. Otherwise omit inline for camera metadata and use scene_inspect world or scene_validate. Never paste binary data into chat.',
         framing:
@@ -213,6 +221,22 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         limits:
           'Widths and heights are per cell, 128 to 2048 px. At most 12 cells, 4096 px per side and 4,194,304 px overall. Times are outermost, then views. Use smaller cells if the inline budget is exceeded.',
         examples: [
+          {
+            inspection: { ids: 'selection', mode: 'shadedWire', scope: 'subtrees', context: 'ghost' },
+            view: 'iso',
+            width: 720,
+            height: 540,
+            labels: true,
+            inline: true,
+          },
+          {
+            inspection: { mode: 'materials', section: { normal: [0, 1, 0], offsetMm: 0 } },
+            views: ['front', 'iso'],
+            width: 420,
+            height: 340,
+            labels: true,
+            inline: true,
+          },
           { views: ['iso', 'front', 'top', 'right'], width: 384, height: 288, columns: 2, inline: true },
           {
             times: [0, 1.5, 3],
