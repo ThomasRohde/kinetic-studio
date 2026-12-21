@@ -209,11 +209,71 @@ function arc(station: Station, index: number, exit: Vector3, segments: number, i
   info.points.push(exit)
 }
 
+// Centripetal Catmull–Rom, expressed per span as a Hermite cubic. The
+// endpoint derivatives follow the socket leads. Display resolution never
+// changes the integral used to drive a reel or the sampled bend estimate.
+function smoothHose(stations: Station[], segments: number, info: Route) {
+  const points = stations.map((s) => s.position)
+  const deltas = points.slice(1).map((p, i) => p.clone().sub(points[i]))
+  const dt = deltas.map((d) => Math.sqrt(d.length()))
+  const slopes = points.map((_, i) => {
+    if (i === 0) return deltas[0].clone().divideScalar(dt[0])
+    if (i === deltas.length) return deltas[i - 1].clone().divideScalar(dt[i - 1])
+    const a = dt[i - 1],
+      b = dt[i]
+    const slope = deltas[i - 1]
+      .clone()
+      .multiplyScalar(b / a)
+      .addScaledVector(deltas[i], a / b)
+      .divideScalar(a + b)
+    if (slope.length() <= epsilon * Math.min(a, b))
+      throw new RoutingError('Hose reverses at guide ' + i + '. Offset the return path.')
+    return slope
+  })
+  const v = new Vector3(),
+    w = new Vector3()
+  const steps = 32
+  for (const [i, d] of deltas.entries()) {
+    const v0 = slopes[i].clone().multiplyScalar(dt[i])
+    const v1 = slopes[i + 1].clone().multiplyScalar(dt[i])
+    const a = v0.clone().add(v1).addScaledVector(d, -2)
+    const b = d.clone().multiplyScalar(3).addScaledVector(v0, -2).sub(v1)
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps
+      v.copy(v0)
+        .addScaledVector(b, 2 * t)
+        .addScaledVector(a, 3 * t * t)
+      const speed = v.length()
+      if (speed <= 1e-12)
+        throw new RoutingError('Collapsed smooth span ' + (i + 1) + '. Spread out the guide points.')
+      const turn = w
+        .copy(b)
+        .multiplyScalar(2)
+        .addScaledVector(a, 6 * t)
+        .cross(v)
+        .length()
+      if (turn > 1e-12 * speed * speed) info.bend = Math.min(info.bend ?? Infinity, speed ** 3 / turn)
+      info.length += (speed * (k === 0 || k === steps ? 1 : k % 2 ? 4 : 2)) / (3 * steps)
+    }
+    for (let k = 1; k < segments; k++) {
+      const t = k / segments
+      info.points.push(
+        points[i]
+          .clone()
+          .addScaledVector(v0, t)
+          .addScaledVector(b, t * t)
+          .addScaledVector(a, t * t * t),
+      )
+    }
+    info.points.push(points[i + 1])
+  }
+}
+
 export function routeCable(c: Cable, stations: Station[]): Route {
   if (stations.length !== c.via.length + 2)
     throw new RoutingError('Every route station must resolve to one point.')
   const spans = stations.slice(0, -1).map((a, i) => tangent(a, stations[i + 1], i))
-  if (!c.sag && !c.slack) checkLanes(stations, spans)
+  if (!c.sag && !c.slack && !c.smooth) checkLanes(stations, spans)
   const straight = spans.reduce((sum, s) => sum + s.start.distanceTo(s.end), 0)
   const info: Route = {
     points: [spans[0].start],
@@ -222,26 +282,31 @@ export function routeCable(c: Cable, stations: Station[]): Route {
     sampledLength: 0,
     length: 0,
   }
-  for (const [i, { start, end }] of spans.entries()) {
-    const length = end.distanceTo(start)
-    if (stations[i].wheel) arc(stations[i], i, start, c.segments, info)
-    else if (i) {
-      const a = info.points.at(-1)!.clone().sub(info.points.at(-2)!).normalize()
-      const b = end.clone().sub(start).normalize()
-      if (a.dot(b) < 1 - 1e-6) info.bend = 0
+  if (c.smooth) smoothHose(stations, c.segments, info)
+  else
+    for (const [i, { start, end }] of spans.entries()) {
+      const length = end.distanceTo(start)
+      if (stations[i].wheel) arc(stations[i], i, start, c.segments, info)
+      else if (i) {
+        const a = info.points.at(-1)!.clone().sub(info.points.at(-2)!).normalize()
+        const b = end.clone().sub(start).normalize()
+        if (a.dot(b) < 1 - 1e-6) info.bend = 0
+      }
+      if (c.sag || c.slack) freeSpan(start, end, c.segments, c.sag, (c.slack * length) / straight, info)
+      else {
+        info.points.push(end)
+        info.length += length
+      }
     }
-    if (c.sag || c.slack) freeSpan(start, end, c.segments, c.sag, (c.slack * length) / straight, info)
-    else {
-      info.points.push(end)
-      info.length += length
-    }
-  }
   for (let i = 1; i < info.points.length; i++)
     info.sampledLength += info.points[i].distanceTo(info.points[i - 1])
   if (c.minBend && info.bend !== undefined && info.bend < c.minBend)
     info.warnings.push(
-      `Bend ${+info.bend.toFixed(3)} mm below ${c.minBend} mm. Add a larger pulley or reduce sag.`,
+      `Bend ${+info.bend.toFixed(3)} mm below ${c.minBend} mm. ` +
+        (c.smooth ? 'Spread out the hose guides.' : 'Add a larger pulley or reduce sag.'),
     )
+  if (c.smooth && info.bend !== undefined && info.bend <= c.radius)
+    info.warnings.push('The bend is tighter than the hose radius. Move the guides apart.')
   if (info.length - info.sampledLength > 0.001 * info.length)
     info.warnings.push(
       'Arc chord error exceeds 0.1% of route length. Increase segments for a closer surface.',

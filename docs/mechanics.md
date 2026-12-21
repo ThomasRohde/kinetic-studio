@@ -152,6 +152,10 @@ Send this array as the `commands` field of one fresh-scene transaction. The mark
 
 **Cable** routes a centerline through up to 16 ordered guides. Each free straight span uses one link. A prescribed sag or slack span uses 4–64 links per interval. Sag sets the displacement at the midpoint of a parabola in the span's downward normal direction. Slack distributes extra length by straight span length and solves the drop against the rendered chords. For a vertical span the plane is ambiguous, so the solver uses local X with a warning. Specify sag or slack individually. Pulleys require a taut run. A separate service loop can be slack.
 
+**Hose** under Shape sets `smooth:true`. A centripetal Catmull–Rom curve passes through each moving point guide. Place the first and last guides along the socket axes to aim the hose. Moving the guides can change the total length. Treat it as a variable-length geometric connection. A fixed amount of hose, contact, tension, strain and self-collision are outside this model. Use separate routes for pulleys, sag or slack. Coincident anchors and exact internal reversals are errors. Check the bend reading across the movement, particularly with close guides.
+
+Hose length is integrated from the curve speed with 32 Simpson subintervals per span, independently of display segments. Minimum radius is sampled from the first two derivatives at those same stations, including both sides of each interior guide. A local minimum between stations can be smaller. The solver warns if this estimate reaches the hose radius, or falls below a specified minimum. Increase segments when the rendered chord sum is too short. Keep (guide count + 1) × segments at or below 192.
+
 ### Pitch circles and winding
 
 - Specify each pulley by center, pitch radius and wrap as seen looking along the axis toward the center from its positive end. The axis is expressed in the center's frame and defaults to the socket axis or +Z. Pitch radius runs to the cable centerline. The winding radius also runs to the cable centerline.

@@ -115,6 +115,7 @@ const cable = z.strictObject({
   to: pointSchema,
   radius: z.number().min(0.01).max(100_000).default(1),
   segments: z.int().min(4).max(64).default(16),
+  smooth: z.literal(true).optional(),
   sag: z.number().min(0).max(1e8).default(0),
   slack: z.number().min(0).max(1e8).default(0),
   minBend: length.optional(),

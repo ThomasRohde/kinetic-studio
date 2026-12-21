@@ -252,7 +252,7 @@ export function mechanicsGuide() {
     tether:
       'Set from, to and a targetId aligned along forward (+X). Add rodId at the opposite pin with geometry extending backward along rodForward (defaults to forward). minimum and maximum clamp travel in world mm. restLength sets zero stroke or fixes the length of a brace without a rod. No housing scale changes.',
     cable:
-      'Use a separate, uniformly scaled group for targetId. Provide from, to and optional via of up to 16 ordered points or pulleys. Set radius, materialId, minBend, segments (4–64 per curve). sag is a midspan drop. slack is extra length. Choose only one, without pulleys. Generated closed links and joints are owned by the cable. Maximum 192 links.',
+      'Use a separate, uniformly scaled group for targetId. Provide from, to and optional via of up to 16 ordered points or pulleys. Set radius, materialId, minBend, segments (4–64 per curve). sag is a midspan drop. slack is extra length. smooth:true runs a variable-length hose through all point guides, with continuous tangents and sampled bend guidance. Choose only one, without pulleys. Generated closed links and joints are owned by the cable. Maximum 192 links.',
     reeving:
       'A pulley needs center, radius, wrap (cw or ccw viewed from positive axis). Supply axis in the center frame or use the socket axis. Support covers taut coplanar runs over disjoint circles with parallel or antiparallel axes. Add a plain guide between planes. Keep the center independent of the spinning shaft and the cable endpoint independent of the drum.',
     rotation:

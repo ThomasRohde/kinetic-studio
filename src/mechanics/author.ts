@@ -14,7 +14,7 @@ import {
  * its own fixed resolution. Joint caps fill the outside of every bend. */
 export function linkCount(c: Cable) {
   const wheels = c.via.filter((v) => 'center' in v).length
-  const count = (c.via.length + 1) * (c.sag || c.slack ? c.segments : 1) + wheels * c.segments
+  const count = (c.via.length + 1) * (c.sag || c.slack || c.smooth ? c.segments : 1) + wheels * c.segments
   if (count > MAX_CABLE_LINKS)
     invalid(
       `Cable "${c.id}" needs ${count} links. Use fewer guides or reduce segments to fit ${MAX_CABLE_LINKS}.`,

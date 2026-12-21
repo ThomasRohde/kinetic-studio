@@ -456,6 +456,97 @@ describe('tether and cable kinematics', () => {
       expect(next.selection).toEqual([])
     }
   })
+  it('interpolates moving socket centers with continuous tangents and a resolution independent drum length', () => {
+    const makeHose = (segments: number) =>
+      make(
+        create('line'),
+        create('plug', { position: [20, 20, 3] }),
+        create('drum'),
+        {
+          op: 'motion',
+          motion: {
+            id: 'lift',
+            targetId: 'plug',
+            kind: 'oscillate',
+            axis: 'z',
+            property: 'position',
+            amplitude: 7,
+            frequency: 0.5,
+          },
+        },
+        bind({
+          kind: 'cable',
+          targetId: 'line',
+          id: 'hose',
+          smooth: true,
+          radius: 0.4,
+          from: [0, 0, 0],
+          to: [60, 14, 18],
+          segments,
+          via: [{ nodeId: 'plug' }, [40, 14, 6]],
+          winch: { targetId: 'drum', axis: 'x', radius: 8, referenceLength: 90 },
+        }),
+      )
+    const low = makeHose(4),
+      high = makeHose(42)
+    const reopened = parseDocument(JSON.parse(serializeDocument(high)))
+    for (const t of [0.5, 2.4, 6, 0]) {
+      const a = sample(low, t),
+        b = sample(high, t)
+      expect(b.minBend).toBeGreaterThan(1)
+      expect(b.length).toBe(a.length)
+      expect(b.drumAngle).toBe(a.drumAngle)
+      expect(b.minBend).toBe(a.minBend)
+      expect(b.sampledLength).toBeGreaterThan(a.sampledLength!)
+      expect(b.sampledLength).toBeCloseTo(b.length!, 1)
+      expect(point(high, 'line.joint041', t)).toEqual(point(high, 'plug', t))
+      const q = point(high, 'line.joint041', t)
+      const v = q
+        .clone()
+        .sub(point(high, 'line.joint040', t))
+        .normalize()
+      expect(v.dot(point(high, 'line.joint042', t).sub(q).normalize())).toBeGreaterThan(0.996)
+      expect(sample(reopened, t)).toEqual(b)
+    }
+    expect(sample(high, 0.5).length).not.toBe(sample(high, 0).length)
+  })
+  it('rejects mixed hose models, reports internal reversals and checks bend guidance', () => {
+    const hose: ConstraintInput = {
+      id: 'bend',
+      kind: 'cable',
+      targetId: 'c',
+      smooth: true,
+      segments: 6,
+      radius: 1,
+      from: [0, 0, 0],
+      to: [20, 0, 0],
+      via: [[10, 10, 0]],
+      minBend: 300,
+    }
+    for (const patch of [
+      { slack: 3 },
+      { sag: 2 },
+      { via: [{ center: [10, 5, 0] as Vec3, radius: 3, wrap: 'cw' as const }] },
+    ])
+      expect(() => make(create('c'), bind({ ...hose, ...patch }))).toThrow(/Smooth hose/)
+    expect(sample(make(create('c'), bind(hose))).messages.join(' ')).toMatch(/hose guides/)
+    const bad = make(create('c'), bind({ ...hose, via: [[40, 0, 0]] }))
+    expect(() => requireMechanicalPose(evaluate(bad, 0), 0)).toThrow(/reverses/)
+    const straight = sample(
+      make(
+        create('c'),
+        bind({
+          ...hose,
+          via: [
+            [4, 0, 0],
+            [16, 0, 0],
+          ],
+        }),
+      ),
+    )
+    expect(straight.status).toBe('ok')
+    expect(straight.length).toBeCloseTo(20, 8)
+  })
   it('exposes impossible routing without inventing a tangent and rejects edited or missing generated solids', () => {
     const doc = suspended()
     const invalid = applyCommands(doc, [{ op: 'update', id: 'head', patch: { position: [120, 0, 0] } }])

@@ -195,6 +195,12 @@ function checkConstraint(c: Constraint, nodes: Map<string, SceneNode>, tracks: M
     }
   }
   if (c.kind === 'cable') {
+    if (c.smooth && (c.sag || c.slack || c.via.some((p) => 'center' in p)))
+      invalid(
+        'Smooth hose "' +
+          c.id +
+          '" requires point guides only. Use separate routes for sag, slack or pulleys.',
+      )
     if (c.sag && c.slack) invalid(`Cable "${c.id}" needs either sag or extra length (slack).`)
     for (const p of c.via) {
       if (!('center' in p)) continue

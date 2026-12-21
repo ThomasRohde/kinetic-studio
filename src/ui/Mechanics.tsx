@@ -423,7 +423,7 @@ function RouteFields({ c, set }: { c: Cable; set: (patch: Partial<Cable>) => voi
     via.splice(i + dir, 0, ...via.splice(i, 1))
     set({ via })
   }
-  const span = c.slack ? 'slack' : c.sag ? 'sag' : 'taut'
+  const span = c.smooth ? 'smooth' : c.slack ? 'slack' : c.sag ? 'sag' : 'taut'
   const w = c.winch
   return (
     <>
@@ -466,7 +466,12 @@ function RouteFields({ c, set }: { c: Cable; set: (patch: Partial<Cable>) => voi
           className="secondary"
           disabled={c.via.length >= 16}
           onClick={() =>
-            set({ via: [...c.via, { center: [30, 0, 30], radius: 10, wrap: 'cw' }], sag: 0, slack: 0 })
+            set({
+              via: [...c.via, { center: [30, 0, 30], radius: 10, wrap: 'cw' }],
+              sag: 0,
+              slack: 0,
+              smooth: undefined,
+            })
           }
         >
           <Plus /> Pulley
@@ -501,10 +506,19 @@ function RouteFields({ c, set }: { c: Cable; set: (patch: Partial<Cable>) => voi
           <Options
             label="Shape"
             value={span}
-            options={{ taut: 'Taut', sag: 'Sag', slack: 'Slack' }}
-            commit={(mode) => set({ sag: mode === 'sag' ? 10 : 0, slack: mode === 'slack' ? 5 : 0 })}
+            options={{ taut: 'Taut', sag: 'Sag', slack: 'Slack', smooth: 'Hose' }}
+            commit={(mode) =>
+              set({
+                sag: mode === 'sag' ? 10 : 0,
+                slack: mode === 'slack' ? 5 : 0,
+                smooth: mode === 'smooth' ? true : undefined,
+              })
+            }
           />
-          {span !== 'taut' && (
+          {span === 'smooth' && (
+            <small>Smooth through each guide. Size bends with the guide positions. Length can change.</small>
+          )}
+          {(span === 'sag' || span === 'slack') && (
             <Num
               label={span === 'sag' ? 'Drop' : 'Extra length'}
               value={c[span]}
