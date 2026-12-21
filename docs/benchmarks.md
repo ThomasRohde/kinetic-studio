@@ -117,6 +117,7 @@ The first command waits for the real production jobs and delivers them through t
 | Output from editor | Bytes | Observations on review machine |
 | --- | ---: | --- |
 | H.264 / AAC master | 113,084,264 | 78 s picture, 1,872 frames, 1920 × 1080 at 24 fps. 28.965 s running, 30.123 s through delivery. A second delivery matched byte for byte |
+| Full UHD master | 434,977,011 | 78 s picture, 1,872 frames, 3840 × 2160 at 24 fps. 28.425 s running, 30.012 s through delivery. A second delivery matched byte for byte |
 | UHD cut from 9 to 11 s | 10,053,472 | 48 frames, 3840 × 2160 at 24 fps, 3.903 s through delivery |
 | Original six-source WAV | 14,976,044 | 3,744,000 stereo PCM frames at 48 kHz. Same SHA-256 as the baseline |
 | Articulated GLB | 12,196,176 | 2.148 s running, 2.447 s through delivery. All visible geometry, 151 channels |
@@ -124,6 +125,21 @@ The first command waits for the real production jobs and delivers them through t
 | Separate take | 4,042,815 | 1.409 s running. Bound to both the exported master and the runtime asset |
 
 The independent timing check saw 12 cuts and no identical neighbouring pictures. The largest timestamp discrepancy was 0.000334 ms after text rounding. Decoded master audio had zero sample lag against PCM in 24 active windows. Two windows were silent and provide no lag measurement. Reported AAC duration includes 16 ms of final packet padding. Measurements of short video, stress and friction mixes are in [audio production](audio-production.md).
+
+### Full 4K run
+
+After the previous run, keep `OUT` on the same folder and `LEVIATHAN` on the original R44 input. Allow space for both an encoded file and separate browser downloads. This optional pass uses High and the same camera and score as the HD film.
+
+```powershell
+node scripts/production/reel.mjs master4k
+node scripts/production/inspect-reel.mjs --master4k
+node scripts/verify-films.mjs --driven --project $env:LEVIATHAN --movie "$env:OUT/leviathan.mp4" --wav "$env:OUT/leviathan.wav" --fps 24 --size 1920x1080 --json "$env:OUT/sync-hd.json"
+node scripts/verify-films.mjs --driven --project $env:LEVIATHAN --movie "$env:OUT/leviathan-4k.mp4" --wav "$env:OUT/leviathan.wav" --fps 24 --size 3840x2160 --json "$env:OUT/sync-4k.json"
+```
+
+The second command compares every picture on an area-filtered 192 × 108 luminance grid. The mean absolute difference was 1.647 out of 255. The worst frame mean was 1.970 at frame 324, below the five-level review threshold. This tests matching composition and timing at two resolutions. Fine detail can differ. The fan guard and figure at 13 s show the difference at native scale.
+
+The decoded 48 kHz stereo float streams matched each other byte for byte with this FFmpeg build. Each film also matched the separate WAV in all 670 active synchronization windows. The UHD movie used 44.42 Mbit/s H.264 and 192 kbit/s AAC. The estimated 452,835,663 bytes exceeded the actual file by 4.1%. These were individual runs on the same Windows laptop. The small wall-time difference between the two runs does not establish a general performance relationship.
 
 ## Separate derivatives
 

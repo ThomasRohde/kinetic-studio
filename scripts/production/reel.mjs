@@ -70,11 +70,15 @@ try {
     game: ['Game asset GLB · ZIP', 'runtime.zip'],
     wav: ['WAV', 'leviathan.wav'],
   }
-  for (const id of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(scenes)) {
+  const requested = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(scenes)
+  // Keep the 4K full-length run opt-in. It can consume half a gigabyte before redelivery.
+  scenes.master4k = ['Animation MP4 or WebM', 'leviathan-4k.mp4']
+  for (const id of requested) {
     const [tab, name] = scenes[id]
+    const longFilm = id === 'master' || id === 'master4k'
     await button(page, 'Export').click()
     await button(dialog, tab).click()
-    if (id === 'master' || id === 'uhd') {
+    if (longFilm || id === 'uhd') {
       await dialog
         .getByRole('combobox', { name: 'Resolution' })
         .selectOption(id === 'master' ? '1920' : '3840')
@@ -87,7 +91,7 @@ try {
       }
       await dialog.getByAltText('Output framing preview').waitFor()
       await button(dialog, 'Safe areas').click()
-      await expect(dialog.locator('.workPlan')).toContainText(id === 'master' ? '1,872' : '48')
+      await expect(dialog.locator('.workPlan')).toContainText(longFilm ? '1,872' : '48')
     } else if (id === 'game') {
       await dialog.getByRole('combobox', { name: 'Profile' }).selectOption('bundle')
     }
@@ -143,20 +147,22 @@ try {
     file.job = await ask('result', { jobId: jobs[0].jobId })
     expect(file.job.status).toBe('complete')
     expect(file.job.stale).toBe(false)
-    if (id === 'master' || id === 'uhd') {
+    if (longFilm || id === 'uhd') {
       expect(file.job.estimate.includeSound).toBe(true)
-      expect(file.job.estimate.frames).toBe(id === 'master' ? 1872 : 48)
+      expect(file.job.estimate.frames).toBe(longFilm ? 1872 : 48)
+      expect(file.job.estimate.width).toBe(id === 'master' ? 1920 : 3840)
+      expect(file.job.estimate.height).toBe(id === 'master' ? 1080 : 2160)
     }
     await record()
     await expect(dialog).toHaveCount(0)
-    if (id === 'master') {
+    if (longFilm) {
       await ask('review', { jobId: file.job.jobId })
       const event = page.waitForEvent('download')
       await button(dialog, 'Download again').click()
       const copy = await event
       file.retryMatches = hash(await readFile(await copy.path())) === file.sha256
       expect(file.retryMatches).toBe(true)
-      await shot('master-retained')
+      await shot(id + '-retained')
       await button(dialog, 'Done').click()
     }
     await ask('release', { jobId: file.job.jobId })

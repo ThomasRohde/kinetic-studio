@@ -29,7 +29,7 @@ Open [Inspect model](inspection.md) from the viewport shading menu. See a sectio
 - Export [sparse animation](interchange.md) with the full hierarchy or save a separate take for a compatible model. Bundle optimized geometry, levels of detail, selectable source IDs, game metadata and collision shapes. Test it in the [independent Three.js player](runtime.md).
 - Start work in the background. Revisit **Export → Jobs** to inspect progress, cancel a job, retrieve a result again or free its storage. [Retention and delivery](production.md) describe which jobs can resume.
 
-The unchanged LEVIATHAN test copy produced a 78-second 1080p24 movie with sound and a complete animated GLB. In the independent viewer the full-detail runtime version retained all 640,486 triangles and reduced overview draw calls from 3,735 to 510. See the [paired measurements](interchange-evidence.md) for hardware, precision and culling costs. The reference machine stays private.
+The unchanged LEVIATHAN test copy produced 78-second films with sound at 1080p24 and UHD24 and a complete animated GLB. In the independent viewer the full-detail runtime version retained all 640,486 triangles and reduced overview draw calls from 3,735 to 510. See the [paired measurements](interchange-evidence.md) for hardware, precision and culling costs. The reference machine stays private.
 
 ## Compatibility
 

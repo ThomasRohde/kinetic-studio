@@ -47,6 +47,8 @@ function align(decoded, t, start) {
   }
   return { time: t, lag, correlation: +best.toFixed(6) }
 }
+const compareUhd = process.argv.includes('--master4k')
+let hdSamples
 function audit(name, w, h, duration, start) {
   const path = dir + '/' + name + '.mp4'
   const ff = (args) =>
@@ -97,6 +99,29 @@ function audit(name, w, h, duration, start) {
   ])
   const stride = 192 * 108
   assert.equal(luma.length, n * stride)
+  // Compare every picture on a common area-filtered grid. Resolution-dependent
+  // shading and H.264 need not produce identical pixels.
+  let framing
+  if (compareUhd && name === 'leviathan') hdSamples = luma
+  if (name === 'leviathan-4k') {
+    assert.equal(hdSamples.length, luma.length)
+    const errors = []
+    for (let frame = 0; frame < n; frame++) {
+      let total = 0
+      for (let j = frame * stride; j < (frame + 1) * stride; j++) total += Math.abs(luma[j] - hdSamples[j])
+      errors.push(total / stride)
+    }
+    const worst = Math.max(...errors)
+    framing = {
+      grid: [192, 108],
+      frames: errors.length,
+      meanAbsoluteLuma: errors.reduce((a, b) => a + b, 0) / n,
+      maximumFrameMean: worst,
+      worstFrame: errors.indexOf(worst),
+    }
+    console.log('UHD vs 1080p', framing)
+    assert.ok(worst < 5, 'Check composition and timing against the HD master')
+  }
   const diffs = [],
     contrast = []
   for (let i = 0; i < n; i++) {
@@ -169,6 +194,8 @@ function audit(name, w, h, duration, start) {
     format,
     maxPtsMs,
     continuity,
+    framing,
+    decodedPcmSha256: createHash('sha256').update(bytes).digest('hex'),
     sync,
     decodedSamples: stereo.length / 2,
     peak: peaks,
@@ -186,12 +213,15 @@ function audit(name, w, h, duration, start) {
   )
   return report
 }
-const files = [audit('leviathan', 1920, 1080, 78, 0), audit('cut', 3840, 2160, 2, 9)]
+const files = [audit('leviathan', 1920, 1080, 78, 0)]
+if (compareUhd) files.push(audit('leviathan-4k', 3840, 2160, 78, 0))
+else files.push(audit('cut', 3840, 2160, 2, 9))
 await writeFile(
-  dir + '/verification.json',
+  dir + (compareUhd ? '/verification-4k.json' : '/verification.json'),
   JSON.stringify({ reference: createHash('sha256').update(ref).digest('hex'), files }, null, 2),
 )
 for (const file of files) {
+  assert.equal(file.continuity.transitions.length, file.name === 'cut' ? 1 : 12)
   assert.ok(file.sync.filter((s) => !s.silent).length >= file.continuity.transitions.length * 2)
   assert.ok(file.sync.every((s) => s.silent || (Math.abs(s.lag) <= 48 && s.correlation > 0.9)))
   assert.equal(file.continuity.identical, 0)
