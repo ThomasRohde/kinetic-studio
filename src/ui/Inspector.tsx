@@ -259,6 +259,19 @@ function ScenePanel() {
         </Menu>
       </Group>
       <Group title="Studio lighting" aside={<Sun />}>
+        <label className="pair">
+          Environment
+          <select
+            aria-label="Environment"
+            value={l.environment ?? 'studio'}
+            onChange={(e) => light({ environment: e.target.value as Lighting['environment'] })}
+          >
+            <option value="studio">Studio</option>
+            <option value="showroom">Showroom</option>
+            <option value="darkRim">Dark rim</option>
+            <option value="warm">Warm</option>
+          </select>
+        </label>
         <Slider
           label="Intensity"
           value={l.intensity}
@@ -276,10 +289,66 @@ function ScenePanel() {
           suffix="°"
           commit={(azimuth) => light({ azimuth })}
         />
+        <Slider
+          label="Elevation"
+          min={0}
+          max={89}
+          step={1}
+          suffix="°"
+          value={l.elevation ?? 61.5}
+          commit={(elevation) => light({ elevation })}
+        />
+        <Slider
+          label="Exposure"
+          min={0.05}
+          max={5}
+          step={0.01}
+          value={l.exposure ?? 1.02}
+          commit={(exposure) => light({ exposure })}
+        />
         <label className="row">
           Cast shadows
           <input type="checkbox" checked={l.shadows} onChange={(e) => light({ shadows: e.target.checked })} />
         </label>
+        <details className="surfaceMore">
+          <summary>Reflections &amp; glow</summary>
+          <Slider
+            label="Environment"
+            value={l.envIntensity ?? Number((0.94 * l.intensity).toFixed(2))}
+            max={Math.max(4, l.envIntensity ?? l.intensity * 0.94)}
+            step={0.02}
+            commit={(envIntensity) => light({ envIntensity })}
+          />
+          <label className="row">
+            Bloom
+            <input
+              type="checkbox"
+              checked={l.bloom?.enabled ?? false}
+              onChange={(e) => light({ bloom: { ...l.bloom, enabled: e.target.checked } })}
+            />
+          </label>
+          {l.bloom?.enabled && (
+            <>
+              {!s.view.lights.supportsBloom && (
+                <small>HDR buffers unavailable. Emission remains visible without bloom.</small>
+              )}
+              <Slider
+                label="Glow strength"
+                value={l.bloom.strength ?? 0.26}
+                max={1.5}
+                commit={(strength) => light({ bloom: { ...l.bloom, enabled: true, strength } })}
+              />
+              <Slider
+                label="Threshold"
+                value={l.bloom.threshold ?? 1.5}
+                min={0.1}
+                max={16}
+                step={0.1}
+                commit={(threshold) => light({ bloom: { ...l.bloom, enabled: true, threshold } })}
+              />
+            </>
+          )}
+        </details>
       </Group>
       <Group title="Backdrop">
         <div className="swatches backdrops">

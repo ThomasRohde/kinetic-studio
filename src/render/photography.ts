@@ -171,7 +171,7 @@ export class PhotoStudio {
       }
       const camera = cell.camera.projection === 'perspective' ? this.perspective : this.ortho
       writeLens(camera, cell.camera, w / h)
-      this.renderer.render(this.scene, camera)
+      this.lights.render(camera)
       if (this.renderer.getContext().isContextLost())
         throw Error('Capture context lost. Try fewer views or smaller pictures.')
       if (ctx) {

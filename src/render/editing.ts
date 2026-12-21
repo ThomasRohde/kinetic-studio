@@ -418,7 +418,8 @@ export class Editing {
         }
       })
     }
-    renderer.render(scene, rig.camera)
+    if (this.shading === 'studio') this.view.lights.render(rig.camera)
+    else renderer.render(scene, rig.camera)
     if (this.shading !== 'studio')
       model.root.traverseVisible((o) => {
         if (o instanceof T.Mesh) o.material = this.saved.get(o)!

@@ -133,6 +133,17 @@ export const pinSchema = z.strictObject({
   invalidated: z.boolean().optional(),
 })
 export const lightingSchema = z.strictObject({
+  environment: z.enum(['studio', 'showroom', 'darkRim', 'warm']).optional(),
+  envIntensity: z.number().min(0).max(20).optional(),
+  elevation: z.number().min(0).max(89).optional(),
+  exposure: z.number().min(0.05).max(5).optional(),
+  bloom: z
+    .strictObject({
+      enabled: z.boolean(),
+      strength: z.number().min(0).max(1.5).optional(),
+      threshold: z.number().min(0.1).max(16).optional(),
+    })
+    .optional(),
   intensity: z.number().min(0).max(20),
   azimuth: value,
   background: colorSchema,

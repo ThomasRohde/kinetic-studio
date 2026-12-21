@@ -35,6 +35,35 @@ function part(doc: SceneDocument, id: string) {
 }
 
 describe('portable scene', () => {
+  it('keeps classic light data sparse and validates opt-in environments', () => {
+    const classic = applyCommands(blank, [{ op: 'lighting', patch: { intensity: 1.4 } }])
+    expect(classic.version).toBe(2)
+    expect(parseDocument(serializeDocument(classic)).lighting).toEqual({ ...blank.lighting, intensity: 1.4 })
+    const lit = applyCommands(classic, [
+      {
+        op: 'lighting',
+        patch: {
+          elevation: 22,
+          environment: 'darkRim',
+          exposure: 1.03,
+          envIntensity: 0.7,
+          bloom: { enabled: true, strength: 0.4, threshold: 1.5 },
+        },
+      },
+    ])
+    expect(lit.version).toBe(3)
+    expect(parseDocument(serializeDocument(lit))).toEqual(lit)
+    expect(() => parseDocument({ ...lit, version: 2 })).toThrow('version 3')
+    for (const bad of [
+      { elevation: 90 },
+      { environment: 'HDR' },
+      { exposure: 0 },
+      { envIntensity: -1 },
+      { bloom: { enabled: true, strength: 1.6 } },
+      { bloom: { threshold: 1 } },
+    ])
+      expect(() => parseDocument({ ...lit, lighting: { ...lit.lighting, ...bad } })).toThrow()
+  })
   it('loads the guide as a real project and evaluates its counter-rotating linked copy', () => {
     const guide = readFileSync(new URL('../../docs/format.md', import.meta.url), 'utf8')
     const [file, sound, batch] = Array.from(guide.matchAll(/^```json\r?\n([\s\S]*?)^```/gm), (match) =>

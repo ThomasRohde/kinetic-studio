@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Lighting } from '../core/schema'
 
 /** PBR is still driven by the document's color, roughness and metalness.
  * Modulate the metal lobe in local mesh space. Filter the grooves against the
@@ -65,7 +66,7 @@ export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMat
 
 /** A local photographic studio with graded softboxes. The six light cards are
  * convolved once at start-up. Their reflections respond to orbit and azimuth. */
-export function makeStudio(renderer: T.WebGLRenderer) {
+export function makeStudio(renderer: T.WebGLRenderer, environment: Lighting['environment'] = 'studio') {
   const pmrem = new T.PMREMGenerator(renderer)
   const room = new T.Scene()
   room.background = new T.Color(0.17, 0.18, 0.21)
@@ -101,13 +102,43 @@ export function makeStudio(renderer: T.WebGLRenderer) {
     light.rotateZ(roll)
     room.add(light)
   }
-  card(-2, 6, 9, 10, 14, 3.8, '#fff9ec', -0.22)
-  card(6, 0, 6, 1.25, 12, 10, '#dcf0ff', 0.26)
-  card(-9, -5, 2, 6, 13, 4.2, '#d7eaff', -0.15)
-  card(0, -6, 9, 11, 4, 5.3, '#f1f5ff', -0.16)
-  card(1, 9, 1, 7, 3, 7, '#c8dfff', 0.1)
-  card(8, -5, -1, 6, 9, 2.4, '#fff1dc', 0.1)
-  const env = pmrem.fromScene(room, 0.05)
+  if (environment === 'showroom') {
+    // Long neutral strips define body curvature. A low card returns
+    // readable detail into undersides and wheel barrels.
+    room.background = new T.Color(0.26, 0.29, 0.34)
+    card(-2, 2, 9, 16, 11, 3.8, '#fff9ee', -0.18)
+    card(9, 1, 3, 2, 14, 9.3, '#ecf6ff', 0.14)
+    card(-9, 2, 2, 4.6, 15, 5.6, '#eff7ff', -0.11)
+    card(2, -8, 2, 16, 1.8, 5.7, '#e5efff', 0.08)
+    card(-5, -6, 5, 4, 10, 3.8, '#fff4e1', 0.3)
+    card(2, 8, 2, 10, 3, 5, '#c7e4ff')
+    card(1, -2, -9, 16, 15, 0.94, '#d7e3f4')
+    card(7, 4, -4, 9, 1.3, 1.8, '#fcfff5')
+  } else if (environment === 'darkRim') {
+    room.background = new T.Color(0.028, 0.039, 0.061)
+    card(7, 5, 3, 1.65, 14, 16, '#7fdaff', -0.34)
+    card(-8, 2, 2, 2.4, 16, 9.4, '#ffb96a', 0.19)
+    card(-1, 5, 9, 15, 1.2, 12, '#bfd9ff', 0.18)
+    card(0, -6, 6, 9, 5, 2.1, '#c4deff', -0.05)
+    card(4, -9, 1, 10, 0.64, 4.5, '#b1ceff', 0.15)
+    card(2, -4, -7, 11, 9, 0.53, '#747f9c')
+  } else if (environment === 'warm') {
+    room.background = new T.Color(0.21, 0.156, 0.13)
+    card(-6, -4, 7, 9, 12, 5.3, '#ffdbb0', 0.24)
+    card(4, -5, 9, 10, 2.6, 5, '#ffebda', -0.19)
+    card(6, 7, 2, 3.7, 14, 7.3, '#c1dfff', 0.36)
+    card(0, 7, 7, 11, 4, 5.9, '#ffb357', 0.22)
+    card(8, -5, 0, 9, 0.8, 4.3, '#ffdda6', -0.05)
+    card(2, -4, -7, 12, 14, 0.91, '#b6cee0')
+  } else {
+    card(-2, 6, 9, 10, 14, 3.8, '#fff9ec', -0.22)
+    card(6, 0, 6, 1.25, 12, 10, '#dcf0ff', 0.26)
+    card(-9, -5, 2, 6, 13, 4.2, '#d7eaff', -0.15)
+    card(0, -6, 9, 11, 4, 5.3, '#f1f5ff', -0.16)
+    card(1, 9, 1, 7, 3, 7, '#c8dfff', 0.1)
+    card(8, -5, -1, 6, 9, 2.4, '#fff1dc', 0.1)
+  }
+  const env = pmrem.fromScene(room, environment === 'darkRim' ? 0.028 : 0.05)
   for (const m of materials) m.dispose()
   panel.dispose()
   pmrem.dispose()

@@ -91,6 +91,11 @@ export function requirePortableSize(doc: SceneDocument) {
 function requiresV3(d: SceneDocument) {
   return (
     !!d.materials ||
+    d.lighting.environment !== undefined ||
+    d.lighting.envIntensity !== undefined ||
+    d.lighting.elevation !== undefined ||
+    d.lighting.exposure !== undefined ||
+    d.lighting.bloom !== undefined ||
     d.nodes.some((n) => n.materialId || n.inheritMaterial || n.mirror) ||
     d.motions.some(
       (m) =>

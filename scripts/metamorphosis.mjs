@@ -44,7 +44,7 @@ try {
     await writeFile(out + '/' + name + '.png', Buffer.from(data, 'base64'))
     console.log(name, info.width, info.height, info.renderer, Date.now() - t, 'ms')
   }
-  if (options.has('--wheel')) {
+  if (options.has('--wheel') || options.has('--light')) {
     const target = [0, 0, 32]
     await batch('Kestrel · wheel study', [
       {
@@ -73,6 +73,79 @@ try {
       columns: 3,
       projection: 'orthographic',
     })
+  }
+  if (options.has('--light')) {
+    const camera = { position: [138, -102, 96], target: [0, -4, 40], fov: 33 }
+    const study = (id, position, materialId, source) => ({
+      op: 'create',
+      node: {
+        id,
+        name: id,
+        position,
+        rotation: [0, 90, 90],
+        geometry: { kind: 'source', source },
+        materialId,
+      },
+    })
+    await batch('Test light on paired finishes', [
+      { op: 'camera', patch: camera },
+      ...Object.entries({
+        iris: { color: '#ff9d1c', clearcoat: 0.76, roughness: 0.27, metalness: 0.41 },
+        black: { color: '#132335', roughness: 0.27, metalness: 0.61 },
+        blue: { color: '#427688', opacity: 0.68, transmission: 0.51, metalness: 0, roughness: 0.12 },
+        ice: { color: '#baf6ff', emissive: '#5edfff', emissiveIntensity: 7, roughness: 0.23, metalness: 0.2 },
+      }).map(([id, material]) => ({ op: 'material', id, material })),
+      study(
+        'arch',
+        [0, 0, 0],
+        'iris',
+        'arch=extrude2d([(-46,36),(-42,29),(-37,29),(-33,44),(-25,57),(-11,66),(11,66),(25,57),(34,43),(40,43),(41,56),(27,71),(-8,74),(-33,70),(-46,58)],z0=-15,z1=13) | bevel(all,.65)',
+      ),
+      study(
+        'cradle',
+        [0, 0, 0],
+        'black',
+        'lamp=extrude2d([(-45,40),(-37,40),(-29,55),(-42,55),(-46,50)],z0=-14,z1=14) | bevel(all,.46)',
+      ),
+      study(
+        'lamp',
+        [0, 0, 0],
+        'ice',
+        'slot=extrude2d([(-46,48),(-35,48),(-33,51),(-44,51)],z0=-13,z1=14.32) | bevel(all,.3)',
+      ),
+      study(
+        'lens',
+        [0, 0, 0],
+        'blue',
+        'lens=extrude2d([(-45,46),(-34,46),(-30,53),(-44,53)],z0=14.43,z1=15) | bevel(all,.23)',
+      ),
+    ])
+    for (const [name, environment, gain, background] of [
+      ['studio', 'studio', 0.93, '#17202c'],
+      ['showroom', 'showroom', 0.9, '#364357'],
+      ['dark', 'darkRim', 1, '#0e1620'],
+      ['warm', 'warm', 0.96, '#32241f'],
+    ]) {
+      for (const enabled of [false, true]) {
+        await batch(name + (enabled ? ' glow' : ''), [
+          {
+            op: 'lighting',
+            patch: {
+              environment,
+              background,
+              azimuth: 52,
+              exposure: 1,
+              envIntensity: gain,
+              elevation: 46,
+              intensity: 1,
+              bloom: { enabled, strength: 0.37, threshold: 1.75 },
+            },
+          },
+        ])
+        await capture(name + (enabled ? '-on' : '-off'), { time: 0, width: 740, height: 540 })
+      }
+    }
+    await driver(host).shot('stage')
   }
   assert.deepEqual(errors, [])
 } finally {

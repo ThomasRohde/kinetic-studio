@@ -213,7 +213,7 @@ export async function video(
       camera.write(frame.camera, width / height)
       root.updateMatrixWorld(true)
       if (!i) lights.update(doc.lighting, stageBox)
-      renderer.render(scene, camera.camera)
+      lights.render(camera.camera)
       await source.add(i / fps, end - i / fps)
       progress(start + ((0.98 - start) * (i + 1)) / frames, stage)
       if (i % 5 === 0) await new Promise((r) => setTimeout(r, 0))

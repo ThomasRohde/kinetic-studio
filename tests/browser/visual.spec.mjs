@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { PNG } from 'pngjs'
-import { button, go } from './ui.mjs'
+import { button, go, download } from './ui.mjs'
+import { execFileSync } from 'node:child_process'
 
 test.use({ viewport: { width: 1380, height: 940 } })
 
@@ -26,6 +27,98 @@ function error(a, b) {
   for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2
   return Math.sqrt(sum / a.length)
 }
+
+test('Environment, lamp and glow agree on the canvas, worker still and decoded first movie frame', async ({
+  page,
+}, info) => {
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 300))
+  })
+  const call = (name, args = {}) => page.webmcp.callTool(name, args)
+  await go(page, './?new=1')
+  const stamp = ({ projectId, revision }) => ({ projectId, revision })
+  const update = async (commands) => {
+    const r = await call('scene_apply', { ...stamp(await call('scene_inspect')), commands })
+    expect(r.ok, JSON.stringify(r)).toBe(true)
+  }
+  await update([
+    {
+      op: 'create',
+      node: {
+        id: 'base',
+        name: 'Bezel',
+        geometry: { kind: 'source', source: 'frame=box(46,8,22) | bevel(all,1.4)' },
+        material: { color: '#465771', metalness: 0.8, roughness: 0.27 },
+      },
+    },
+    {
+      op: 'create',
+      node: {
+        id: 'slot',
+        name: 'Diode',
+        geometry: { kind: 'box', width: 32, depth: 2, height: 2 },
+        position: [0, -4, 0],
+        material: { color: '#fafaff', emissive: '#1fddff', emissiveIntensity: 9 },
+      },
+    },
+    { op: 'camera', patch: { target: [0, 0, 0], position: [23, -81, 20], fov: 32 } },
+    { op: 'lighting', patch: { background: '#27384b', envIntensity: 0.81, elevation: 47, exposure: 1.04 } },
+    { op: 'motion', motion: { id: 'turn', kind: 'spin', targetId: 'base', axis: 'z', speed: 2 } },
+    { op: 'timeline', patch: { duration: 1, fps: 5 } },
+  ])
+  const capture = async (width = 640) => {
+    const r = await call('scene_capture', { inline: true, width, time: 0 })
+    expect(r.content, JSON.stringify(r).slice(0, 180)).toBeDefined()
+    return Buffer.from(r.content.find((v) => v.type === 'image').data, 'base64')
+  }
+  await button(page, 'Scene').last().click()
+  const select = page.getByRole('combobox', { name: 'Environment', exact: true })
+  const samples = []
+  for (const name of ['studio', 'showroom', 'darkRim', 'warm']) {
+    if (name !== 'studio') {
+      await select.selectOption(name)
+      await expect.poll(async () => (await call('scene_inspect')).lighting.environment).toBe(name)
+    }
+    samples.push(await capture())
+  }
+  for (const other of samples.slice(1))
+    expect(error(signature(samples[0]), signature(other))).toBeGreaterThan(2)
+  await page.getByText('Reflections & glow', { exact: true }).click()
+  await page.getByLabel('Bloom', { exact: true }).check()
+  await expect.poll(async () => (await call('scene_inspect')).lighting.bloom?.enabled).toBe(true)
+  const on = await capture()
+  await writeFile(info.outputPath('halo.png'), on)
+  const a = PNG.sync.read(samples[3]),
+    b = PNG.sync.read(on)
+  expect(error(a.data.slice(0, 80), b.data.slice(0, 80))).toBeLessThan(2)
+  expect(error(signature(samples[3]), signature(on))).toBeGreaterThan(1)
+  const target = signature(on)
+  const live = await page.getByLabel('3D viewport').screenshot()
+  await writeFile(info.outputPath('visible.png'), live)
+  expect(error(target, signature(live)), 'live vs worker').toBeLessThan(8)
+  const still = await download(page, info, /Still image/, 1920)
+  expect(error(signature(await capture(1920)), signature(still.bytes)), 'worker vs still').toBeLessThan(1)
+  const { dest } = await download(page, info, /Animation MP4/, 640)
+  if (process.env.CHECK_FFMPEG) {
+    const frame = execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-i',
+      dest,
+      '-frames:v',
+      '1',
+      '-c:v',
+      'png',
+      '-f',
+      'image2pipe',
+      '-',
+    ])
+    expect(error(target, signature(frame)), 'worker vs MP4').toBeLessThan(7)
+  }
+  expect(errors).toEqual([])
+})
 test('real first run, project menu and rendered example regressions', async ({ page }, info) => {
   test.setTimeout(180000)
   const errors = []

@@ -1,11 +1,18 @@
 import * as T from 'three'
+import { Glow } from './glow'
 import { makeStudio } from './finish'
 import type { Lighting } from '../core'
 
 /** One shared reflection map, one shadow map. Background and floor are editor
  * infrastructure and never leak into an exported GLB. */
 export class LightStage {
-  private env: T.WebGLRenderTarget
+  private env?: T.WebGLRenderTarget
+  private environment?: Lighting['environment']
+  private glow?: Glow
+  private bloom?: Lighting['bloom']
+  get supportsBloom() {
+    return this.renderer.extensions.has('EXT_color_buffer_float')
+  }
   private key = new T.DirectionalLight('#fff0dc', 2)
   private rim = new T.DirectionalLight('#c3dfff', 1.8)
   private floor = new T.Mesh(
@@ -18,10 +25,8 @@ export class LightStage {
   private last = ''
   constructor(
     private scene: T.Scene,
-    renderer: T.WebGLRenderer,
+    private renderer: T.WebGLRenderer,
   ) {
-    this.env = makeStudio(renderer)
-    scene.environment = this.env.texture
     this.sky.colorSpace = T.SRGBColorSpace
     scene.background = this.sky
     const key = this.key
@@ -72,12 +77,35 @@ export class LightStage {
     const { center, radius } = box.getBoundingSphere(new T.Sphere())
     const r = radius > 0 ? radius : 45
     const angle = T.MathUtils.degToRad(light.azimuth)
-    this.key.intensity = 2.35 * light.intensity
-    this.rim.intensity = light.intensity * 1.23
-    this.scene.environmentIntensity = light.intensity * 0.94
+    const environment = light.environment ?? 'studio'
+    if (!this.env || this.environment !== environment) {
+      const next = makeStudio(this.renderer, environment)
+      this.scene.environment = next.texture
+      this.env?.dispose()
+      this.env = next
+      this.environment = environment
+    }
+    const dark = environment === 'darkRim',
+      warm = environment === 'warm',
+      showroom = environment === 'showroom'
+    this.renderer.toneMappingExposure = light.exposure ?? 1.02
+    this.bloom = light.bloom
+    if (!this.bloom?.enabled || this.bloom.strength === 0) {
+      this.glow?.dispose()
+      this.glow = undefined
+    }
+    this.key.color.set(dark ? '#c5deff' : warm ? '#ffdab1' : showroom ? '#fff9f3' : '#fff0dc')
+    this.rim.color.set(dark ? '#b5d5ff' : warm ? '#bbd9ff' : '#c3dfff')
+    this.key.intensity = (dark ? 0.89 : showroom ? 2.05 : 2.35) * light.intensity
+    this.rim.intensity = light.intensity * (dark ? 2.85 : warm ? 1.56 : 1.23)
+    this.scene.environmentIntensity = light.envIntensity ?? light.intensity * 0.94
     this.scene.environmentRotation.set(0, 0, angle)
     this.key.position
-      .set(-Math.cos(angle), -Math.sin(angle), 1.84)
+      .set(
+        -Math.cos(angle),
+        -Math.sin(angle),
+        light.elevation === undefined ? 1.84 : Math.tan(T.MathUtils.degToRad(light.elevation)),
+      )
       .setLength(r * 3.5)
       .add(center)
     this.key.target.position.copy(center)
@@ -110,9 +138,16 @@ export class LightStage {
     ctx.fillRect(0, 0, 768, 768)
     this.sky.needsUpdate = true
   }
+  render(camera: T.Camera) {
+    if (this.bloom?.enabled && this.bloom.strength !== 0 && this.supportsBloom) {
+      this.glow ??= new Glow(this.renderer)
+      this.glow.render(this.scene, camera, this.bloom)
+    } else this.renderer.render(this.scene, camera)
+  }
   dispose() {
+    this.glow?.dispose()
     this.sky.dispose()
-    this.env.dispose()
+    this.env?.dispose()
     this.key.shadow.dispose()
     this.floor.geometry.dispose()
     this.floor.material.dispose()

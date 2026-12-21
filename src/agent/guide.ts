@@ -6,6 +6,7 @@ import { recipes } from '../surface/recipes'
 import { presets, bindingKinds } from '../sound/schema'
 export const topics = [
   'perception',
+  'lighting',
   'spatial',
   'overview',
   'editing',
@@ -37,6 +38,29 @@ const operations = ['bevel', 'shell', 'linear', 'radial', 'union', 'subtract', '
 /** Static trusted guidance only. Project strings are never inserted into descriptions. */
 export function guide(topic: (typeof topics)[number], d: SceneDocument) {
   switch (topic) {
+    case 'lighting':
+      return {
+        setup:
+          'Use scene_apply with op lighting and a sparse patch. Environments are procedural softboxes. Studio keeps the classic response. Showroom adds long strip reflections and a low bounce. Dark rim pairs a blue edge with warm side light. Warm uses gold highlights and a cool rim.',
+        controls:
+          'Azimuth in degrees, elevation 0–89°, intensity 0–20, exposure 0.05–5 (default 1.02). Environment intensity follows 0.94 × intensity until explicitly set with envIntensity (0–20). Background is hex. Bloom is optional for bright linear highlights including LEDs. Supply the entire bloom object. Set enabled:false to switch off. HDR buffer support required. Above 8.4 megapixels the base image is rendered without bloom.',
+        examples: [
+          { op: 'lighting', patch: { environment: 'studio', azimuth: 35, exposure: 1.02 } },
+          {
+            op: 'lighting',
+            patch: { environment: 'showroom', elevation: 52, envIntensity: 0.87, background: '#253445' },
+          },
+          {
+            op: 'lighting',
+            patch: {
+              environment: 'darkRim',
+              background: '#0a1019',
+              bloom: { enabled: true, strength: 0.31, threshold: 1.5 },
+            },
+          },
+          { op: 'lighting', patch: { environment: 'warm', exposure: 1.1, background: '#241e1b' } },
+        ],
+      }
     case 'spatial':
       return {
         use: 'Call scene_validate with time or up to 24 times in seconds. Use scene_inspect world for world matrices and conservative bounds of a group, selection or assembly. All dimensions in mm. Includes hidden parts. Solid IDs mean that solid, group IDs include descendants. Top-level ids scope the checks.',
