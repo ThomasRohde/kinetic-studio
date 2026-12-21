@@ -198,6 +198,16 @@
 .mechRead.error > div:first-child strong {
   color: var(--danger);
 }
+.mechNotice {
+  color: #ffd080;
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+  background: var(--base);
+  min-height: 28px;
+  height: auto;
+  padding: 5px 8px;
+}
 .mechMetrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

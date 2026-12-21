@@ -113,6 +113,22 @@ describe('mechanical dependency graph and aiming', () => {
     expect(cameraAt(shot, 1.25)).toEqual(cameraAt(next, 1.25))
   })
 
+  it('preserves exact unwrapped rest angles and the camera orbit center at zero influence', () => {
+    const doc = make(
+      create('pan', { rotation: [10, 720, 8] }),
+      bind({ id: 'idle', kind: 'aim', targetId: 'pan', aimAt: [-9, 3, 8], blend: 0 }),
+      bind({ id: 'lens', kind: 'aim', targetId: '$camera', aimAt: [110, 8, 7], blend: 0 }),
+    )
+    const frame = evaluate(doc, 1)
+    expect(frame.transforms.get('pan')!.rotation).toEqual([10, 720, 8])
+    expect(frame.camera).toEqual(doc.camera)
+    const limited = applyCommands(doc, [
+      bind({ id: 'lens', kind: 'aim', targetId: '$camera', aimAt: [110, 8, 7], maxAngle: 0 }),
+    ])
+    expect(cameraAt(limited, 2)).toEqual(doc.camera)
+    expect(sample(limited, 2, 'lens').status).toBe('warning')
+  })
+
   it('rejects duplicate writers, ancestry, driver and attachment cycles before staging a new pose', () => {
     const aim = bind({ id: 'aim', kind: 'aim', targetId: 'a', aimAt: { nodeId: 'b' } })
     const direct = (id: string, targetId: string): Command => ({

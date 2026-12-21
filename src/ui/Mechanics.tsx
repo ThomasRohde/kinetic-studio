@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -17,11 +17,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { Vector3 } from 'three'
+import { Matrix4, Vector3 } from 'three'
 import {
   applyCommands,
   evaluate,
-  worldMatrices,
+  localMatrix,
   type Axis,
   type Command,
   type SceneDocument,
@@ -42,7 +42,7 @@ import {
 import { socketMatrix, type Reading } from '../mechanics/solve'
 import { uid, type Studio } from '../studio'
 import { Group, IconButton, Menu, NumberField, Vector } from './controls'
-import { short, usePlayback, useStudio } from './state'
+import { short, useStudio } from './state'
 import './mechanics.css'
 
 type RecordRow = Constraint | Attachment
@@ -912,30 +912,58 @@ function EditRecord({
     </div>
   )
 }
-function LiveRead({ row }: { row: RecordRow }) {
+function LiveRead({ row, focus }: { row: RecordRow; focus: (r: RecordRow) => void }) {
   const s = useStudio()
-  const { time, explode } = usePlayback()
+  // Sample the readout at the full precision of a seek. During playback
+  // update the numbers at a readable cadence without duplicating every
+  // viewport transform solve in the inspector.
+  useSyncExternalStore(s.view.subscribe, () => {
+    const { time, playing, explode } = s.view.timeline()
+    return (playing ? 'play' + Math.floor(time * 8) : 'seek' + time) + '/' + explode
+  })
+  const { time, explode } = s.view.timeline()
   const d = s.view.sample()
   const frame = evaluate(d, time, explode)
+  const issue =
+    frame.mechanics?.find((m) => m.status === 'error') ?? frame.mechanics?.find((m) => m.status === 'warning')
+  const other =
+    issue && (!('kind' in row) || issue.id !== row.id) && s.doc.constraints?.find((c) => c.id === issue.id)
+  const notice = issue && other && (
+    <button className="mechNotice" onClick={() => focus(other)} title={issue.messages[0]}>
+      {issue.status === 'error' ? 'Cannot solve' : 'Check'} · {other.name || other.id}
+    </button>
+  )
   if ('kind' in row) {
     const info = frame.mechanics?.find((m) => m.id === row.id)
-    return info ? <Readout info={info} time={time} /> : <small>Disabled · rest pose</small>
+    return (
+      <>
+        {notice}
+        {info ? <Readout info={info} time={time} /> : <small>Disabled · rest pose</small>}
+      </>
+    )
   }
-  const m = socketMatrix(row, worldMatrices(d, frame).get(row.targetId)!)
+  const { nodes } = plan(d)
+  const owner = new Matrix4()
+  for (let n = nodes.get(row.targetId); n; n = n.parentId ? nodes.get(n.parentId) : undefined)
+    owner.premultiply(localMatrix(frame.transforms.get(n.id)!))
+  const m = socketMatrix(row, owner)
   const coordinates = (v: Vector3) =>
     v
       .toArray()
       .map((x) => short(x))
       .join('  ·  ')
   return (
-    <div className="mechRead">
-      <div className="row">
-        <strong>World pin</strong>
-        <small>{short(time)} s</small>
+    <>
+      {notice}
+      <div className="mechRead">
+        <div className="row">
+          <strong>World pin</strong>
+          <small>{short(time)} s</small>
+        </div>
+        <div>{coordinates(new Vector3().setFromMatrixPosition(m))} mm</div>
+        <small>Axis {coordinates(new Vector3(...row.axis).transformDirection(m))}</small>
       </div>
-      <div>{coordinates(new Vector3().setFromMatrixPosition(m))} mm</div>
-      <small>Axis {coordinates(new Vector3(...row.axis).transformDirection(m))}</small>
-    </div>
+    </>
   )
 }
 
@@ -1165,7 +1193,7 @@ function Board() {
           ) : (
             <>
               <RelationshipGraph row={row} focus={focus} />
-              <LiveRead row={row} />
+              <LiveRead row={row} focus={focus} />
               {master ? (
                 <button className="secondary" onClick={() => focus(master)}>
                   Go to master

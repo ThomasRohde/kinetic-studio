@@ -64,7 +64,37 @@ function tangent(a: Station, b: Station, i: number) {
   }
 }
 
-function checkLanes(stations: Station[], spans: { start: Vector3; end: Vector3 }[]) {
+type Span = { start: Vector3; end: Vector3 }
+
+/** Test the actual shortest distance in 3D. A crossing in projection is
+ * legal when a guide has led one run into a different plane. Two runs may
+ * meet at a common endpoint, but they must not intersect in their interiors. */
+function crosses(first: Span, second: Span) {
+  const u = first.end.clone().sub(first.start),
+    v = second.end.clone().sub(second.start)
+  const w = second.start.clone().sub(first.start)
+  const normal = u.clone().cross(v)
+  const sq = normal.lengthSq()
+  if (sq <= 1e-20 * u.lengthSq() * v.lengthSq()) {
+    if (w.clone().cross(u).lengthSq() > epsilon * epsilon * u.lengthSq()) return false
+    const a = w.dot(u) / u.lengthSq(),
+      b = a + v.dot(u) / u.lengthSq()
+    return Math.max(0, Math.min(a, b)) + 1e-9 < Math.min(1, Math.max(a, b))
+  }
+  if (Math.abs(w.dot(normal)) > epsilon * Math.sqrt(sq)) return false
+  const s = w.clone().cross(v).dot(normal) / sq
+  const t = w.cross(u).dot(normal) / sq
+  return s > 1e-9 && s < 1 - 1e-9 && t > 1e-9 && t < 1 - 1e-9
+}
+
+function checkLanes(stations: Station[], spans: Span[]) {
+  for (let i = 0; i < spans.length; i++)
+    for (let j = i + 1; j < spans.length; j++) {
+      if (crosses(spans[i], spans[j]))
+        throw new RoutingError(
+          `Spans ${i + 1} and ${j + 1} intersect. Change wrap direction or use separate lanes.`,
+        )
+    }
   // Check all guides, not just neighbors. A formally correct tangent on
   // the wrong side can still drive the rope through another pitch circle.
   for (const [j, s] of stations.entries()) {
@@ -85,9 +115,17 @@ function checkLanes(stations: Station[], spans: { start: Vector3; end: Vector3 }
     }
     for (const [i, span] of spans.entries()) {
       const { start, end } = span
-      if (i === j || i + 1 === j || !inPlane(start) || !inPlane(end)) continue
+      if (i === j || i + 1 === j) continue
       const line = end.clone().sub(start)
-      const along = s.position.clone().sub(start).dot(line) / line.lengthSq()
+      const offset = s.position.clone().sub(start)
+      const slope = line.dot(normal)
+      let along: number
+      if (inPlane(start) && inPlane(end)) along = offset.dot(line) / line.lengthSq()
+      else {
+        if (Math.abs(slope) < epsilon) continue
+        along = offset.dot(normal) / slope
+        if (along < 0 || along > 1) continue
+      }
       const closest = start.clone().addScaledVector(line, Math.max(0, Math.min(1, along)))
       if (closest.distanceTo(s.position) < radius - 1e-6)
         throw new RoutingError(
@@ -175,7 +213,7 @@ export function routeCable(c: Cable, stations: Station[]): Route {
   if (stations.length !== c.via.length + 2)
     throw new RoutingError('Every route station must resolve to one point.')
   const spans = stations.slice(0, -1).map((a, i) => tangent(a, stations[i + 1], i))
-  checkLanes(stations, spans)
+  if (!c.sag && !c.slack) checkLanes(stations, spans)
   const straight = spans.reduce((sum, s) => sum + s.start.distanceTo(s.end), 0)
   const info: Route = {
     points: [spans[0].start],

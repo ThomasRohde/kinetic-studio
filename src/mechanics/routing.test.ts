@@ -82,6 +82,43 @@ function lift() {
 }
 
 describe('geometric reeving at industrial scale', () => {
+  it('distinguishes physical centerline collisions from valid routes in separate planes', () => {
+    const doc = (height: number) =>
+      applyCommands(createDocument(), [
+        create('route'),
+        {
+          op: 'constraint',
+          constraint: {
+            id: 'line',
+            kind: 'cable',
+            targetId: 'route',
+            from: [-20, -20, 0],
+            to: [20, -20, height],
+            via: [
+              [20, 20, 0],
+              [-20, 20, height],
+            ],
+          },
+        },
+      ])
+    expect(() => requireMechanicalPose(evaluate(doc(0), 0), 0)).toThrow(/intersect/)
+    expect(evaluate(doc(12), 0).mechanics![0].status).toBe('ok')
+    const cut = applyCommands(createDocument(), [
+      create('route'),
+      {
+        op: 'constraint',
+        constraint: {
+          id: 'line',
+          kind: 'cable',
+          targetId: 'route',
+          from: [-10, -50, 0],
+          to: [0, 0, -12],
+          via: [{ center: [0, 0, 0], radius: 10, wrap: 'cw' }, [10, -50, 0], [0, 0, 12]],
+        },
+      },
+    ])
+    expect(() => requireMechanicalPose(evaluate(cut, 0), 0)).toThrow(/cuts through pulley/)
+  })
   it('solves 673 moving fall-line samples from two keyframes including inverse drum take-up', () => {
     const doc = lift()
     const v = (p: Vec3) => new Vector3(...p)

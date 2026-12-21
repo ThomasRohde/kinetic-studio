@@ -147,12 +147,19 @@ function aimAt(c: Aim, frames: Frames, camera: Camera, info: Reading) {
     const distance = to.length()
     if (distance < epsilon) return warn(info, 'Camera and target coincide. Keeping the authored view.')
     if (before.lengthSq() < 1e-18) before.copy(to)
+    const focus = before.length()
     before.normalize()
     const direction = to.normalize()
+    const requested = before.angleTo(direction)
     const rotation = limit(new Quaternion(), swing(before, direction), c.maxAngle, c.blend)
     const heading = before.applyQuaternion(rotation)
-    camera.target = eye.addScaledVector(heading, distance).toArray()
+    // At zero influence the authored orbit centre must be preserved too.
+    // Otherwise an invisible change of focus distance shifts the next orbit.
+    if (c.blend && c.maxAngle)
+      camera.target = eye.addScaledVector(heading, focus + (distance - focus) * c.blend).toArray()
     info.angleError = heading.angleTo(direction) / deg
+    if (c.blend && requested > c.maxAngle * deg + epsilon)
+      warn(info, 'Camera aim reached the rotation limit.')
     return
   }
   const pose = frames.pose(c.targetId)
@@ -174,13 +181,14 @@ function aimAt(c: Aim, frames: Frames, camera: Camera, info: Reading) {
   } else end = orient(to, up).multiply(orient(forward, localUp).invert())
   end.multiply(quat(c.offset)).normalize()
   const result = limit(start, end, c.maxAngle, c.blend)
-  pose.rotation = xyzDegrees(result)
+  if (c.blend && c.maxAngle) pose.rotation = xyzDegrees(result)
   info.angleError =
     forward
       .applyQuaternion(result)
       .transformDirection(parent)
       .angleTo(aim.point.clone().sub(origin.applyMatrix4(parent))) / deg
-  if (start.angleTo(end) > c.maxAngle * deg + epsilon) warn(info, 'Aim reached the rotation limit.')
+  if (c.blend && start.angleTo(end) > c.maxAngle * deg + epsilon)
+    warn(info, 'Aim reached the rotation limit.')
 }
 
 /** Solve in the root parent frame. The two measured lengths are pivot
