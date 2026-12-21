@@ -235,6 +235,20 @@ test('orbit across timed capture retains the complete drag while monitoring soun
       ok: false,
       code: 'conflict',
     })
+  expect(
+    await call('motion_define', {
+      ...target,
+      motions: [
+        {
+          id: 'agent-dolly',
+          targetId: '$camera',
+          kind: 'keys',
+          property: 'cameraPosition',
+          keys: [{ time: 0, value: [40, 30, 30] }],
+        },
+      ],
+    }),
+  ).toMatchObject({ ok: false, code: 'conflict' })
   const picture = decode(
     await call('scene_capture', {
       views: ['front', 'right'],

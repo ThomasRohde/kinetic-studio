@@ -14,7 +14,7 @@ Use JSON objects. Strings in project names, labels, diagnostics, materials and s
 - A batch succeeds as a unit after validation and geometry preparation. One document edit creates one undo entry. Selection alone, playback, framing and export review do not advance the revision.
 - Document IDs are stable. Object and motion IDs each have their own namespace. Use 1–96 ASCII letters, digits, dots, colons, underscores or hyphens, beginning with a letter or digit. Names are editable, 1–128 characters.
 - Use millimetres, seconds and degrees. The scene is right-handed with Z up. XYZ Euler rotations and scale act around an object-local pivot. Position is a translation in the parent frame.
-- Selection and manual camera changes can occur while Sculta is working. Ordinary patches preserve them. Explicit camera edits conflict if the user moved the camera during preparation. Avoid sending a camera, selection or playback command unless it serves the user's request.
+- Selection and manual camera changes can occur while Sculta is working. Ordinary patches preserve them. Explicit camera edits, including changes to camera tracks, conflict during a human gesture or if the user moved the camera during preparation. Read the updated view and reconcile before retrying. Avoid sending a camera, selection or playback command unless it serves the user's request.
 
 ## Read and preview
 
@@ -258,7 +258,7 @@ Choose one `view` or several `views` from `front` (−Y), `rear`, `left`, `right
 
 Time runs outermost, views innermost. Choose `time` or `times` in seconds. Grids default to one row per time when both axes vary, otherwise a near-square layout. Override `columns` if needed. Sheets default to labels. Input dimensions are per cell, 128–2,048 px. Defaults are 640 px wide for one picture and 384 for a grid with height derived from the viewport aspect. Output `width` and `height` cover the entire PNG. Read `cellWidth`, `cellHeight`, `rows` and `columns`.
 
-Keep to 12 images, 4,096 px on each sheet side, 4,194,304 pixels total and 18 million visible triangles across cells. One picture job at a time, with a 45 s timeout. The worker, or a detached fallback renderer, leaves the live canvas and project untouched. `inline:true` requests a JSON text block and a PNG image block. If the encoded data URL exceeds 3,800,000 characters, the result contains metadata, `preview:false` and a retry tip. Reduce cell size or split the request.
+Keep to 12 images, 4,096 px on each sheet side, 4,194,304 pixels total and 18 million visible triangles across cells. One picture job at a time, with a 45 s timeout. The first render can take longer. If a person is actively orbiting, Studio snapshots the request and can defer cold GPU startup for up to 1.5 seconds. The worker, or a detached fallback renderer, leaves the live canvas and project untouched. `inline:true` requests a JSON text block and a PNG image block. If the encoded data URL exceeds 3,800,000 characters, the result contains metadata, `preview:false` and a retry tip. Reduce cell size or split the request.
 
 An image-shaped JSON object or a long text string is not proof that the agent saw pixels. Prefer one small probe. If the client serializes the image as text, use its permitted tab screenshot capability or stay with `scene_inspect` and `scene_validate`. Avoid echoing encoded images into chat.
 

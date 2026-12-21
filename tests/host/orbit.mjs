@@ -73,11 +73,13 @@ export async function run(host) {
         return { times, input, long }
       }
     })
-    let work
+    let work, captureMs
     const activity = async () => {
       await call('scene_inspect', { detail: 'world', limit: 100, time: 2.4 })
       await call('scene_validate')
+      const requestStart = performance.now()
       const a = await callTool('scene_capture', { inline: true, width: 384, time: 1.55 })
+      captureMs = Math.round(performance.now() - requestStart)
       const b = a.content.find((b) => b.type === 'image')
       assert(b?.data?.startsWith('iVBOR'), 'Inline PNG')
       await call('geometry_eval', { geometry: { kind: 'gear', teeth: 28, module: 1, height: 2 } })
@@ -98,9 +100,11 @@ export async function run(host) {
       )
     }
     await page.mouse.up()
-    const ms = Math.round(performance.now() - start)
+    const released = performance.now()
+    const ms = Math.round(released - start)
     const { times, input, long } = await canvas.evaluate((c) => c.finishGesture())
     const blocks = await work
+    const tailMs = agent ? Math.round(performance.now() - released) : undefined
     if (blocks?.error) throw blocks.error
     await delay(300)
     const after = await call('scene_inspect')
@@ -125,6 +129,8 @@ export async function run(host) {
       long: long.length,
       yaw: +turn.toFixed(2),
       expected: +((74 * 360) / height).toFixed(2),
+      captureMs,
+      tailMs,
       blocks: blocks?.value,
     }
     console.log(JSON.stringify(r))

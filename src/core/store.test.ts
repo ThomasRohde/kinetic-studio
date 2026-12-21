@@ -34,6 +34,40 @@ function stagedEdit(cameraGesture?: () => boolean) {
 }
 
 describe('shared history and transaction boundary', () => {
+  it('protects the manual view against a camera lane change during or just after orbit', async () => {
+    let active = true
+    const { store, stage, release } = stagedEdit(() => active)
+    const shot: Command = {
+      op: 'motion',
+      motion: {
+        id: 'framing',
+        kind: 'keys',
+        targetId: '$camera',
+        property: 'cameraPosition',
+        keys: [{ time: 0, value: [30, -30, 12] }],
+      },
+    }
+    await expect(store.apply([shot], agent)).rejects.toMatchObject({ code: 'conflict' })
+    active = false
+    const pending = store.apply([edit, shot], agent)
+    // The operator completed a drag during geometry preparation.
+    store.setCamera({ ...base.camera, fov: 52 })
+    release()
+    await expect(pending).rejects.toMatchObject({ code: 'stale' })
+    expect(stage.cleanup).toHaveBeenCalledOnce()
+    expect(store.getSnapshot().camera.fov).toBe(52)
+    await store.apply([shot], agent)
+    active = true
+    await expect(store.undo({ actor: 'agent' })).rejects.toMatchObject({ code: 'conflict' })
+    await expect(
+      store.apply([{ op: 'removeMotion', id: 'framing' }], { actor: 'agent' }),
+    ).rejects.toMatchObject({ code: 'conflict' })
+    await expect(
+      store.apply([{ op: 'motion', motion: { id: 'other', targetId: 'a', kind: 'spin', speed: 14 } }], {
+        actor: 'agent',
+      }),
+    ).resolves.toBeDefined()
+  })
   it('lets a human gesture win even if it starts while an agent camera edit is being prepared', async () => {
     let active = false
     const { store, stage, release } = stagedEdit(() => active)

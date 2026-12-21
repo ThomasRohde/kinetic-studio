@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { cameraAt, evaluate, type SceneStore, type SceneDocument } from '../core'
+import { cameraAt, cameraTracksChanged, evaluate, type SceneStore, type SceneDocument } from '../core'
 import type { TimelineState } from '../agent'
 import { Rig, type presets } from './rig'
 import type { Assembly } from './assembly'
@@ -111,7 +111,6 @@ export class Viewport {
     r.setPixelRatio(Math.min(2, window.devicePixelRatio))
     r.toneMapping = T.ACESFilmicToneMapping
     r.toneMappingExposure = 1.02
-    this.photographer = new Photographer(model)
     r.shadowMap.autoUpdate = false
     this.scene.add(model.root)
     this.lights = new LightStage(this.scene, r)
@@ -119,6 +118,7 @@ export class Viewport {
       this.cameraPreview = false
       store.setCamera(c)
     })
+    this.photographer = new Photographer(model, () => this.rig.moving)
     this.edit = new Editing(this)
     this.unsubscribe = store.subscribe(this.invalidate)
     this.resize = new ResizeObserver(this.resizeToCanvas)
@@ -247,10 +247,7 @@ export class Viewport {
       this.lights.update(doc.lighting, this.model.stage(doc, this.time.explode))
       this.lastExplode = this.time.explode
     }
-    if (this.lastDoc?.motions !== doc.motions) {
-      const tracks = (d?: SceneDocument) => JSON.stringify(d?.motions.filter((m) => m.targetId === '$camera'))
-      if (tracks(this.lastDoc) !== tracks(doc)) this.cameraPreview = true
-    }
+    if (cameraTracksChanged(this.lastDoc, doc)) this.cameraPreview = true
     this.rig.write(this.cameraPreview ? frame.camera : doc.camera, this.width / this.height)
     this.lastDoc = doc
     this.edit.render()

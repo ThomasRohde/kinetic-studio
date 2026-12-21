@@ -9,6 +9,7 @@ import {
 } from './document'
 import { SceneError } from './errors'
 import { plan } from './graph'
+import { cameraTracksChanged } from './motion'
 import { cameraSchema, commandsSchema, type Camera, type Command, type SceneDocument } from './schema'
 
 export type Actor = 'human' | 'agent' | 'system'
@@ -266,8 +267,9 @@ export class SceneStore {
     const previous = this.doc,
       epoch = this.epoch
     if (!Number.isSafeInteger(draft.revision)) throw new SceneError('invalid', 'Invalid document revision.')
-    const cameraEdit = options.actor === 'agent' && draft.camera !== previous.camera
-    if (cameraEdit) this.assertAgentCameraFree()
+    const cameraEdit =
+      draft.camera !== previous.camera || (options.actor === 'agent' && cameraTracksChanged(previous, draft))
+    if (cameraEdit && options.actor === 'agent') this.assertAgentCameraFree()
     const controller = new AbortController()
     const abort = () => controller.abort()
     if (options.signal?.aborted) cancelled()
@@ -286,10 +288,10 @@ export class SceneStore {
       assertRevision(this.doc, options)
       this.checkSelection(options)
       const current = this.doc
-      if (cameraEdit) this.assertAgentCameraFree()
+      if (cameraEdit && options.actor === 'agent') this.assertAgentCameraFree()
       if (replace && current !== previous)
         throw new SceneError('stale', 'The active view changed while opening a project. Retry the switch.')
-      if (!replace && current.camera !== previous.camera && draft.camera !== previous.camera)
+      if (!replace && current.camera !== previous.camera && cameraEdit)
         throw new SceneError(
           'stale',
           'The camera changed during this edit. Read the current view before changing it.',

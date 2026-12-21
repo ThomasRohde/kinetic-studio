@@ -12,6 +12,10 @@ export class Rig {
   controls: OrbitControls
   aspect = 1
   interacting = false
+  private lastInput = -Infinity
+  get moving() {
+    return this.interacting && performance.now() - this.lastInput < 100
+  }
   private writing = false
   private scrollTimer?: ReturnType<typeof setTimeout>
   private state?: Camera
@@ -28,10 +32,12 @@ export class Rig {
     this.controls.minZoom = 0.002
     this.controls.maxZoom = 1000
     this.controls.addEventListener('change', () => {
+      if (this.interacting) this.lastInput = performance.now()
       if (!this.writing) this.invalidate()
     })
     this.controls.addEventListener('start', () => {
       this.interacting = true
+      this.lastInput = performance.now()
       clearTimeout(this.scrollTimer)
     })
     this.controls.addEventListener('end', () => {

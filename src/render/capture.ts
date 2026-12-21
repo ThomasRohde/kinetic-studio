@@ -32,7 +32,10 @@ export class Photographer {
   private active?: AbortController
   private fallback = typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined'
   private closed = false
-  constructor(private model: Assembly) {}
+  constructor(
+    private model: Assembly,
+    private moving: () => boolean,
+  ) {}
   private release = () => {
     clearTimeout(this.idle)
     this.worker?.terminate()
@@ -90,6 +93,17 @@ export class Photographer {
         model,
         lighting: d.lighting,
         stage: box.isEmpty() ? undefined : { min: box.min.toArray(), max: box.max.toArray() },
+      }
+      // Creating a second WebGL context can stall the shared GPU even in a
+      // worker. Preserve this exact snapshot, but let a moving hand finish
+      // before a cold startup. A stationary pointer or a long drag cannot
+      // hold up the tool indefinitely. Warm captures still run immediately.
+      if (inline && this.loaded === -1 && this.moving()) {
+        const until = performance.now() + 1500
+        do {
+          await new Promise((resolve) => setTimeout(resolve, 32))
+          signal.throwIfAborted()
+        } while (performance.now() < until && this.moving())
       }
       let image: Blob | undefined
       if (!this.fallback) {

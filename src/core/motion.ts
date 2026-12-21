@@ -42,6 +42,17 @@ function lens(doc: SceneDocument, time: number, tracks: Motion[] | undefined) {
   return camera
 }
 
+/** Changing these lanes resumes camera following. Use the same decision at
+ * the transaction boundary and in the viewport, including undo and redo. */
+export function cameraTracksChanged(before: SceneDocument | undefined, after: SceneDocument) {
+  if (!before) return true
+  if (before.motions === after.motions) return false
+  const tracks = (d: SceneDocument) => d.motions.filter((m) => m.targetId === CAMERA_ID)
+  const a = tracks(before),
+    b = tracks(after)
+  return a.length !== b.length || a.some((m, i) => m !== b[i] && JSON.stringify(m) !== JSON.stringify(b[i]))
+}
+
 /** Sample camera tracks alone when no assembly transforms need to change. */
 export function cameraAt(doc: SceneDocument, time: number) {
   if (!Number.isFinite(time)) invalid('Time must be finite.')
