@@ -2,7 +2,9 @@
 
 Studio uses the [Sound Design Toolkit](https://skat-vg.github.io/SDT/) for the interaction between an impactor and a resonant surface, and for rolling and scraping on that surface. The [C adapter](../scripts/sdt/wrapper.c) wraps unmodified [SDT 83.0.0 sources](https://github.com/SkAT-VG/SDT/tree/0509de418e7bebc8b37866b3b4458e0acc8cf1f4). The studio owns timing, acoustic profiles, source positioning, voice scheduling, mixing and final level control.
 
-The [shipped WebAssembly module](../src/sound/sdt.wasm) is 32,353 bytes, or 16,644 bytes compressed with gzip at level 9 on the measured build. It has no imports. It runs in an ordinary WebAssembly instance with its own memory, seeded generator and one voice. It needs no shared memory, filesystem, network, audio device or compiler at runtime. The application build uses the checked-in module.
+The [shipped WebAssembly module](../src/sound/sdt.wasm) is 32,366 bytes, or 16,657 bytes compressed with gzip at level 9 on the measured build. It has no imports. It runs in an ordinary WebAssembly instance with its own memory, seeded generator and one voice. It needs no shared memory, filesystem, network, audio device or compiler at runtime. The application build uses the checked-in module.
+
+In Studio 2.2, a stalled actuator can wait for seconds between two strokes. The wrapper keeps its resonator out of subnormal arithmetic by adding the same seeded surface noise at 1e-96 to the double-precision excitation, below the range of its Float32 output. The pickup becomes silent and the generator continues to advance, so the return stroke starts from the correct place in the noise sequence. The voice test exercises a stop of eight seconds and a deterministic restart.
 
 ## Rebuild or verify the binary
 
@@ -15,7 +17,7 @@ node scripts/sdt/test.mjs
 node scripts/sdt/build.mjs --check
 ```
 
-The first command instantiates the included module and checks impulses, decay, rolling, pure sliding, pressure response, silent rest, seeded replay, input bounds and memory reuse. The second compiles the original C sources with the adapter, runs the same tests and compares the output byte for byte with the included file. Two clean source extractions using Zig 0.14.1 on Windows x64 produced the same 32,353 bytes. Cross-platform compiler reproducibility is not assumed.
+The first command instantiates the included module and checks impulses, decay, rolling, pure sliding, pressure response, silent rest, seeded replay, input bounds and memory reuse. The second compiles the original C sources with the adapter, runs the same tests and compares the output byte for byte with the included file. Two clean source extractions using Zig 0.14.1 on Windows x64 produced the same 32,366 bytes. Cross-platform compiler reproducibility is not assumed.
 
 The build downloads the three input archives below with curl over HTTPS if they are missing. To work offline, place them in `.test/distribution/sdt/` or set `SDT_SOURCES` to a **writable** directory containing those files. That directory also holds Zig's caches. Files are verified by SHA-256 before extraction.
 

@@ -115,7 +115,12 @@ static double surfaceForce(double pressure) {
   const double pulse = SDTRolling_dsp(ball, relief) + SDT_gravity(SDTRolling_getMass(ball));
   const double drag = SDTScraping_dsp(scrape, fast);
   const double eccentricity = .76 + .24 * cos(SDT_TWOPI * distance / .047);
-  excitation = .65 * excitation + .35 * pressure * (pulse * eccentricity - drag);
+  /* Travel bindings can sit still for many seconds between movements.
+   * Keep the double-precision resonator out of subnormal arithmetic with
+   * the existing seeded noise, well below the Float32 pickup's range.
+   * Do not change the noise clock or reset the contact between strokes. */
+  excitation = .65 * excitation + .35 * pressure * (pulse * eccentricity - drag)
+               + 1e-96 * noise;
   return excitation;
 }
 

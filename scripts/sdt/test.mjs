@@ -63,6 +63,34 @@ assert.equal(energy(render({ speed: 0, slip: 0 })), 0)
 const otherSeed = render({ seed: 7732 })
 assert(!rolling.every((x, i) => x === otherSeed[i]))
 
+// A servo moves, waits at the stop and starts again. Tiny numerical tails
+// must never leak to the pickup or change the next stroke across replays.
+function interrupted() {
+  const result = []
+  voice.init(1, 14, 0, 0, 0, 0.012, 371)
+  for (let i = 0; i < 14; i++) voice.mode(i, 156 * (1 + i), 0.7, 0.089)
+  voice.start()
+  voice.texture(0.61, 0, 1)
+  for (const [speed, blocks] of [
+    [0, 75],
+    [0.35, 75],
+    [0, 3000],
+    [0.35, 75],
+  ]) {
+    for (let i = 0; i < blocks; i++) voice.block(speed)
+    result.push(output.slice())
+  }
+  voice.drop()
+  return result
+}
+const stops = interrupted()
+assert.deepEqual(
+  stops.map((frame) => energy(frame) > 0),
+  [false, true, false, true],
+)
+assert.deepEqual(stops, interrupted())
+assert.notDeepEqual(stops[1], stops[3])
+
 for (let i = 0; i < 1000; i++)
   render({ type: i % 2, count: 1 + (i % 16), speed: i % 11, slip: 10, load: 3, rough: 1, mass: 1, blocks: 4 })
 for (const extreme of [NaN, Infinity, -Infinity, -1e30, 1e30])

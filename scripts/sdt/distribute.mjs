@@ -29,12 +29,12 @@ const runtimeFiles = runtime.map((name) => archives.zig.root + '/' + name)
 export function distributeSdt(out) {
   assert.equal(
     hash(text(adapter)),
-    '29222a18318d51909cbe0cf40c944f88044d88eeb2a50634b5308fb7317b946f',
+    'ffd56dfbc1d3df8d901dca146feba5a4dd971e813cd3fc04eaad36b829c9b2c9',
     'Verify the rebuilt SDT adapter and update its source checksum.',
   )
   assert.equal(
     hash(readFileSync(modulePath)),
-    '6f688988a390b441114168b03f6372c5445f2bba48c0577d773c2888f67a333c',
+    '56a2605bc3d93799a932c57dd018bdae8b2f46d9fad8992f156c2d9bd26c0676',
     'Verify the rebuilt SDT module and update its binary checksum.',
   )
   execFileSync(process.execPath, ['scripts/sdt/test.mjs'], { stdio: 'inherit' })

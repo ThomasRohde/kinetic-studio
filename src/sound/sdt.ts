@@ -148,6 +148,7 @@ export class Pickup {
         low += 0.056 * (grain - low)
         const raw = this.frame[j]
         mid += 0.024 * (raw - mid)
+        if (Math.abs(mid) < 1e-95) mid = 0
         const ring = 0.089 * Math.tanh((raw - 0.41 * mid) * (6600 / (1 + speedMs * 0.98)))
         const hiss = wind * (grain - low)
         out[i + j] =
@@ -181,15 +182,22 @@ export function motor(stream: Stream, seed: number) {
     z += 0.0023 * (a.speed + (b.speed - a.speed) * u - z)
     const f = clamp(hz * (0.22 + 0.78 * z), 18, 2800)
     phase = (phase + (tau * f) / R) % tau
+    const x = noise()
+    fan += 0.241 * (x - fan)
+    voice += 0.041 * (fan - voice)
+    body += 0.006 * (voice - body)
+    // A stopped drive can stay idle for most of a long score. Preserve
+    // rotor phase and the seeded airflow filters. Below this velocity even
+    // the maximum gain would round to silence in the Float32 output.
+    if (z < 1e-110) {
+      z = 0
+      continue
+    }
     const sin = Math.sin(phase),
       drive = sin + 0.33 * Math.sin(2 * phase + 0.05 * sin) + 0.16 * Math.sin(3 * phase)
     const teeth =
       (0.184 * Math.cos(phase * 6 + 0.14 * sin) + 0.069 * Math.cos(phase * 12 + 0.11 * sin)) *
       (0.8 + 0.2 * sin)
-    const x = noise()
-    fan += 0.241 * (x - fan)
-    voice += 0.041 * (fan - voice)
-    body += 0.006 * (voice - body)
     const air =
       (0.46 * (fan - voice) + 0.46 * (voice - body)) * (0.62 + rough) * (0.87 + 0.22 * Math.sin(7 * phase))
     out[i] =
@@ -231,6 +239,7 @@ export function sampleVoice(
       const fraction = first === next ? 0 : clamp((t - first.time) / (next.time - first.time))
       speed += 0.0023 * (first.speed + fraction * (next.speed - first.speed) - speed)
     }
+    if (speed < 1e-110) speed = 0
     const level = drive ? Math.sqrt(Math.min(2, speed)) : 1
     out[i] = strength * level * edge * (data[j] + u * (data[Math.min(j + 1, b - 1)] - data[j]))
   }
