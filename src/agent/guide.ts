@@ -107,7 +107,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
     case 'assemblies':
       return {
         author:
-          'Use scene_apply with current projectId and revision. dryRun:true stages the full batch without committing. A definition is a live master group. Its children, drivers, attachments and rig expand at commit. Use occurrenceId:masterChildId. Reserve the prefix. Nested occurrences are supported. Cycles fail.',
+          'Use scene_apply with current projectId and revision. dryRun:true stages the full batch without committing. A definition is a live master group. Its children, drivers, attachments and rig expand at commit. Use occurrenceId:masterChildId. Reserve the prefix. Nested occurrences are supported. Cycles fail. Mirroring X negates local X positions and Y/Z rotation angles. External target frames keep their offsets. See topic editing for reparent.',
         commands: [
           { op: 'create', node: { id: 'hub', name: 'Front hub' } },
           {
@@ -132,11 +132,11 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           },
         ],
         editing:
-          'Use update on the master children or on the occurrence group for name, placement and visibility. op occurrence with id and patch changes definitionId, mirror (x/y/z/null), phase in degrees for spin/orbit/oscillate, or replaces dictionaries. materials and visibility map master child ID to named finish ID or boolean, parameters to numeric primitive fields or param constants, drivers maps link/gear/crank motion ID to external source node ID. {} resets a dictionary. detachAssembly id makes a copy independent. undefineAssembly id removes an unused definition. Review uses before remove with propagate:true.',
+          'Use update on the master children or on the occurrence group for name, placement and visibility. op occurrence with id and patch changes definitionId, mirror (x/y/z/null), phase in degrees for spin/orbit/oscillate, or replaces dictionaries. materials and visibility map master child ID to named finish ID or boolean, regions maps a member ID to a part-to-finish map, parameters to numeric primitive fields or param constants, drivers maps link/gear/crank motion ID to external source node ID. {} resets a dictionary. detachAssembly id makes a copy independent. undefineAssembly id removes an unused definition. Review uses before remove with propagate:true.',
         inspect:
           'scene_inspect detail assemblies or dependencies with ids. Or resource {kind,id} for assembly, attachment, constraint, motion, material, asset or sound (emitter ID). Inputs and uses are paged. deep:false for direct uses.',
         patch:
-          'geometry_inspect detail index lists names and editable offsets. Read detail editable, then patchSource on the owner. Use exact find and replaceWith. Optional definition must be unique. Optional offset is absolute UTF-16. Conflicts and invalid solids roll back. Test with dryRun before committing.',
+          'geometry_inspect detail index lists names and editable offsets. Read detail editable, then patchSource on the owner. Use exact find and replaceWith. Optional definition must be unique and spans only that statement, including continued pipes. Optional offset is absolute UTF-16. Conflicts and invalid solids roll back. Test with dryRun before committing.',
         example: {
           op: 'patchSource',
           id: 'body',

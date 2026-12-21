@@ -7,6 +7,7 @@ import type { Semantic } from '../interchange/schema'
 import {
   createNodeSchema,
   idSchema,
+  MAX_DOCUMENT_BYTES,
   MAX_MOTIONS,
   MAX_NODES,
   occurrenceSchema,
@@ -221,13 +222,13 @@ function reuse<T>(previous: T[] | undefined, items: T[]) {
   return items
 }
 
-function entry<T extends { id: string }>(rows: Map<string, T>, item: T) {
-  if (rows.has(item.id))
-    conflict('Derived ID “' + item.id + '” collides with an existing ID. Change the occurrence prefix.')
-  rows.set(item.id, item)
-}
-
-function instancePart(n: SceneNode, o: Occurrence, nodes: Nodes, resolve: (id: string) => string): SceneNode {
+function instancePart(
+  n: SceneNode,
+  o: Occurrence,
+  nodes: Nodes,
+  resolve: (id: string) => string,
+  variant: typeof parametricVariant,
+): SceneNode {
   const owner = n.sourceId ? nodes.get(n.sourceId) : n
   const next: SceneNode = {
     ...n,
@@ -245,7 +246,7 @@ function instancePart(n: SceneNode, o: Occurrence, nodes: Nodes, resolve: (id: s
   else delete next.mirror
   const params = Object.hasOwn(o.parameters ?? {}, n.id) ? o.parameters![n.id] : undefined
   if (params) {
-    next.geometry = parametricVariant(owner.geometry, params)
+    next.geometry = variant(owner.geometry, params)
     delete next.sourceId
     if (n.inheritMaterial) {
       delete next.inheritMaterial
@@ -274,6 +275,46 @@ function instancePart(n: SceneNode, o: Occurrence, nodes: Nodes, resolve: (id: s
  * expansions. A saved stale or edited derived node cannot become a master. */
 export function expandAssemblies(doc: SceneDocument, original: SceneDocument, verify = false) {
   if (!doc.assemblies && !doc.occurrences) return
+  if (
+    !verify &&
+    Object.isFrozen(original) &&
+    doc.nodes === original.nodes &&
+    doc.motions === original.motions &&
+    doc.assemblies === original.assemblies &&
+    doc.occurrences === original.occurrences &&
+    doc.attachments === original.attachments &&
+    doc.constraints === original.constraints &&
+    doc.sound?.sources === original.sound?.sources
+  )
+    return
+  // Meter expansions while building them. A small input can otherwise
+  // multiply a long recipe or thousands of keys before the final size check.
+  // UTF-16 length is a lower bound. checked() meters the full UTF-8 snapshot.
+  let generated = 0
+  function entry<T extends { id: string }>(rows: Map<string, T>, item: T) {
+    if (rows.has(item.id))
+      conflict('Derived ID “' + item.id + '” collides with an existing ID. Change the occurrence prefix.')
+    generated += JSON.stringify(item).length
+    if (generated > MAX_DOCUMENT_BYTES)
+      invalid(
+        'Linked parts exceed the 16 MiB format limit. Share dimensions on the master, shorten tracks or use fewer copies.',
+      )
+    rows.set(item.id, item)
+  }
+  // Keep the variant cache transaction-local. Two copies of the same
+  // master and overrides share one immutable recipe after the commit.
+  type Shape = NonNullable<SceneNode['geometry']>
+  const variants = new Map<Shape, Map<string, Shape>>()
+  const variant: typeof parametricVariant = (shape, params) => {
+    const recipes = variants.get(shape) ?? new Map<string, Shape>()
+    const key = JSON.stringify(params)
+    const previous = recipes.get(key)
+    if (previous) return previous
+    const recipe = parametricVariant(shape, params)
+    recipes.set(key, recipe)
+    variants.set(shape, recipes)
+    return recipe
+  }
   const defs = doc.assemblies ?? []
   const all = doc.occurrences ?? []
   const definitions = new Map(defs.map((a) => [a.id, a.rootId]))
@@ -372,7 +413,7 @@ export function expandAssemblies(doc: SceneDocument, original: SceneDocument, ve
     }
     for (const n of members.values())
       if (n.id !== root) {
-        const clone = instancePart(n, o, nodes, resolve)
+        const clone = instancePart(n, o, nodes, resolve, variant)
         entry(nodes, clone)
         index(clone)
       }

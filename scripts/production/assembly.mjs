@@ -1,7 +1,7 @@
 /** A small, original roller bank. Drives the registered tools and visible UI. */
 import { chromium, expect } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { go, button, setNumber } from '../../tests/browser/ui.mjs'
+import { go, button, choose, download, setNumber } from '../../tests/browser/ui.mjs'
 import assert from 'node:assert/strict'
 const dir = process.env.OUT || '.test/p23/assembly'
 const baseURL = process.env.STUDIO_URL || 'http://127.0.0.1:5324/kinetic-studio/'
@@ -150,6 +150,108 @@ try {
   assert.equal(after.occurrences.items[0].materials.face, 'Steel')
   assert.equal(after.occurrences.items[0].phase, 48)
   const result = { r, overview, before, after, valid, issues }
+  if (process.argv.includes('--array')) {
+    const ms = {}
+    const timed = async (key, task) => {
+      const start = performance.now()
+      const result = await task()
+      ms[key] = Math.round(performance.now() - start)
+      return result
+    }
+    const rack = [
+      { op: 'create', node: { id: 'bank', name: 'Winding bank' } },
+      ...['base', 'inlay', 'track0', 'track2', 'mount', 'mount2', 'mount3', 'mount4'].map((id) => ({
+        op: 'reparent',
+        id,
+        parentId: 'bank',
+      })),
+      { op: 'defineAssembly', id: 'line', rootId: 'bank' },
+      ...Array.from({ length: 35 }, (_, i) => {
+        const n = i + 1,
+          row = Math.floor(n / 4)
+        return {
+          op: 'instantiate',
+          id: 'bank' + n,
+          name: 'Winding bank ' + (n + 1),
+          definitionId: 'line',
+          phase: n * 5,
+          position: [(n % 4) * 130, row * 36, row * 12],
+          ...(row % 3 === 2 && { materials: { face: 'Brass', foot: 'Saffron' } }),
+        }
+      }),
+      { op: 'camera', patch: { target: [195, 144, 61], position: [481, -616, 587], fov: 28 } },
+      { op: 'select', ids: [] },
+    ]
+    const planned = await timed('estimate', () =>
+      call('scene_apply', { projectId, revision: after.revision, estimate: true, commands: rack }),
+    )
+    const built = await timed('expand', () =>
+      call('scene_apply', {
+        projectId,
+        revision: after.revision,
+        commands: rack,
+        label: 'Build 36 banks from the master',
+      }),
+    )
+    assert.equal(built.nodes, 4356)
+    assert.equal(built.motions, 144)
+    const last = 'bank35:mount2:dot'
+    const sample = async () =>
+      call('scene_inspect', { detail: 'world', ids: [last, 'bank35:mount2:drum'], time: 2 })
+    const get = (sample, id) => sample.nodes.find((n) => n.id === id)
+    const start = await sample()
+    assert.equal(get(start, last).local.position[1], 6)
+    assert.equal(get(start, 'bank35:mount2:drum').local.rotation[2], 7)
+    const edit = await timed('masterEdit', () =>
+      call('scene_apply', {
+        projectId,
+        revision: built.revision,
+        commands: [{ op: 'update', id: 'dot', patch: { position: [0, 5.75, 12.7] } }],
+      }),
+    )
+    const users = await timed('impact', () =>
+      call('scene_inspect', { detail: 'dependencies', ids: ['dot'], limit: 5 }),
+    )
+    assert.equal(users.affected, 143)
+    const end = await sample()
+    assert.equal(get(end, last).local.position[1], 5.75)
+    const full = await timed('validate', () => call('scene_validate'))
+    assert.equal(full.triangles, valid.triangles * 36)
+    assert.equal(full.solids, valid.solids * 36)
+    await page.locator('.saveState.saved').waitFor()
+    if (await button(page, 'Collapse all').isVisible()) await button(page, 'Collapse all').click()
+    await shot('array')
+    const { dest, bytes } = await timed('deliver', () =>
+      download(page, { outputPath: (name) => dir + '/' + name }, /^Project/),
+    )
+    const document = JSON.parse(bytes.toString())
+    const changed = document.nodes.filter((n) => n.id === 'dot' || n.id.endsWith(':dot'))
+    assert.equal(changed.length, 144)
+    assert(changed.every((n) => n.position[1] === 5.75))
+    await timed('reopen', async () => {
+      const pick = page.waitForEvent('filechooser')
+      await choose(page, 'File and projects', 'Import project file')
+      await (await pick).setFiles(dest)
+      await expect
+        .poll(async () => (await page.webmcp.callTool('studio_describe', {})).projectId, { timeout: 30000 })
+        .not.toBe(projectId)
+      await page.locator('.saveState.saved').waitFor()
+    })
+    const restored = await sample()
+    assert.notEqual(restored.projectId, projectId)
+    assert.deepEqual(restored.nodes, end.nodes)
+    const stats = {
+      nodes: built.nodes,
+      tracks: built.motions,
+      solids: full.solids,
+      triangles: full.triangles,
+      changed: changed.length,
+      bytes: bytes.length,
+      ms,
+    }
+    result.array = { planned, edit, users, stats, start, end, restored }
+    console.log(JSON.stringify(stats))
+  }
   await writeFile(dir + '/results.json', JSON.stringify(result, null, 2))
   assert.deepEqual(issues, [])
   console.log({ nodes: r.nodes, tracks: r.motions, uses: overview.occurrences.total, links: before.affected })

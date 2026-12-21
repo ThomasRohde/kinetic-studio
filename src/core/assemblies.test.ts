@@ -58,6 +58,94 @@ const base = edit(createDocument(), [
 const get = (d: SceneDocument, id: string) => d.nodes.find((n) => n.id === id)!
 const update: Command = { op: 'update', id: 'disc', patch: { position: [4, 0, 1] } }
 describe('linked subsystems', () => {
+  it('updates 432 moving wheel assemblies under 72 carriers and preserves unrelated identity on selection', () => {
+    const bank: Command[] = [
+      { op: 'create', node: { id: 'rail', name: 'Rail' } },
+      { op: 'create', node: { id: 'wheel', name: 'Wheel', parentId: 'rail' } },
+      {
+        op: 'create',
+        node: {
+          id: 'rim',
+          name: 'Rim',
+          parentId: 'wheel',
+          geometry: { kind: 'cylinder', radius: 8, height: 2 },
+        },
+      },
+      { op: 'motion', motion: { kind: 'spin', id: 'turn', targetId: 'wheel', speed: 52, axis: 'z' } },
+      { op: 'attachment', attachment: { id: 'pin', targetId: 'wheel', position: [8, 0, 0] } },
+    ]
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4
+      bank.push({
+        op: 'create',
+        node: {
+          id: 'bolt' + i,
+          name: 'Bolt',
+          parentId: 'wheel',
+          position: [6 * Math.cos(a), 6 * Math.sin(a), 1.5],
+          ...(i
+            ? { sourceId: 'bolt0' }
+            : { geometry: { kind: 'cylinder' as const, radius: 0.6, height: 1 } }),
+        },
+      })
+    }
+    bank.push({ op: 'defineAssembly', id: 'drive', rootId: 'wheel' })
+    for (let i = 1; i < 6; i++)
+      bank.push({
+        op: 'instantiate',
+        id: 'w' + i,
+        definitionId: 'drive',
+        parentId: 'rail',
+        mirror: i % 2 ? 'x' : undefined,
+        position: [i * 20, 0, 0],
+      })
+    bank.push({ op: 'defineAssembly', id: 'carrier', rootId: 'rail' })
+    for (let i = 1; i < 72; i++)
+      bank.push({
+        op: 'instantiate',
+        id: 'r' + i,
+        definitionId: 'carrier',
+        phase: i,
+        position: [0, i * 20, 0],
+      })
+    const d = edit(createDocument(), bank)
+    expect(d.nodes).toHaveLength(4392)
+    expect(d.motions).toHaveLength(432)
+    expect(d.attachments).toHaveLength(432)
+    const id = 'r71:w5:bolt7'
+    const selected = edit(d, [{ op: 'select', ids: [id] }])
+    expect(selected.nodes).toBe(d.nodes)
+    expect(selected.motions).toBe(d.motions)
+    const changed = edit(selected, [{ op: 'update', id: 'bolt7', patch: { position: [2, 5, 1.7] } }])
+    expect(get(changed, id)).toMatchObject({ sourceId: 'bolt0', position: [-2, 5, 1.7] })
+    expect(get(changed, 'r71:w5:bolt5')).toBe(get(d, 'r71:w5:bolt5'))
+    const used = impact(changed, [{ kind: 'node', id: 'bolt7' }]).uses.filter(
+      (link) => link.role === 'master member',
+    )
+    expect(used).toHaveLength(431)
+    const reopened = parseDocument(serializeDocument(changed))
+    expect(snapshotBytes(reopened)).toBe(snapshotBytes(changed))
+    expect(evaluate(reopened, 5.25).transforms.get('r71:w5')).toEqual(
+      evaluate(changed, 5.25).transforms.get('r71:w5'),
+    )
+  }, 15000)
+  it('shares identical variants and rejects oversized derived source before a full expansion', () => {
+    const source = 'param R = 8\nbody = cyl(R, 2)\n#' + 'x'.repeat(120000)
+    const commands: Command[] = [
+      { op: 'create', node: { id: 'die', name: 'Die' } },
+      {
+        op: 'create',
+        node: { id: 'face', name: 'Face', parentId: 'die', geometry: { kind: 'source', source } },
+      },
+      { op: 'defineAssembly', id: 'block', rootId: 'die' },
+    ]
+    for (let i = 0; i < 144; i++)
+      commands.push({ op: 'instantiate', definitionId: 'block', id: 'b' + i, parameters: { face: { R: 9 } } })
+    const d = edit(createDocument(), commands.slice(0, 5))
+    expect(get(d, 'b0:face').geometry).toBe(get(d, 'b1:face').geometry)
+    expect(() => edit(d, commands.slice(5))).toThrow(/Linked parts exceed the 16 MiB/)
+    expect(d.nodes).toHaveLength(6)
+  })
   it('detaches the current expansion atomically and refuses stray children inside it', () => {
     const d = edit(base, [
       update,

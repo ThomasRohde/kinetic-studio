@@ -1,4 +1,5 @@
 import { invalid, SceneError } from '../core/errors'
+import { reflect } from '../core/handedness'
 import { MAX_NODES, type Axis, type SceneDocument, type SceneNode, type Vec3 } from '../core/schema'
 import {
   MAX_CABLE_LINKS,
@@ -240,13 +241,6 @@ export function constraintReferences(c: Constraint) {
 type MapId = (id: string) => string
 const axisIndex = { x: 0, y: 1, z: 2 }
 
-// Under reflection F, polar vectors map by F and axial vectors (including
-// each XYZ angle in F R F) map by -F. World coordinates remain world-locked.
-function reflect(v: Vec3, mirror?: Axis, axial = false): Vec3 {
-  if (!mirror) return v
-  return v.map((x, i) => (x === 0 ? 0 : (axisIndex[mirror] === i) !== axial ? -x : x)) as Vec3
-}
-
 export function remapAttachment(
   a: Attachment,
   nodeId: MapId,
@@ -272,8 +266,14 @@ export function remapConstraint(
 ): Constraint {
   const base = { id: constraintId(c.id), targetId: c.targetId === '$camera' ? '$camera' : nodeId(c.targetId) }
   const local = (v: Vec3) => reflect(v, mirror)
+  // Coordinates on an external moving target use that target's original
+  // frame. Reflect the point, axis and winding only for a copied frame.
+  const copied = (p: Anchor) =>
+    !Array.isArray(p) &&
+    ('local' in p ||
+      ('attachmentId' in p ? attachmentId(p.attachmentId) !== p.attachmentId : nodeId(p.nodeId) !== p.nodeId))
   const anchor = (p: Anchor): Anchor => {
-    if (Array.isArray(p)) return p
+    if (Array.isArray(p) || !copied(p)) return p
     if ('attachmentId' in p) return { attachmentId: attachmentId(p.attachmentId) }
     if ('local' in p) return { local: local(p.local) }
     return { nodeId: nodeId(p.nodeId), ...(p.point && { point: local(p.point) }) }
@@ -286,7 +286,7 @@ export function remapConstraint(
         aimAt: anchor(c.aimAt),
         forward: local(c.forward),
         localUp: local(c.localUp),
-        up: c.upFrame === 'world' ? c.up : local(c.up),
+        up: c.upFrame === 'parent' || (c.upFrame === 'target' && copied(c.aimAt)) ? local(c.up) : c.up,
         offset: reflect(c.offset, mirror, true),
       }
     case 'ik2bone':
@@ -328,8 +328,7 @@ export function remapConstraint(
               ? (((axisIndex[s.axis] + 1) % 3 === axisIndex[mirror!] ? 180 : 0) - s.referenceAngle) % 360 || 0
               : s.referenceAngle,
           }
-          if (!mirror || Array.isArray(p.center))
-            return { ...p, center: anchor(p.center), ...(shaft && { shaft }) }
+          if (!mirror || !copied(p.center)) return { ...p, center: anchor(p.center), ...(shaft && { shaft }) }
           const axis = p.axis ?? ('attachmentId' in p.center ? undefined : ([0, 0, 1] as Vec3))
           return {
             ...p,

@@ -38,6 +38,73 @@ const sample = (doc: SceneDocument, t = 0, id?: string) =>
   evaluate(doc, t).mechanics!.find((r) => !id || r.id === id)!
 
 describe('mechanical dependency graph and aiming', () => {
+  it('mirrored trackers share the same off-axis feature on a moving external target', () => {
+    const rig = make(
+      create('mount'),
+      create('sensor', { parentId: 'mount', position: [0, 1, 1] }),
+      create('beacon', { position: [30, 13, 9] }),
+      { op: 'motion', motion: { kind: 'spin', id: 'sweep', targetId: 'beacon', speed: 93 } },
+      bind({
+        kind: 'aim',
+        id: 'follow',
+        targetId: 'sensor',
+        aimAt: { nodeId: 'beacon', point: [5, -2, 7] },
+        upFrame: 'target',
+        up: [1, 0, 1],
+      }),
+      { op: 'defineAssembly', rootId: 'mount', id: 'post' },
+      { op: 'instantiate', id: 'pair', definitionId: 'post', position: [8, -10, 5], mirror: 'x' },
+    )
+    expect(rig.constraints!.find((c) => c.id === 'pair:follow')).toMatchObject({
+      aimAt: { nodeId: 'beacon', point: [5, -2, 7] },
+      up: [1, 0, 1],
+      forward: [-1, 0, 0],
+    })
+    for (const t of [0, 3.8, 1, 7.128, 0.12]) {
+      const feature = point(rig, 'beacon', t, [5, -2, 7])
+      for (const [id, sign] of [
+        ['sensor', 1],
+        ['pair:sensor', -1],
+      ] as const) {
+        const origin = point(rig, id, t)
+        const axis = point(rig, id, t, [sign, 0, 0]).sub(origin).normalize()
+        expect(axis.distanceTo(feature.clone().sub(origin).normalize())).toBeLessThan(1e-10)
+      }
+    }
+    const internal = applyCommands(rig, [{ op: 'reparent', id: 'beacon', parentId: 'mount' }])
+    expect(internal.constraints!.find((c) => c.id === 'pair:follow')).toMatchObject({
+      aimAt: { nodeId: 'pair:beacon', point: [-5, -2, 7] },
+      up: [-1, 0, 1],
+    })
+  })
+  it('leaves an external pulley axis and wrap in their original frame', () => {
+    const route = constraintSchema.parse({
+      kind: 'cable',
+      id: 'pull',
+      targetId: 'path',
+      from: [-10, 0, 0],
+      to: [10, 0, 0],
+      via: [
+        { center: { nodeId: 'tower', point: [4, 0, 0] }, axis: [1, 0, 0], wrap: 'cw', radius: 2 },
+        { center: { attachmentId: 'eye' }, axis: [1, 0, 0], wrap: 'cw', radius: 2 },
+        { center: { local: [4, 0, 0] }, axis: [1, 0, 0], wrap: 'cw', radius: 2 },
+      ],
+    })
+    const mapped = remapConstraint(
+      route,
+      (s) => (s === 'tower' ? s : 'unit:' + s),
+      (s) => s,
+      (s) => 'unit:' + s,
+      'x',
+    )
+    expect(mapped).toMatchObject({
+      via: [
+        { center: { nodeId: 'tower', point: [4, 0, 0] }, axis: [1, 0, 0], wrap: 'cw' },
+        { center: { attachmentId: 'eye' }, axis: [1, 0, 0], wrap: 'cw' },
+        { center: { local: [-4, 0, 0] }, axis: [-1, 0, 0], wrap: 'ccw' },
+      ],
+    })
+  })
   it('resolves an attachment under a moving mount at arbitrary timestamps and after reparenting', () => {
     const doc = make(
       create('arm', { position: [1, 0, 5], rotation: [5, 20, 2] }),
