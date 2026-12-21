@@ -2,6 +2,8 @@
 
 Select one or more solids. Open **Material library** to start with a finish, or **Texture maps** to assign [project images](assets.md) to individual channels. **Mapping** appears when a map is assigned.
 
+Use **Finish assignment** to choose a named finish or follow an instance's source. A local override covers all embedded Sculta materials on that solid. **Use source** reveals the native parts again. [Named definitions](format.md#finishes-and-inheritance) share the same channels and mappings as a local finish.
+
 For a walnut plate, try **Box**, a tile of 80 × 50 mm and **Mirror alternate tiles**. A 160 mm plate spans two 80 mm repeats along local X. Turn the grain 90° to run it along Y. For a painted drum, choose **Cylindrical** and align the axis with the shaft. Check the displayed wrap count before judging the print scale.
 
 **Copy or link material** lets several solids share one finish independently of any links between their shapes. A regular edit makes the selected finish independent. **Edit shared values** updates the full shared set. **Use source** restores the original Sculta materials and vertex colors. The project keeps imported images available for other uses.
@@ -94,7 +96,9 @@ All four mapping modes produce portable UVs. Blended triplanar shading and a ded
 
 The [surface pool](../src/render/surfaces/index.ts) checks image usage before preparing a scene. The renderer allows 50,331,648 base-level texture pixels, counting each combination of image content, color interpretation and wrapping. The GLB exporter applies the same limit to distinct output images after packing. Generated projection geometry has a separate 160 MiB budget. These are additional to the [project image limits](assets.md).
 
-Linked solids share the original Sculta buffers. A generated chart is reused across instances with the same source, projection and axis. Changing tile scale, angle, offset, tint or an image reference does not rebuild the mesh. Compatible sampler views share decoded pixels and GPU storage. Replacing an image under the same ID changes its content key and refreshes the affected materials.
+Linked solids share the original Sculta buffers. A generated chart is reused across instances with the same source, reflection, projection and axis. Changing tile scale, angle, offset, tint or an image reference does not rebuild the mesh. Compatible sampler views share decoded pixels and GPU storage. Replacing an image under the same ID changes its content key and refreshes the affected materials.
+
+A [local solid mirror](format.md#reflection) reflects positions, normals and tangent direction, reverses face order and flips tangent handedness. Supplied mesh UVs stay on their vertices. Projected maps are generated from the reflected component. The **Mirror** option in mapping controls repeating image tiles independently of the shape.
 
 Large raster readbacks use a short-lived worker where supported. Decoded bitmaps are closed after conversion. A failed or cancelled edit releases its private allocations while the active scene stays usable. On commit the old pool releases unused materials, textures and generated buffers. Video uses a private snapshot of the material and sampler state, so later edits cannot change a frame in progress.
 

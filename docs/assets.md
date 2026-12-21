@@ -54,7 +54,7 @@ Rendering has an additional [texture budget](../src/render/surfaces/images.ts). 
 
 ## Project format
 
-[Scene format v2](format.md) has an optional `assets` array. Each record describes an image or recording separately from its binary payload.
+[Scene formats v2 and v3](format.md) have an optional `assets` array. Each record describes an image or recording separately from its binary payload.
 
 | Field                    | Meaning                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------ |
@@ -91,7 +91,7 @@ This sound source uses a recording with the project ID `strike`. Clip offsets ar
 }
 ```
 
-An existing v1 JSON project is migrated in memory when read. Original local records stay in place during the database upgrade. The next export writes a v2 scene. JSON alone is portable only when there are no binary dependencies. The importer rejects a reference-only JSON file even when another open project happens to have the same file cached.
+An existing v1 JSON project is migrated in memory when read. Original local records stay in place during the database upgrade. The next export writes a v2 scene unless new features require v3. Both use the same binary package when media is present. JSON alone is portable only when there are no binary dependencies. The importer rejects a reference-only JSON file even when another open project happens to have the same file cached.
 
 ### Binary package v1
 

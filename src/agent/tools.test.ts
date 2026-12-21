@@ -167,7 +167,7 @@ describe('studio tool contracts', () => {
         { id: 'bad', ok: false, topic: 'sculta' },
         { id: 'badSize', ok: false, issues: [{ path: 'geometries.2.geometry.depth' }] },
         { id: 'wrongKind', ok: false },
-        { id: 'complete', ok: true, diagnostics: { watertight: true, parts: 12 } },
+        { id: 'complete', ok: true, diagnostics: { watertight: true, parts: 12, triangles: 9596 } },
       ],
     })
     expect(await f.call('geometry_eval', { geometries: [rows[0], rows[0]] })).toMatchObject({ ok: false })
@@ -278,6 +278,33 @@ describe('studio tool contracts', () => {
     expect(primitives).toHaveLength(10)
     for (const primitive of primitives as unknown[])
       expect(geometrySchema.safeParse(primitive).success).toBe(true)
+  })
+  it('compiles the printed plate, recipe lines, mixed wheel and batch from the modeling guide', async () => {
+    const guide = readFileSync(new URL('../../docs/geometry.md', import.meta.url), 'utf8').replaceAll(
+      '\r\n',
+      '\n',
+    )
+    const engine = await loadSculta()
+    const f = fixture({ evaluateGeometry: async (geometry) => compileGeometry(engine, geometry).diagnostics })
+    const programs = [...guide.matchAll(/^```text\n([\s\S]*?)\n```/gm)].map((match) => match[1])
+    const [plate, batch] = [...guide.matchAll(/^```json\n([\s\S]*?)\n```/gm)].map((match) =>
+      JSON.parse(match[1]),
+    )
+    expect(programs).toHaveLength(3)
+    const lines = programs[1].split('\n')
+    expect(lines).toHaveLength(12)
+    const candidates = [
+      plate,
+      ...[programs[0], ...lines].map((source) => ({ kind: 'source', source })),
+      { kind: 'source', source: programs[2], scene: true },
+    ]
+    for (const geometry of candidates) {
+      expect(await f.call('geometry_eval', { geometry }), JSON.stringify(geometry)).toMatchObject({
+        ok: true,
+        diagnostics: { watertight: true, parts: geometry.scene ? 2 : 1 },
+      })
+    }
+    expect(await f.call('geometry_eval', batch)).toMatchObject({ ok: true, passed: 2, failed: 0 })
   })
   it('executes the discoverable Sculta recipes and mixed operation example with WASM', async () => {
     const engine = await loadSculta()

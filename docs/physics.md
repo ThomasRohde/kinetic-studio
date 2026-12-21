@@ -61,6 +61,8 @@ Use a sphere for a marble, boxes for rails and stops, or a cylinder for an axle.
 
 A fixed solid can use `{ "kind": "mesh" }` for a detailed track surface. The [mesh extractor](../src/physics/mesh.ts) applies internal Sculta scene and instance transforms exactly once. It uses only that node's own visual geometry. Triangle surfaces have no useful interior volume. [Rapier's collider guide](https://rapier.rs/docs/user_guides/javascript/colliders/) explains the limitations of mesh contacts. Studio restricts mesh collision to fixed solids. For moving concave parts use a compound proxy.
 
+Mesh extraction includes the node's local mirror and corrected winding. Primitive proxy positions, axes and joint anchors remain authored coordinates. For a changed or mirrored solid, review the overlay, use **Refit to solid** where appropriate and adjust asymmetric compound shapes manually. To review render geometry throughout a transformation, [sample ground and panel gaps](articulation.md#spatial-checks) independently of a physics run.
+
 The wire overlay follows the current pose and samples dense triangle meshes at up to 10,000 faces per part. Missing or unsupported mesh outlines are omitted. Running the simulation checks the actual mesh budget and reports the failing definition.
 
 ### Joints
@@ -128,7 +130,7 @@ Use `timeline_control` for play, pause and seeking. Check a frame with `scene_ca
 
 **A bake records dynamic poses and leaves the authored scene intact.** A fresh run always starts from the saved inputs, even when the previous bake is still visible. The optional `physics.bake` in the [project format](format.md) holds a rate, step count and one dense track for each dynamic body. Each track stores the initial pose and every subsequent tick as local X, Y, Z plus quaternion X, Y, Z, W. Translation is interpolated linearly and orientation by shortest-arc spherical interpolation. Seeking beyond a short recording holds its last pose.
 
-A change to the physics world, body or joint definitions, timeline duration, a participating node's geometry, a linked source shape, an ancestor pose or a driving motion clears the affected simulation recording. A change to one body can affect all the others through contacts. Undo restores the previous project snapshot, including its recording. Material, lighting, camera, selection, visibility, playback fps and unrelated decorative changes leave the recording in place.
+A change to the physics world, body or joint definitions, timeline duration, a participating node's geometry or reflection, a linked source shape, an ancestor pose or a driving motion clears the affected simulation recording. A change to one body can affect all the others through contacts. Undo restores the previous project snapshot, including its recording. Material, lighting, camera, selection, visibility, playback fps and unrelated decorative changes leave the recording in place.
 
 ## Runtime and limits
 

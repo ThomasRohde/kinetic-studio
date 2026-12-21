@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { PNG } from 'pngjs'
 import { go, button } from './ui.mjs'
 
@@ -15,6 +15,49 @@ function decode(r) {
   expect([width, height]).toEqual([meta.width, meta.height])
   return { meta, png }
 }
+
+test('Printed panel exercise reveals overshoot, then clears it by editing both tracks', async ({
+  page,
+}, info) => {
+  const guide = await readFile(new URL('../../docs/articulation.md', import.meta.url), 'utf8')
+  const [commands, view, probe] = Array.from(guide.matchAll(/^```json\r?\n([\s\S]*?)^```/gm), (m) =>
+    JSON.parse(m[1]),
+  )
+  await go(page)
+  const call = (name, args = {}) => page.webmcp.callTool(name, args)
+  const stamp = ({ projectId, revision }) => ({ projectId, revision })
+  const report = await call('geometry_eval', {
+    geometry: commands.find((c) => c.node?.geometry).node.geometry,
+  })
+  expect(report, JSON.stringify(report)).toMatchObject({ ok: true, diagnostics: { watertight: true } })
+  const created = await call('scene_apply', { ...stamp(report), commands })
+  expect(created, JSON.stringify(created)).toMatchObject({ ok: true, nodes: 3, motions: 2 })
+  const palette = await call('scene_inspect', { detail: 'palette', materialId: 'enamel' })
+  expect(palette.users.items).toEqual(['panel-R', 'panel-L'])
+  const { meta, png } = decode(await call('scene_capture', view))
+  expect(meta.cells).toHaveLength(12)
+  await writeFile(info.outputPath('covers.png'), png)
+  const check = await call('scene_validate', probe)
+  expect(check, JSON.stringify(check)).toMatchObject({ valid: true, ok: true })
+  for (const [time, gap] of [
+    [0, 1.2],
+    [1.52, 26.52],
+    [2.5, 25.2],
+    [5, 1.2],
+  ]) {
+    const row = check.spatial.interference.findings.find((r) => r.time === time)
+    expect(row.gap).toBeCloseTo(gap, 3)
+    expect(row.state).toBe(gap > 26 ? 'detached' : 'clear')
+  }
+  expect(check.spatial.samples[1].ground.map((g) => g.gap)).toEqual([3, 3])
+  const motions = commands.filter((c) => c.op === 'motion').map((c) => c.motion)
+  for (const m of motions) m.keys[1].interpolation = 'smooth'
+  const fixed = await call('motion_define', { ...stamp(created), motions })
+  expect(fixed.ok, JSON.stringify(fixed)).toBe(true)
+  const again = await call('scene_validate', { ...probe, times: [...probe.times, 3.48] })
+  expect(again.spatial.interference.findings).toHaveLength(probe.times.length + 1)
+  for (const row of again.spatial.interference.findings) expect(row.state).toBe('clear')
+})
 
 test('Sample mirrored gear and wheel clearance, floor contact and playback state in the worker', async ({
   page,
