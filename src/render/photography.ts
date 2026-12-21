@@ -46,7 +46,7 @@ function caption(
     '   ' +
     Number(time.toFixed(5)) +
     ' s' +
-    (plan.drawing ? '   /   ' + plan.drawing.mode : '')
+    (plan.drawing ? '   /   ' + (plan.drawing.mode === 'shadedWire' ? 'shaded wire' : plan.drawing.mode) : '')
   const w = Math.min(plan.cellWidth - 12, Math.ceil(ctx.measureText(text).width) + 19)
   ctx.fillStyle = 'rgba(10,14,20,.78)'
   ctx.fillRect(0, 0, w, h)

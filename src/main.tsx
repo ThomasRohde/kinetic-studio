@@ -109,7 +109,8 @@ function shortcuts(s: Studio) {
           choose(s, 'marquee')
           break
         case 'i':
-          choose(s, 'pin')
+          if (e.shiftKey) s.openInspection()
+          else choose(s, 'pin')
           break
         case 'h':
           if (s.selected || e.shiftKey)

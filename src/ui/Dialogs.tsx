@@ -437,6 +437,7 @@ const shortcuts = [
   ['Select · Move · Rotate · Scale', 'V   G   R   S'],
   ['Add object', 'A'],
   ['Frame selection or scene', 'F'],
+  ['Inspect model · Sections and comparisons', 'Shift I'],
   ['Play or pause', 'Space'],
   ['Previous or next frame', '←   →'],
   ['Go to start or end', 'Home   End'],
@@ -522,11 +523,24 @@ function About({ studio: s }: { studio: Studio }) {
 import { SurfaceBrowser } from './SurfaceBrowser'
 import { lazy, Suspense } from 'react'
 const FinishLab = lazy(() => import('./FinishLab'))
+const Inspection = lazy(() => import('./Inspection'))
 export function Dialogs() {
   const s = useStudio()
   switch (s.sheet) {
     case 'sets':
       return <SelectionSets />
+    case 'inspection':
+      return (
+        <Suspense
+          fallback={
+            <Modal title="Inspect model" onClose={() => s.show()}>
+              Preparing inspection…
+            </Modal>
+          }
+        >
+          <Inspection />
+        </Suspense>
+      )
     case 'surfaces':
       return <SurfaceBrowser />
     case 'lab':

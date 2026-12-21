@@ -329,7 +329,7 @@ export function ExportDialog() {
               retry={(job) => choose(job.format, job.options)}
               inspect={(job, row) => {
                 close()
-                s.reviewMeasurement(job, row)
+                s.openInspection({ job, row })
               }}
             />
           ) : (

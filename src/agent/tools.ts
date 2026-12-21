@@ -41,6 +41,7 @@ const captureFields = captureSchema.extend({
     .describe('ids, peers, section and datum. See perception.')
     .optional(),
   cameras: z.array(z.looseObject({})).min(1).max(12).optional(),
+  captions: z.array(z.string()).optional(),
   lighting: z.looseObject({}).optional(),
   stage: z.looseObject({}).optional(),
 })

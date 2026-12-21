@@ -33,6 +33,9 @@ export async function captureScene(
     ...(layout.inspection
       ? {
           replay: {
+            captions: layout.cells
+              .slice(0, args.cameras?.length ?? args.views?.length ?? 1)
+              .map((c) => c.view),
             cameras: layout.cells
               .slice(0, args.cameras?.length ?? args.views?.length ?? 1)
               .map((c) => c.camera),

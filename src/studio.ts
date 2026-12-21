@@ -40,6 +40,7 @@ export type Sheet =
   | 'saveAs'
   | 'export'
   | 'shots'
+  | 'inspection'
   | 'shortcuts'
   | 'tools'
   | 'source'
@@ -424,14 +425,21 @@ export class Studio {
     await this.open({ ...doc, id: crypto.randomUUID(), revision: 0 })
   }
   show(sheet?: Sheet) {
+    if (sheet !== 'inspection') this.reading = undefined
     if (sheet !== 'export') this.production.review = undefined
     if (sheet !== 'leaveUnsaved') this.unsavedSwitch = undefined
     if (sheet === 'source' && !this.selected?.geometry) return
-    this.sheetSelection = sheet
-      ? this.doc.selection.map((id) => this.doc.nodes.find((n) => n.id === id)!).filter(Boolean)
-      : []
+    if (sheet && this.doc.selection.length) {
+      const byId = new Map(this.doc.nodes.map((n) => [n.id, n]))
+      this.sheetSelection = this.doc.selection.map((id) => byId.get(id)!).filter(Boolean)
+    } else this.sheetSelection = []
     this.sheet = sheet
     this.notify()
+  }
+  reading?: { job: Job; row: Measurement }
+  openInspection(reading?: { job: Job; row: Measurement }) {
+    this.reading = reading
+    this.show('inspection')
   }
   reviewMeasurement(job: Job, row: Measurement) {
     if (job.projectId !== this.doc.id || job.revision !== this.doc.revision) return

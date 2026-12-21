@@ -24,6 +24,7 @@ import {
   X,
   Triangle,
   ListChecks,
+  ScanLine,
 } from 'lucide-react'
 import { Vector3 } from 'three'
 import { presets } from '../render/rig'
@@ -233,12 +234,21 @@ export function Overlay({ panels }: { panels: PanelControls }) {
             <i className="sep" />
             <Menu
               label="Viewport shading"
-              items={(['studio', 'wireframe', 'normals'] as const).map((mode) => ({
-                name: humanize(mode),
-                checked: edit.shading === mode,
-                icon: mode === 'studio' ? Layers : mode === 'normals' ? Triangle : Boxes,
-                click: () => patch(mode),
-              }))}
+              items={[
+                ...(['studio', 'wireframe', 'normals'] as const).map((mode) => ({
+                  name: humanize(mode),
+                  checked: edit.shading === mode,
+                  icon: mode === 'studio' ? Layers : mode === 'normals' ? Triangle : Boxes,
+                  click: () => patch(mode),
+                })),
+                {
+                  name: 'Inspect model…',
+                  key: 'Shift I',
+                  icon: ScanLine,
+                  separator: true,
+                  click: () => s.openInspection(),
+                },
+              ]}
             >
               <Layers />
               <span>{humanize(edit.shading)}</span>

@@ -43,6 +43,17 @@ export const captureSchema = z.strictObject({
     .describe(
       'Hold a common lens per angle across all times. When fitting, use the union of the sampled bounds.',
     ),
+  captions: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^(?:front|rear|back|right|left|top|bottom|iso|isometric|camera|custom|lens (?:[1-9]|1[0-2]))$/,
+        ),
+    )
+    .min(1)
+    .max(12)
+    .optional(),
   cameras: z
     .array(cameraSchema)
     .min(1)
@@ -168,6 +179,8 @@ export function planShots(
   if (args.camera && (args.views || args.view)) invalid('Use a temporary camera or named views.')
   if (args.cameras && (args.camera || args.view || args.views || args.projection || args.fit))
     invalid('Replay exact cameras without fit, projection, camera or named views.')
+  if (args.captions && (!args.cameras || args.cameras.length !== args.captions.length))
+    invalid('Replay captions need one label per exact camera.')
   if (args.stage && (boxOf(args.stage).isEmpty() || !boxOf(args.stage).getSize(new Vector3()).length()))
     invalid('Use ordered stage bounds of nonzero extent.')
   if (args.camera?.projection && args.projection && args.camera.projection !== args.projection)
@@ -249,7 +262,10 @@ export function planShots(
           .toArray()
       cells.push({
         time,
-        view: angle ?? (args.cameras ? 'lens ' + (index + 1) : args.camera ? 'custom' : 'camera'),
+        view:
+          args.captions?.[index] ??
+          angle ??
+          (args.cameras ? 'lens ' + (index + 1) : args.camera ? 'custom' : 'camera'),
         camera,
         cameraSource:
           angle || args.camera || args.cameras || fit || args.projection || (fixed && times.length > 1)
