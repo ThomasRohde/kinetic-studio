@@ -4,7 +4,7 @@ Kinetic Studio uses [Sculta 0.4.7](https://github.com/wrong-nebula/sculta/tree/v
 
 ## Choose a recipe
 
-For computed sections, start with [profiles and parameters](profiles.md). See [tessellation and crease angles](precision.md) for measurements on a turned spool, a loft, a tube and a flange.
+For computed sections, start with [profiles and parameters](profiles.md). See [tessellation and crease angles](precision.md) for measurements on a turned spool, a loft, a tube and a flange. For metals, glass and lights in one program, use [named regions and the project palette](material-regions.md). See [assemblies](assemblies.md) for whole hierarchies. Keep the source in one owner and edit parameters or guarded spans there.
 
 Start with the [typed geometry definitions](../src/geometry/schema.ts) for dimensions you want to edit from the inspector. Use a self-contained Sculta-Pipe script for custom solids. A linked node uses `sourceId` to share an existing solid while retaining its own transform and animation. A new copy inherits the owner’s finish unless you specify a finish or an explicit null. Place pieces that need independent motion on separate nodes.
 
@@ -144,10 +144,14 @@ A clean mesh can still interfere with another object. [Atlas clearance tests](..
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Source and generated recipes | 131,072 UTF-16 code units per source, 4,096 profile points, 32 operations, 2,048 combined pattern copies       |
 | Component                    | 1,024 named parts, 400,000 triangles, 32 MiB binary output and coordinates within ±10,000,000 mm               |
-| Worker                       | One active request, up to 1,024 waiting requests, 20 seconds for each active request including initial startup |
+| Worker | One active request, up to 1,024 waiting requests. A 20 s default deadline includes queue time and initial startup. |
 | Assembly                     | 160 MiB of new mesh data per transaction and six million triangles across all nodes                            |
 
-Sculta applies its own parser and resource limits. A large raw script can exhaust memory or reach the timeout before output checks run. Cancelling a waiting call removes it from the queue. Cancelling a running call, a timeout or a WASM trap discards the worker. The next queued request starts a new one. An ordinary modeling error leaves the engine available.
+Sculta applies its own parser and resource limits. A large raw script can exhaust memory or reach the timeout before output checks run. Cancelling or expiring a waiting call removes it from the queue. Cancelling a running call, a timeout on active work or a WASM trap discards the worker. The next queued request starts a new one. An ordinary modeling error leaves the engine available.
+
+Use `geometry_eval` with `estimate:true` before testing an expensive recipe. Set `timeoutMs` from 1 to 20,000 to shorten the per-solid deadline. Multiple recipes have a separate 30 s batch budget. Scene transactions have a 90 s default end-to-end budget. Queue, startup, evaluation and validation costs can differ on every device. Deadline handling also depends on browser scheduling. Timers cannot interrupt a suspended tab. A late reply cannot commit a stale result.
+
+If a thin shell cut is slow, try one closed radial section and revolve it, keeping a single seam. For an accidental visible helper, rename it with an underscore. Unassigned material is advisory. Intentional neutral solids remain. See [profiles and source diagnostics](profiles.md) for bounds and examples.
 
 ### Measurements
 

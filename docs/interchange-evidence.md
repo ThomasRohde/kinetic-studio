@@ -104,6 +104,14 @@ Khronos glTF Validator 2.0.0-dev.3.10 reported zero errors, warnings, hints or i
 | Runtime needs collision and interaction            | Local proxy records, sockets and optional Rapier adapter          | Playwright and Rapier round trips              | 3,735 field boxes, six shape kinds tested in Rapier     | Passed                             |
 | Long export can block authoring                    | Cancellable isolated worker                                       | Cancel, retry, heartbeat                       | 211 foreground frames during two successful encodes     | Passed on this host                |
 
+### Delivered files and a second take
+
+A separate acceptance exercise imported the unchanged project through the file chooser in a clean Chrome profile. The editor downloaded a 12,196,176-byte animated GLB and a 49,214,282-byte runtime ZIP. The job clock measured 2.148 and 3.395 s. Wall times through file capture were 2.447 and 3.941 s. These are separate from the direct writer measurements above. Local project identity, revision and export names are part of each file.
+
+After another fresh import, WebMCP exported **Second shift** as a standalone 4,042,815-byte Kinetic clip with 151 channels in 1.409 s of job time. Human delivery used **Jobs → Download**. The player rejected this take on the unrelated Marlow press. It accepted the take on both previously downloaded models and held the shot at 41.50 s when switching to medium, distant, collision and back to full detail. Searching for `trackAS12` selected the original crawler frame and allowed isolation.
+
+The independent numeric check repeated all 447 times for the downloaded files with embedded animation, then again with the separate clip. Both passes reached the same maximum world origin error, 0.011682 mm and 0.002500°. Camera peaks were 0.022388 mm for embedded playback and 0.019294 mm for the separate take, both within 0.000223°. The Khronos validator reported zero errors, warnings, hints or infos on all five downloaded GLBs. The test saves file digests and both sets of comparisons in `delivered.json`.
+
 ## Reproduce
 
 Run the public tests first. The opt-in field steps require a private, unchanged copy and a Chrome installation with WebGL 2. Keep the recorded model under `kinetic/leviathan.kinetic.json`, archived poses under `reports/studio-poses.json` and the supplied static, animated and grouped references under their original `exports/master` and `exports/runtime` paths. The benchmark never writes to those inputs.
@@ -125,4 +133,15 @@ The optional independent validator uses Node's built-in TypeScript stripping to 
 ```powershell
 npm install --prefix .test/p23/interchange/validator --ignore-scripts --no-save --package-lock=false gltf-validator@2.0.0-dev.3.10
 node scripts/interchange-validate.mjs
+```
+
+For the delivered-files exercise, use the same reference directory and set `STUDIO_URL` to your running local preview. The editor and player scripts require the private master, Chrome and WebMCP. Start with a new output directory. Set `LEVIATHAN` if your local copy is elsewhere.
+
+```powershell
+$env:OUT = '.test/p23/films/review'
+node scripts/production/reel.mjs motion game
+node scripts/production/runtime.mjs --clip
+$env:KINETIC_DELIVERY = $env:OUT
+npm test -- tests/interchange.benchmark.test.ts
+node scripts/interchange-validate.mjs "$env:OUT/leviathan.glb" "$env:OUT/runtime.zip"
 ```

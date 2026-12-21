@@ -24,6 +24,14 @@ const page = await browser.newPage({
 page.setDefaultTimeout(60000)
 const study = { stats: [], errors: [] }
 const shot = (name) => page.screenshot({ path: dir + '/viewer-' + name + '.jpg', quality: 94 })
+const separate = process.argv.includes('--clip')
+const clip = resolve(dir, 'lift.kinetic.clip.json')
+const name = 'Second shift'
+const openFile = async (path) => {
+  const chooser = page.waitForEvent('filechooser')
+  await button(page, 'Open files').click()
+  await (await chooser).setFiles(path)
+}
 page.on('pageerror', (e) => study.errors.push(e.message))
 page.on('console', (e) => {
   if (e.type() === 'error') study.errors.push(e.text().slice(0, 200))
@@ -57,18 +65,59 @@ try {
     await button(output, 'Cancel').click()
     const { timeline } = await page.webmcp.callTool('scene_inspect', {})
     expect(timeline.time).toBe(41.5)
+    if (separate) {
+      const request = async (action, data) => {
+        const answer = await page.webmcp.callTool('project_export', { projectId, revision, action, ...data })
+        if (answer.ok === false) throw Error(JSON.stringify(answer))
+        return answer
+      }
+      const plan = { format: 'game', options: { profile: 'clip', clipName: name, fps: 24, aspect: 16 / 9 } }
+      expect((await request('estimate', plan)).estimate.feasible).toBe(true)
+      const { jobId } = await request('start', plan)
+      await expect
+        .poll(
+          async () => {
+            const job = await request('status', { jobId })
+            if (job.error) throw Error(job.error.message)
+            return job.status
+          },
+          { timeout: 90000 },
+        )
+        .toBe('complete')
+      study.clip = await request('result', { jobId })
+      expect(study.clip.stale).toBe(false)
+      await request('review', { jobId })
+      const download = page.waitForEvent('download')
+      await button(output, 'Download').click()
+      await (await download).saveAs(clip)
+      await button(output, 'Done').click()
+      await request('release', { jobId })
+      const data = JSON.parse(await readFile(clip, 'utf8'))
+      expect(data.source.id).toBe(projectId)
+      expect(data.timing).toMatchObject({ name, duration: 78 })
+      expect(data.channels.length).toBe(151)
+    }
   }
   await page.goto('./runtime/')
   await expect(page.locator('#title')).toContainText('Marlow')
+  if (separate) {
+    await openFile(clip)
+    await expect(page.locator('#notice')).toContainText('Different model')
+    study.rejected = await page.locator('#notice').innerText()
+    await button(page, 'Dismiss').click()
+    await expect(page.locator('#title')).toContainText('Marlow')
+  }
   for (const [file, variants] of [
     ['leviathan.glb', ['Full']],
     ['runtime.zip', ['Full', 'Medium', 'Distant', 'Collision', 'Full']],
   ]) {
-    const f = page.waitForEvent('filechooser')
-    await button(page, 'Open files').click()
-    await (await f).setFiles(resolve(dir, file))
+    await openFile(resolve(dir, file))
     await expect(page.locator('#duration')).toContainText('78', { timeout: 30000 })
     if (file === 'runtime.zip') await expect(button(page, 'Medium')).toBeEnabled({ timeout: 30000 })
+    if (separate) {
+      await openFile(clip)
+      await expect(page.getByLabel('Animation clip').locator('option:checked')).toHaveText(name)
+    }
     if (await button(page, 'Play').isVisible()) await button(page, 'Play').click()
     await expect(page.locator('#time')).not.toHaveText('0.00')
     await button(page, 'Pause').click()
@@ -80,6 +129,7 @@ try {
       await button(page, option).click()
       await expect(button(page, option)).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
       await expect(page.locator('#source')).toContainText(option, { timeout: 30000 })
+      if (separate) await expect(page.getByLabel('Animation clip').locator('option:checked')).toHaveText(name)
       await shot(file + '-' + option)
       study.stats.push([
         file,
@@ -107,6 +157,7 @@ try {
   throw e
 } finally {
   console.log(study)
-  await writeFile(dir + '/viewer.json', JSON.stringify(study, null, 2))
+  const suffix = !separate ? '' : process.env.PLAYER_ONLY ? '-rebind' : '-clip'
+  await writeFile(dir + '/viewer' + suffix + '.json', JSON.stringify(study, null, 2))
   await browser.close()
 }

@@ -272,6 +272,21 @@ it('round trips a separate take, rejects stale bindings and checks structural ch
     const file = await readMotion((await exportGame(next, model, options, context)).blob)
     const playable = bindMotion(rig, file)
     expect(playable.clip.name).toBe('Return')
+    // A finish edit can promote the document without moving a single
+    // rest frame. The companion format of the exported take stays at v1.
+    const promoted = applyCommands(next, [
+      { op: 'update', id: 'new', patch: { shading: { mode: 'smooth', crease: 28 } } },
+    ])
+    const changedFinish = await readMotion((await exportGame(promoted, model, options, context)).blob)
+    expect(promoted.version).toBe(4)
+    expect(promoted.version).not.toBe(rig.model.source.version)
+    expect(bindMotion(rig, changedFinish).clip.tracks.map((t) => t.values)).toEqual(
+      playable.clip.tracks.map((t) => t.values),
+    )
+    expect(() => bindMotion(rig, { ...file, source: { ...file.source, version: 99 } })).toThrow(
+      'document version',
+    )
+    expect(() => bindMotion(rig, { ...changedFinish, fingerprint: 'wrong' })).toThrow('Different model')
     player.use(playable)
     for (const t of [0.714, 2, 0.1, 1.922]) {
       player.seek(t)

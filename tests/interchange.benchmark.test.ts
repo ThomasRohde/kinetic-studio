@@ -126,6 +126,7 @@ async function parity(
   grouped: Rig,
   reference: Poses,
   original: ArrayBuffer,
+  motion?: Awaited<ReturnType<typeof readMotion>>,
 ) {
   const previous = await new GLTFLoader().parseAsync(original, '')
   const old = new Map<string, T.Object3D>()
@@ -143,6 +144,10 @@ async function parity(
   action.clampWhenFinished = true
   const p1 = new Player(full),
     p2 = new Player(grouped)
+  if (motion) {
+    p1.use(bindMotion(full, motion))
+    p2.use(bindMotion(grouped, motion))
+  }
   const times = moments(doc, reference)
   const matrix = (id: string) => full.origins.get(id)!.matrixWorld
   const worldMm = max(),
@@ -249,6 +254,85 @@ async function parity(
 
 afterAll(() => vi.unstubAllGlobals())
 
+function assertFidelity(poses: Awaited<ReturnType<typeof parity>>) {
+  expect(poses.times).toBeGreaterThanOrEqual(447)
+  expect(poses.worldMm.value).toBeLessThan(1)
+  expect(poses.groupMm.value).toBeLessThan(1)
+  expect(poses.worldDeg.value).toBeLessThan(0.01)
+  expect(poses.groupDeg.value).toBeLessThan(0.01)
+  expect(poses.archivedMm.value).toBeLessThan(1)
+  expect(poses.archivedDeg.value).toBeLessThan(0.01)
+  expect(poses.cameraMm.value).toBeLessThan(3)
+  expect(poses.cameraDeg.value).toBeLessThan(0.01)
+  expect(poses.checks).toHaveLength(4)
+  for (const c of poses.checks) {
+    expect(c.positionMm.value).toBeLessThan(1)
+    expect(c.normalDeg.value).toBeLessThan(0.01)
+  }
+}
+
+// Independently exercise the files actually delivered by the browser. The
+// second take was exported after a fresh import, so the project ID differs.
+// The rig and all its rest frames still have to match.
+const delivery = process.env.KINETIC_DELIVERY
+it.skipIf(!root || !delivery)(
+  'verifies the downloaded animated GLB, optimized ZIP and standalone take against the recorded master',
+  async () => {
+    const master = await readFile(path.resolve(root!, 'kinetic/leviathan.kinetic.json'))
+    expect(digest(master)).toBe('8664a65aa3c14d778929ce01146a43a020c220de44f81a4d0723cab02c8f29ee')
+    const saved: Poses = JSON.parse(await readFile(path.resolve(root!, 'reports/studio-poses.json'), 'utf8'))
+    const old = await readFile(path.resolve(root!, 'exports/runtime/leviathan.glb'))
+    expect(digest(old)).toBe('d37b4990c07997f32b3f4d58def74be17b66faa12c4f538369ccd2039cd16328')
+    const hashes: Record<string, string> = {}
+    const delivered = async (name: string) => {
+      const bytes = await readFile(path.resolve(delivery!, name))
+      hashes[name] = digest(bytes)
+      return new Blob([Uint8Array.from(bytes)])
+    }
+    const doc = parseDocument(JSON.parse(master.toString('utf8')))
+    const model = await makeAssembly(doc)
+    try {
+      const source = snapshot(model)
+      const archive = await readArchive(await delivered('runtime.zip'))
+      const take = await readMotion(await delivered('lift.kinetic.clip.json'))
+      const full = indexAsset(await readGlb(await delivered('leviathan.glb')))
+      const grouped = indexAsset(await readGlb(archive.get('full.glb')!))
+      try {
+        expect(take.source.id).not.toBe(full.model.source.id)
+        const finishes = doc.materials!.map((m) => m.shared).sort()
+        for (const rig of [full, grouped]) {
+          expect(summary(rig)).toMatchObject({
+            solids: 3735,
+            triangles: 640486,
+            materials: 17,
+            channels: 151,
+          })
+          const names = new Set(rig.surfaces.flatMap(({ mesh }) => [mesh.material].flat().map((m) => m.name)))
+          expect([...names].sort()).toEqual(finishes)
+          expect(rig.surfaces.every(({ ranges }) => ranges.every((r) => !!r[5]))).toBe(true)
+          expect((rig.camera as T.PerspectiveCamera).aspect).toBeCloseTo(16 / 9, 7)
+        }
+        expect(summary(full).draws).toBe(3735)
+        expect(summary(grouped).draws).toBeLessThanOrEqual(747)
+        const reference = Uint8Array.from(old).buffer
+        const embedded = await parity(doc, source, full, grouped, saved, reference)
+        const separate = await parity(doc, source, full, grouped, saved, reference, take)
+        const evidence = { hashes, full: summary(full), grouped: summary(grouped), embedded, separate }
+        await mkdir(out, { recursive: true })
+        await writeFile(path.join(out, 'delivered.json'), JSON.stringify(evidence, null, 2))
+        assertFidelity(embedded)
+        assertFidelity(separate)
+      } finally {
+        disposeGlb(full.asset)
+        disposeGlb(grouped.asset)
+      }
+    } finally {
+      model.dispose()
+    }
+  },
+  240000,
+)
+
 it.skipIf(!root)(
   'round-trips the unchanged 78-second field master and all runtime variants',
   async () => {
@@ -332,18 +416,7 @@ it.skipIf(!root)(
       }
       await writeFile(path.join(out, 'measurements.json'), JSON.stringify(report, null, 2))
       console.log(JSON.stringify(report))
-      expect(poses.worldMm.value).toBeLessThan(1)
-      expect(poses.groupMm.value).toBeLessThan(1)
-      expect(poses.worldDeg.value).toBeLessThan(0.01)
-      expect(poses.groupDeg.value).toBeLessThan(0.01)
-      expect(poses.archivedMm.value).toBeLessThan(1)
-      expect(poses.archivedDeg.value).toBeLessThan(0.01)
-      expect(poses.cameraMm.value).toBeLessThan(3)
-      expect(poses.cameraDeg.value).toBeLessThan(0.01)
-      for (const c of poses.checks) {
-        expect(c.positionMm.value).toBeLessThan(1)
-        expect(c.normalDeg.value).toBeLessThan(0.01)
-      }
+      assertFidelity(poses)
       expect(digest(await readFile(master))).toBe(hash)
       disposeGlb(full.asset)
       disposeGlb(grouped.asset)

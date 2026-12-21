@@ -42,10 +42,13 @@ export function bindMotion(rig: Rig, file: MotionFile): Playable {
     !Array.isArray(file.parts) ||
     !Array.isArray(file.channels) ||
     typeof file.source?.id !== 'string' ||
-    !Number.isInteger(file.source.revision) ||
-    file.source.version !== rig.model.source.version
+    !Number.isInteger(file.source.revision)
   )
-    throw Error('Incompatible motion format or coordinates. Export the clip from the same Studio version.')
+    throw Error('Incompatible motion format or coordinates. Choose a Kinetic clip for this model.')
+  // Shading, sound or a shot list can promote an unchanged rig. Both
+  // companions still use the same frame and version-1 motion contract.
+  if (![file.source.version, rig.model.source.version].every((v) => [2, 3, 4].includes(v)))
+    throw Error('Unsupported source document version. Re-export the model and clip in Kinetic Studio 2.3.')
   if (!file.fingerprint || file.fingerprint !== rig.model.fingerprint || file.parts.length !== rig.parts.size)
     throw Error(
       'Different model, hierarchy, visibility or rest pose. Re-export the GLB and clip from the same rig.',

@@ -4,13 +4,28 @@
 
 The portable scene is UTF-8 JSON. **Export → Project** writes `.kinetic.json` without registered images or recordings. With assets, it writes one `.kinetic` file containing the JSON and all original bytes. The [binary envelope](assets.md#binary-package-v1) stays at version 1. The reader also accepts plain scene JSON in a `.kinetic` file, as used for Kestrel.
 
-| Input | What Studio 2.2 reads and saves |
+| Input | What Studio 2.3 reads and saves |
 | --- | --- |
 | v1 | Opens as v2, preserving the original node IDs, poses, tracks, materials, lens, light and selection. Later sections such as assets and physics are invalid in v1. |
 | v2 | Remains v2 on ordinary edits. Existing instance assignments, including explicit null, keep their original appearance. Sound, images and physics can all remain in v2. |
 | v3 | Adds single-copy named finishes, inherited assignments, local reflection, vector keys, new curves, return timing and optional lighting fields. Reading requires Studio 2.2 or newer. |
+| v4 | Adds linked assemblies, attachments, constraints, region finishes, procedural surfaces, shading, production lighting, friction, shots, bookmarks and game data. Also required above 4,000 nodes. |
 
 A batch introducing any v3 field or defining a named material promotes the whole document atomically. During promotion each equal set of v2 `material.shared` records becomes one definition and its users take references. Conflicts fail before commit. Removing the last new field keeps v3. Undo across the promotion recovers the prior document. Earlier editors cannot open a v3 document. Keep an older copy for collaborators using 2.1. Editing the version number does not convert it.
+
+A [v4 edit](migration.md) promotes an older project in that same transaction. The first write protects the previous working copy as **Original** when migrating. Browsing a stored project leaves its original bytes alone. The serializer orders object keys consistently. Source text and array order are significant. The authoritative [schema](../src/core/schema.ts) rejects unknown fields, invalid cross-references and incompatible version tags.
+
+| 2.3 authoring data | Contract |
+| --- | --- |
+| Assembly definitions and occurrences | [Master children, overrides, expansion and detachment](assemblies.md) |
+| Attachment and constraint graphs | [Local anchors, solving order, cable and pulley paths](mechanics.md) |
+| Node regions, shading and project palette | [Binding order](material-regions.md), [crease normals](precision.md), [generator inputs](procedural-finish.md) |
+| Source program | [Parameters, expressions and profiles](profiles.md) remain part of the editable text |
+| Lighting and camera | [Quality and occlusion](render-quality.md), [shots and bookmarks](shots.md) |
+| Sound | [Friction and motion controls](audio-production.md) |
+| Runtime metadata | [Roles, interaction IDs, collision and named clips](interchange.md) |
+
+Job IDs, generated map pixels, clearance checkpoints, inspection lenses and application view counters stay outside the portable project.
 
 Import assigns a fresh project ID and revision zero. Local saves are read on demand. The following fully specified example uses v2.
 
@@ -97,9 +112,9 @@ A linked part must point directly to the owning solid. Detach it by giving it a 
 
 ### Finishes and inheritance
 
-The snapshot always carries a nullable `material` on each node. A local material has `color`, `metalness` and `roughness`, with both numeric channels in [0, 1]. Its values replace the native appearance of **all** submeshes on that solid. Material linkage and geometry linkage are independent.
+The snapshot always carries a nullable `material` on each node. A local material has `color`, `metalness` and `roughness`, with both numeric channels in [0, 1]. A whole-node assignment covers every part without a higher-priority [named override](material-regions.md). Material linkage and geometry linkage are independent.
 
-| On a node in a v3 snapshot | Meaning |
+| On a node in v3 or v4 | Meaning |
 | --- | --- |
 | `material: null` alone | Retain all native Sculta submesh materials. This includes an instance with an explicitly null assignment. |
 | `material: {...}` | Local finish. The node can still reference another solid's shape. |
@@ -225,9 +240,9 @@ Undo and redo share a session budget of 80 entries and 64 MiB of estimated seria
 
 ## Limits and interchange
 
-- The UTF-8 scene document and normalized compact snapshot must fit within 16 MiB. A document supports 4,000 nodes, 8,000 motions, 4,096 keys per track and up to 64 levels in each of the hierarchy and driver graphs. Both graphs must be acyclic, even for disabled tracks. A batch contains 1–1,000 commands.
+- The UTF-8 scene document and normalized compact snapshot must fit within 16 MiB. A document supports 12,000 nodes, 8,000 motions, 4,096 keys per track and up to 64 levels in each of the hierarchy and driver graphs. Both graphs must be acyclic, even for disabled tracks. A batch contains 1–1,000 commands.
 - A source definition accepts up to 131,072 UTF-16 code units. A primitive accepts up to 32 operations and 2,048 combined pattern copies. The modeling and rendering stages can reject excessively large or invalid results.
 - Bake or reset an active simulation preview before exporting anything except a PNG. A short bake holds its last pose. The editable document preserves the physical initial conditions. Still exports sample the playhead. Animated exports sample the accepted recording alongside authored tracks.
-- [WAV and video export](audio-export.md) render a complete pass with the authored camera path. GLB has no Studio audio track.
-- [GLB export](../src/render/glb.ts) converts visible geometry to Y-up metres, with its materials and camera. Animated GLB samples from zero through the duration at project fps, adds key and return times, brackets step changes and [adds intermediate poses](../src/render/glbSampling.ts) for rapid turns. The angular travel bound includes keyed rotation, spins, oscillation, linked axes and the contribution of a gear's carrier. It sums absolute movement, so cancelling drives can still increase sample count. Float32 sample times and interpolation between them still limit fidelity. Increase fps for rapid curved or eased motion. A supplied explosion preview stays fixed during sampling.
-- GLB uses a square camera aspect and fixes orthographic magnification at the first pose. Studio lighting, helpers, modeling recipes and mechanical constraints stay in the project. Animated export requires measurable motion and allows up to 36,001 time samples and two million node samples. Unique geometry buffers are limited to 160 MiB.
+- [WAV and video export](audio-export.md) render a complete pass or a selected time range with the authored camera path or a fixed camera. GLB has no Studio audio track.
+- [Animated interchange](interchange.md) converts visible geometry to Y-up metres, with its materials and camera. Potential local motion writers and their inputs drive adaptive sampling. Requested fps, authored keys, extrema, returns, bracketed steps, bakes and bounded angular travel set the initial grid. Quaternion continuity and fit tolerances preserve fast turns. Inherited motion follows the hierarchy. Float32 storage and linear interpolation limit fidelity. A supplied explosion preview stays fixed during sampling.
+- Set the GLB aspect to match the output gate. Core glTF holds one lens. The [runtime player](runtime.md) also reads animated lens metadata. Studio lighting, modeling recipes and solver definitions remain in the project. [Production preflight](production.md) reports workload, baking and feature limits for the chosen profile.
