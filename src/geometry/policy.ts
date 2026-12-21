@@ -1,5 +1,7 @@
 import { GeometryFailure, type GeometryIssue } from './protocol'
 
+export const scalarLiteral = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+
 /** One pass over quoted labels and # comments. Keep the same number of
  * UTF-16 code units, even inside multi-line labels, for all subsequent
  * diagnostics. In Sculta // means floor division and a backslash is an

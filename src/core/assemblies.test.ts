@@ -11,7 +11,7 @@ import {
   type SceneDocument,
 } from './index'
 import { snapshotBytes } from './document'
-import { sourceIndex } from '../geometry/patches'
+import { sourceIndex, parametricVariant } from '../geometry/patches'
 import { impact } from './impact'
 
 const base = edit(createDocument(), [
@@ -210,6 +210,31 @@ describe('literal source edits', () => {
     },
   ])
   const patch = { op: 'patchSource', id: 'axle', find: '8,2', replaceWith: '8,3' } as const
+  it('bounds named patches to the exact statement, including pipe continuations', () => {
+    const source = '  left = cyl(8,2); right = cyl(8,2)\r\n  | move(1,2,3) # 4,5,6\r\nbox(4,5,6)'
+    const updated = edit(d, [
+      { op: 'update', id: 'axle', patch: { geometry: { kind: 'source', source, scene: true } } },
+    ])
+    expect(sourceIndex(source).map((r) => source.slice(r.offset, r.end))).toEqual([
+      'left = cyl(8,2)',
+      'right = cyl(8,2)\r\n  | move(1,2,3)',
+    ])
+    expect(() =>
+      edit(updated, [{ ...patch, definition: 'right', find: '4,5,6', offset: source.lastIndexOf('4,5,6') }]),
+    ).toThrow(/outside/)
+    expect(() => edit(updated, [{ ...patch, definition: 'left', find: 'move' }])).toThrow(/outside/)
+    const changed = edit(updated, [{ ...patch, definition: 'right', find: '1,2,3', replaceWith: '0,2,3' }])
+    expect(get(changed, 'axle').geometry).toMatchObject({ source: source.replace('1,2,3', '0,2,3') })
+  })
+  it('patches multiple signed constants once, in source order without touching comments or other declarations', () => {
+    const source =
+      ' # 🛞\r\n param radius = +.2e2 # wax\r\nparam height= -2.\r\nparam other = 2*radius\r\nbody = cyl(radius, height)'
+    const shape = { kind: 'source' as const, source }
+    expect(parametricVariant(shape, { height: 7, radius: 14.5 })).toMatchObject({
+      source: source.replace('+.2e2', '14.5').replace('-2.', '7'),
+    })
+    expect(() => parametricVariant(shape, { other: 15 })).toThrow(/numeric constant/)
+  })
   it('requires a unique match, or explicit in-range offset, leaving the rest byte-identical', async () => {
     const store = new SceneStore(d)
     expect(sourceIndex(text).map((row) => row.line)).toEqual([2, 3])

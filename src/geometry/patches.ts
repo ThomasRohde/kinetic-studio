@@ -1,7 +1,7 @@
 import { invalid, SceneError } from '../core/errors'
 import type { AssemblyCommand, SceneNode } from '../core/schema'
 import { geometrySchema, type Geometry } from './schema'
-import { sourceStatements } from './policy'
+import { scalarLiteral, SourceMap } from './policy'
 
 export function sourceIndex(source: string) {
   const starts: {
@@ -12,36 +12,32 @@ export function sourceIndex(source: string) {
     parameter: boolean
     value?: number
   }[] = []
-  let offset = 0,
-    line = 0,
-    depth = 0
-  for (const code of sourceStatements(source).split('\n')) {
-    line++
-    const match = !depth && code.match(/^[\t ]*(?:(param|profile)[\t ]+)?([A-Za-z_]\w*)[\t ]*=(?!=)/)
+  // Follow the same statement boundaries as the compiler. In particular,
+  // trailing emissions and adjacent statements cannot fall inside a name.
+  for (const { code, offset, line, end } of new SourceMap(source).statements) {
+    const match = code.match(/^(?:(param|profile)[\t ]+)?([A-Za-z_]\w*)[\t ]*=(?!=)/)
     if (match) {
-      const last = starts.at(-1)
-      if (last) last.end = offset
-      const scalar = code.slice(match[0].length).trim()
+      const scalar = source.slice(offset + match[0].length, end).trim()
       starts.push({
         name: match[2],
         line,
         offset,
-        end: source.length,
+        end,
         parameter: match[1] === 'param',
-        ...(match[1] === 'param' && scalar !== '' && Number.isFinite(+scalar) ? { value: +scalar } : {}),
+        ...(match[1] === 'param' &&
+        !code.includes('\n') &&
+        scalarLiteral.test(scalar) &&
+        Number.isFinite(+scalar)
+          ? { value: +scalar }
+          : {}),
       })
     }
-    for (const c of code) {
-      if (c === '(' || c === '[' || c === '{') depth++
-      if (c === ')' || c === ']' || c === '}') depth = Math.max(0, depth - 1)
-    }
-    offset += code.length + 1
   }
   return starts
 }
 
-function range(source: string, definition: string) {
-  const found = sourceIndex(source).filter((d) => d.name === definition)
+function range(index: ReturnType<typeof sourceIndex>, definition: string) {
+  const found = index.filter((d) => d.name === definition)
   if (found.length !== 1)
     throw new SceneError(
       'conflict',
@@ -61,7 +57,7 @@ export function patchSource(
     invalid('Patch a Sculta source owner. Inspect linked solids to find the original definition.')
   const source = g.source
   const { offset: start, end } = c.definition
-    ? range(source, c.definition)
+    ? range(sourceIndex(source), c.definition)
     : { offset: 0, end: source.length }
   const index = c.offset ?? source.indexOf(c.find, start)
   if (index < start || index + c.find.length > end || !source.startsWith(c.find, index))
@@ -87,14 +83,20 @@ export function parametricVariant(geometry: Geometry, parameters: Record<string,
     }
     return geometrySchema.parse({ ...geometry, ...parameters })
   }
-  let source = geometry.source
-  for (const [key, value] of Object.entries(parameters)) {
-    const row = range(source, key)
+  const index = sourceIndex(geometry.source)
+  const changes = Object.entries(parameters).map(([key, value]) => {
+    const row = range(index, key)
     if (!row.parameter || row.value === undefined)
       invalid('Declare a numeric constant with param ' + key + ' = 12 before overriding it.')
-    const line = source.slice(row.offset, row.end)
-    const changed = line.replace(/^([ \t]*param[ \t]+\w+[ \t]*=[ \t]*)[-+.\deE]+/, '$1' + String(value))
-    source = source.slice(0, row.offset) + changed + source.slice(row.end)
+    const literal = geometry.source.slice(row.offset, row.end).split('=').at(-1)!.trim()
+    return { start: row.end - literal.length, end: row.end, value }
+  })
+  let source = '',
+    offset = 0
+  for (const change of changes.sort((a, b) => a.start - b.start)) {
+    source += geometry.source.slice(offset, change.start) + String(change.value)
+    offset = change.end
   }
+  source += geometry.source.slice(offset)
   return geometrySchema.parse({ ...geometry, source })
 }

@@ -1,4 +1,4 @@
-import { SourceMap } from './policy'
+import { SourceMap, scalarLiteral } from './policy'
 import { ProfileShapes } from './profileShapes'
 import { profileLimits } from './limits'
 import { GeometryFailure, type SourceInspection } from './protocol'
@@ -7,7 +7,6 @@ import type { Geometry } from './schema'
 
 const directive = /(?:^|\n)[ \t]*(?:param|profile)[ \t]+[A-Za-z_]/
 const header = /^(param|profile)[ \t]+([A-Za-z_]\w*)[ \t]*=(?!=)/
-const literal = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
 
 export function usesProfiles(text: string) {
   if (!directive.test(text)) return false
@@ -62,7 +61,7 @@ function declarations(map: SourceMap, inspection: SourceInspection, calculator: 
     let code: string
     if (kind === 'param') {
       const value = calculator.scalar(expr)
-      const editable = literal.test(raw.slice(offset, s.end).trim()) && !s.code.includes('\n')
+      const editable = scalarLiteral.test(raw.slice(offset, s.end).trim()) && !s.code.includes('\n')
       inspection.parameters.push({ ...row, value, editable })
       calculator.numbers.set(name, value)
       code = String(value)
