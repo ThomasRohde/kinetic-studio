@@ -1,0 +1,186 @@
+import { Ray, Triangle, Vector3 } from 'three'
+import { boxGap, treeFor, type Branch, type Surface } from './model'
+
+export class Budget {
+  tests = 0
+  use() {
+    if (++this.tests > 6000000)
+      throw Error('Six million triangle comparisons. Narrow the pairs or sample fewer times.')
+  }
+}
+
+// Scratch vectors are private to the synchronous worker. No allocation per
+// triangle pair. Distances use the rendered mesh in world millimetres.
+const p = new Vector3(),
+  u = new Vector3(),
+  v = new Vector3(),
+  w = new Vector3()
+const ray = new Ray(),
+  bary = new Vector3(),
+  a = new Triangle(),
+  b = new Triangle()
+const x = [a.a, a.b, a.c],
+  y = [b.a, b.b, b.c]
+function read(s: Surface, i: number, to: Vector3[]) {
+  const offset = s.order![i] * 3
+  for (let n = 0; n < 3; n++) to[n].fromArray(s.points, 3 * s.index[offset + n])
+}
+const eps = 1e-7
+function hit(start: Vector3, end: Vector3, t: Triangle) {
+  ray.origin.copy(start)
+  const length = ray.direction.subVectors(end, start).length()
+  if (length <= eps) return false
+  ray.direction.divideScalar(length)
+  if (!ray.intersectTriangle(t.a, t.b, t.c, false, p) || p.distanceToSquared(start) > length * length)
+    return false
+  // After a common rigid rotation, nominally parallel faces can produce
+  // a near-zero ray determinant. Verify the witness in full world space.
+  return (
+    Math.abs(t.getNormal(v).dot(ray.direction)) > 1e-10 &&
+    t.closestPointToPoint(p, w).distanceToSquared(p) <= eps * eps
+  )
+}
+function interior(point: Vector3, t: Triangle) {
+  t.getBarycoord(point, bary)
+  return Math.min(bary.x, bary.y, bary.z) > 1e-8
+}
+// The constrained closest points lie either inside both edges, at a
+// vertex/triangle pair, or on an edge passing through the other triangle.
+function edgeInterior(i: number, j: number) {
+  const a = x[i],
+    b = y[j]
+  u.subVectors(x[(i + 1) % 3], a)
+  v.subVectors(y[(j + 1) % 3], b)
+  w.subVectors(a, b)
+  const A = u.dot(u),
+    B = u.dot(v),
+    C = v.dot(v),
+    D = u.dot(w),
+    E = v.dot(w)
+  const den = A * C - B * B
+  if (den <= 1e-14 * A * C) return Infinity
+  const s = (B * E - C * D) / den,
+    t = (A * E - B * D) / den
+  if (s <= 0 || s >= 1 || t <= 0 || t >= 1) return Infinity
+  return w.addScaledVector(u, s).addScaledVector(v, -t).lengthSq()
+}
+// Negative is a transverse crossing. Zero includes coincident surfaces.
+function distance2(best: number) {
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3
+    if (hit(x[i], x[j], b)) {
+      if (p.distanceTo(x[i]) > eps && p.distanceTo(x[j]) > eps && interior(p, b)) return -1
+      best = 0
+    }
+    if (hit(y[i], y[j], a)) {
+      if (p.distanceTo(y[i]) > eps && p.distanceTo(y[j]) > eps && interior(p, a)) return -1
+      best = 0
+    }
+  }
+  if (!best) return 0
+  for (let i = 0; i < 3; i++) {
+    best = Math.min(
+      best,
+      a.closestPointToPoint(y[i], p).distanceToSquared(y[i]),
+      b.closestPointToPoint(x[i], p).distanceToSquared(x[i]),
+    )
+    for (let j = 0; j < 3; j++) best = Math.min(best, edgeInterior(i, j))
+  }
+  return best
+}
+
+// A signed ray count also works for overlapping, consistently wound
+// subparts. Retry rays that pass exactly through a mesh edge. Both
+// directions must classify the sample inside to reject boundary contact.
+const direction = new Vector3(0.57731, 0.339711, 0.74201).normalize()
+function inside(s: Surface, point: Vector3, budget: Budget) {
+  if (!s.box.containsPoint(point)) return false
+  ray.origin.copy(point)
+  let count = 0,
+    ambiguous = false
+  function countHits(node: Branch) {
+    if (ambiguous || !ray.intersectsBox(node.box)) return
+    if (node.a && node.b) {
+      countHits(node.a)
+      countHits(node.b)
+      return
+    }
+    for (let i = node.first; i < node.end; i++) {
+      budget.use()
+      read(s, i, x)
+      if (!ray.intersectTriangle(a.a, a.b, a.c, false, p)) continue
+      if (p.distanceToSquared(point) <= eps * eps || !interior(p, a)) {
+        ambiguous = true
+        return
+      }
+      count += a.getNormal(v).dot(ray.direction) > 0 ? 1 : -1
+    }
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    ray.direction.copy(direction)
+    if (pass) ray.direction.set(0.828719, -0.46411, 0.2859).normalize()
+    ambiguous = false
+    for (let j = 0; j < 2; j++) {
+      count = 0
+      countHits(treeFor(s))
+      if (ambiguous) break
+      if (!count) return false
+      ray.direction.negate()
+    }
+    if (!ambiguous) return true
+  }
+  return false
+}
+function samplesInside(s: Surface, other: Surface, budget: Budget) {
+  const q = new Vector3()
+  // Samples are deliberately bounded. Interior points are evidence of
+  // overlap, a missed sample cannot establish non-intersection.
+  const stride = Math.max(1, Math.floor(s.index.length / 3 / 24))
+  for (let i = 0; i < s.index.length / 3; i += stride) {
+    read(s, i, y)
+    if (inside(other, q.copy(b.a), budget) || inside(other, b.getMidpoint(q), budget)) return true
+  }
+  return false
+}
+
+export function closest(A: Surface, B: Surface, budget: Budget) {
+  let best = Infinity
+  function visit(left: Branch, right: Branch, gap: number) {
+    if (best < 0 || gap * gap > best + eps * eps) return
+    const swap = right.a && (!left.a || right.end - right.first > left.end - left.first)
+    const branch = swap ? right : left
+    if (branch.a && branch.b) {
+      const fixed = swap ? left : right
+      const u = branch.a,
+        v = branch.b
+      const near = boxGap(u.box, fixed.box),
+        far = boxGap(v.box, fixed.box)
+      function descend(child: Branch, d: number) {
+        if (swap) visit(fixed, child, d)
+        else visit(child, fixed, d)
+      }
+      if (near <= far) {
+        descend(u, near)
+        descend(v, far)
+      } else {
+        descend(v, far)
+        descend(u, near)
+      }
+      return
+    }
+    for (let i = left.first; i < left.end; i++) {
+      read(A, i, x)
+      for (let j = right.first; j < right.end; j++) {
+        budget.use()
+        read(B, j, y)
+        best = distance2(best)
+        if (best < 0) return
+      }
+    }
+  }
+  visit(treeFor(A), treeFor(B), 0)
+  if (best < 0) return { gap: 0, evidence: 'triangle crossing' as const }
+  if (A.box.intersectsBox(B.box) && (samplesInside(A, B, budget) || samplesInside(B, A, budget)))
+    return { gap: 0, evidence: 'interior sample' as const }
+  return { gap: Math.sqrt(best), evidence: 'surface distance' as const }
+}

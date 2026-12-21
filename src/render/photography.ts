@@ -149,8 +149,11 @@ export class PhotoStudio {
     if (!this.model) throw Error('Missing capture model. Retry the picture.')
     if (this.canvas.width !== w || this.canvas.height !== h) this.renderer.setSize(w, h, false)
     this.lights.update(lighting, stage ? boxOf(stage) : new T.Box3())
-    const two = plan.cells.length > 1 || plan.labels
-    const sheet = two ? createCanvas(plan.width, plan.height) : undefined
+    // Keep GPU readback separate from PNG compression. Blink's direct
+    // WebGL OffscreenCanvas.convertToBlob can wait several extra frames.
+    const composite =
+      plan.cells.length > 1 || plan.labels || (typeof document === 'undefined' && w * h <= 4194304)
+    const sheet = composite ? createCanvas(plan.width, plan.height) : undefined
     const ctx = sheet?.getContext('2d') as
       CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | undefined
     if (sheet && !ctx) throw Error('Contact sheet unavailable. Try a single view.')

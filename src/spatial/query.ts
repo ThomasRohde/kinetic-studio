@@ -1,0 +1,110 @@
+import { z } from 'zod'
+import { idSchema, MAX_TIME, vec3Schema, type SceneDocument } from '../core/schema'
+import { invalid } from '../core/errors'
+import { plan } from '../core/graph'
+
+const time = z.number().min(0).max(MAX_TIME)
+const distance = z.number().min(0).max(1e7)
+const ids = z.array(idSchema).min(1).max(100)
+const pairs = z
+  .array(z.tuple([idSchema, idSchema]))
+  .min(1)
+  .max(64)
+export const validation = z.strictObject({
+  ids: ids.optional(),
+  time: time.optional(),
+  times: z.array(time).min(1).max(24).optional(),
+  ground: z
+    .strictObject({
+      ids: ids.optional(),
+      height: z.number().min(-1e7).max(1e7).default(0),
+      normal: vec3Schema.default([0, 0, 1]),
+      tolerance: distance.default(0.05),
+    })
+    .optional(),
+  interference: z
+    .strictObject({
+      mode: z.enum(['bounds', 'mesh']).default('bounds'),
+      clearance: distance.default(0),
+      tolerance: distance.default(0.001),
+      pairs: pairs.optional(),
+      exclude: pairs.optional(),
+      maxGap: distance.optional(),
+    })
+    .optional(),
+  limit: z.int().min(1).max(240).default(60),
+})
+export type SpatialQuery = z.output<typeof validation>
+
+export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
+  const { nodes, parentsFirst } = plan(doc)
+  if (q.times && q.time !== undefined) invalid('Choose time or times.')
+  const times = q.times ?? [q.time ?? now]
+  if (times.some((t) => t > doc.timeline.duration))
+    invalid('Sample within 0..' + doc.timeline.duration + ' s.')
+  const ground = q.ground
+  if (ground && Math.hypot(...ground.normal) < 1e-8) invalid('Supply a nonzero ground normal.')
+  const spec = q.interference
+  if (spec?.maxGap !== undefined && (!spec.pairs || spec.maxGap < spec.clearance))
+    invalid('Use maxGap with explicit pairs, at least as large as clearance.')
+  const solids = doc.nodes.filter((n) => !!(n.geometry || n.sourceId)).map((n) => n.id)
+  const bodies = new Set(solids)
+  const sets = new Map<string, string[]>()
+  function members(id: string) {
+    if (!nodes.has(id)) invalid('Unknown validation target “' + id + '”. Inspect detail tree.')
+    const cached = sets.get(id)
+    if (cached) return cached
+    // A solid ID is literal. An assembly group targets its descendant solids.
+    if (bodies.has(id)) {
+      sets.set(id, [id])
+      return [id]
+    }
+    const nested = new Set([id])
+    for (const node of parentsFirst) if (node.parentId && nested.has(node.parentId)) nested.add(node.id)
+    const result = solids.filter((n) => nested.has(n))
+    if (!result.length) invalid('“' + id + '” has no solids. Choose a populated assembly or solid.')
+    sets.set(id, result)
+    return result
+  }
+  const selected = new Set(q.ids?.flatMap(members) ?? solids)
+  if (!selected.size) invalid('Choose at least one solid for spatial validation.')
+  const used = new Set<string>()
+  const include = (id: string) => {
+    const part = members(id)
+    for (const n of part) {
+      if (!selected.has(n)) invalid('Target “' + id + '” lies outside ids. Broaden the scope or omit ids.')
+      used.add(n)
+    }
+    return part
+  }
+  const targets = ground ? (ground.ids ?? q.ids ?? ['$scene']) : []
+  if (targets.length * times.length > 480) invalid('Limit ground targets × times to 480.')
+  if (targets.includes('$scene')) sets.set('$scene', [...selected])
+  for (const id of targets)
+    if (id === '$scene') {
+      for (const n of selected) used.add(n)
+    } else include(id)
+  let comparisons = 0
+  if (spec) {
+    if (spec.pairs) {
+      for (const [a, b] of spec.pairs) {
+        const A = include(a),
+          B = include(b)
+        const group = new Set(B)
+        if (A.some((n) => group.has(n))) invalid('Choose two disjoint targets for each pair.')
+        comparisons += A.length * B.length
+      }
+    } else {
+      for (const id of selected) used.add(id)
+      comparisons = (selected.size * (selected.size - 1)) / 2
+    }
+    let exclusions = 0
+    for (const [a, b] of spec.exclude ?? []) exclusions += members(a).length * members(b).length
+    if (exclusions > 60000) invalid('Exclude at most 60,000 solid combinations.')
+    if (comparisons * times.length > 1500000)
+      invalid('Limit pair comparisons across samples to 1,500,000. Use ids or explicit pairs.')
+  }
+  // Time-only validation returns all scoped bounds and transform checks.
+  const meshIds = spec?.mode === 'mesh' ? used : new Set(targets.flatMap((id) => sets.get(id)!))
+  return { times, selected: [...selected], targets, sets, meshIds }
+}

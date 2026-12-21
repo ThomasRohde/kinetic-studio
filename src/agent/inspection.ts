@@ -3,7 +3,7 @@ import { resolvedMaterial, palette } from '../core/materials'
 import { evaluate, worldMatrices } from '../core'
 import { dependencies, effectiveGeometry } from '../core/graph'
 import { assemblyBounds, dimensions } from '../core/bounds'
-import { spatialPin } from '../core/selection'
+import { descendants, spatialPin } from '../core/selection'
 import { idSchema, MAX_TIME, type SceneDocument } from '../core/schema'
 import { geometrySource } from '../geometry/source'
 import type { GeometryDiagnostics } from '../geometry/protocol'
@@ -574,6 +574,10 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
   const missing = checkIds(d, requested)
   if (missing) return missing
   const ids = requested ? new Set(requested) : undefined
+  if (ids) {
+    const groups = d.nodes.filter((n) => ids.has(n.id) && !n.geometry && !n.sourceId).map((n) => n.id)
+    if (groups.length) for (const id of descendants(d, groups)) ids.add(id)
+  }
   let solids = 0,
     triangles = 0,
     unavailable = 0,

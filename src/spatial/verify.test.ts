@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest'
+import { BoxGeometry, Matrix4, Vector3 } from 'three'
+import { applyCommands, createDocument, type Vec3 } from '../core'
+import { transformed, boxGap, type MeshData } from './model'
+import { verify } from './verify'
+import { scopeFor, validation } from './query'
+import { Budget, closest } from './distance'
+
+function mesh(width = 2, depth = 2, height = 2): MeshData {
+  const box = new BoxGeometry(width, depth, height)
+  return {
+    local: new Matrix4().elements,
+    positions: box.attributes.position.array as Float32Array,
+    indices: box.index!.array as Uint16Array,
+  }
+}
+const unit = mesh()
+const sample = (m: MeshData = unit, xyz: Vec3 = [0, 0, 0], angle = 0) =>
+  transformed([m], new Matrix4().makeRotationZ(angle).setPosition(...xyz))
+const check = (a = sample(), b = sample()) => closest(a, b, new Budget())
+
+describe('Posed surface measurements', () => {
+  it('distinguishes overlapping bounds, clearance, contact and penetration', () => {
+    const strip = mesh(16, 0.5, 2)
+    const a = sample(strip, [0, 0, 0], Math.PI / 4),
+      b = sample(strip, [0, 1.5, 0], Math.PI / 4)
+    expect(boxGap(a.box, b.box)).toBe(0)
+    expect(check(a, b).gap).toBeCloseTo(1.5 / Math.SQRT2 - 0.5, 6)
+    expect(check(sample(), sample(unit, [2, 0, 0]))).toEqual({ gap: 0, evidence: 'surface distance' })
+    expect(check(sample(), sample(unit, [2.153, 0, 0])).gap).toBeCloseTo(0.153)
+    expect(check(sample(), sample(unit, [0.41, 0.2, -0.25], 0.2)).evidence).toBe('triangle crossing')
+    expect(check(sample(), sample(mesh(0.3, 0.4, 0.5))).evidence).toBe('interior sample')
+    expect(check(sample(), sample(unit, [1.9, 0, 0])).evidence).not.toBe('surface distance')
+  })
+  it('finds skew edge interior minima and ignores unindexed buffer slack', () => {
+    const segment = (array: number[]) => ({
+      local: new Matrix4().elements,
+      positions: new Float32Array(array),
+    })
+    const a = sample(segment([-4, 0, 0, 4, 0, 0, 0, -1, -1]))
+    const b = sample(segment([0, -3, 1, 0, 3, 1, 1, 0, 2]))
+    expect(check(a, b).gap).toBeCloseTo(1)
+    const extra = new Float32Array([...unit.positions, 70, 20, -900])
+    const trimmed = transformed([{ ...unit, positions: extra }], new Matrix4(), new Vector3(0, 0, 1))
+    expect(trimmed.floor).toBeCloseTo(-1)
+    expect(trimmed.box.max.x).toBe(1)
+  })
+  it('agrees with analytical separated box distances under a common rigid rotation', () => {
+    const mat = new Matrix4().makeRotationZ(1.27).multiply(new Matrix4().makeRotationX(0.34))
+    const a = transformed([unit], mat)
+    for (let i = 0; i < 60; i++) {
+      const v = new Vector3((i % 4) - 2, (i % 7) - 3, 2 + i * 0.327)
+      const b = transformed([unit], mat.clone().multiply(new Matrix4().makeTranslation(...v.toArray())))
+      const analytic = Math.hypot(...v.toArray().map((x) => Math.max(0, Math.abs(x) - 2)))
+      const result = check(a, b)
+      expect(result.gap, JSON.stringify({ result, i, x: boxGap(a.box, b.box) })).toBeCloseTo(analytic, 6)
+      expect(check(b, a).gap).toBeCloseTo(analytic, 6)
+    }
+  })
+})
+const doc = applyCommands(createDocument(), [
+  { op: 'create', node: { id: 'machine', name: 'Assembly', position: [0, 0, 1] } },
+  {
+    op: 'create',
+    node: {
+      id: 'shoe',
+      name: 'Boot',
+      parentId: 'machine',
+      geometry: { kind: 'box', width: 2, height: 2, depth: 2 },
+    },
+  },
+  { op: 'create', node: { id: 'step', name: 'Obstacle', position: [2.2, 0, 1], sourceId: 'shoe' } },
+  {
+    op: 'motion',
+    motion: {
+      id: 'strike',
+      targetId: 'shoe',
+      kind: 'keys',
+      property: 'position',
+      keys: [
+        { time: 0, value: [0, 0, 0] },
+        { time: 1, value: [1, 0, -0.8] },
+        { time: 2, value: [-1, 0, 3] },
+      ],
+      pingPong: { hold: [2, 3], returnEnd: 5 },
+    },
+  },
+])
+function inspect(opts: unknown) {
+  const spec = validation.parse(opts)
+  const scope = scopeFor(doc, spec, 0)
+  const bounds = { min: [-1, -1, -1] as Vec3, max: [1, 1, 1] as Vec3 }
+  return verify({
+    doc,
+    spec,
+    scope,
+    solids: new Map(scope.selected.map((id) => [id, { bounds, meshes: [unit] }])),
+  })
+}
+describe('Multi-time ground and clearance reports', () => {
+  it('finds penetration and detachment under nested reversible transforms', () => {
+    const r = inspect({
+      times: [0, 1, 2, 4, 5],
+      ground: { ids: ['machine'] },
+      interference: { mode: 'mesh', pairs: [['step', 'machine']], clearance: 0.3, maxGap: 1 },
+    })
+    expect(r.samples.map((s) => s.ground![0].state)).toEqual([
+      'grounded',
+      'below',
+      'above',
+      'below',
+      'grounded',
+    ])
+    expect(r.samples.map((s) => s.ground![0].gap)).toEqual([0, -0.8, 3, -0.8, 0])
+    expect(r.samples.map((s) => Object.keys(s.counts!)[0])).toEqual([
+      'close',
+      'intersection',
+      'detached',
+      'intersection',
+      'close',
+    ])
+    expect(r.interference!.total).toBe(5)
+    expect(r.interference!.findings[0]).toMatchObject({
+      severity: 'warning',
+      time: 1,
+      state: 'intersection',
+      a: 'step',
+      b: 'shoe',
+      targets: ['step', 'machine'],
+    })
+  })
+  it('honors ground offset, exclusions in either order, result budget and tolerance', () => {
+    const r = inspect({
+      times: [1, 4],
+      limit: 1,
+      ground: { ids: ['machine'], normal: [0, 0, 2], height: -0.77, tolerance: 0.05 },
+      interference: { mode: 'bounds' },
+    })
+    expect(r.samples[0].ground![0]).toMatchObject({ state: 'grounded', gap: -0.03 })
+    expect(r.interference).toMatchObject({
+      total: 2,
+      truncated: true,
+      findings: [{ state: 'overlap', severity: 'review' }],
+    })
+    expect(
+      inspect({ time: 1, interference: { mode: 'mesh', exclude: [['step', 'machine']] } }).interference,
+    ).toMatchObject({ excluded: 1, total: 0 })
+    expect(
+      inspect({ ground: { ids: ['machine'], normal: [1, 0, 0], height: -1 } }).samples[0].ground![0].gap,
+    ).toBe(0)
+  })
+  it('rejects bad scopes and unbounded samples', () => {
+    for (const args of [
+      { ground: { normal: [0, 0, 0] } },
+      { ground: { ids: ['missing'] } },
+      { time: 999 },
+      { times: Array(25).fill(0) },
+      { times: [0, 1], time: 0 },
+      { interference: { pairs: [['machine', 'shoe']] } },
+      { interference: { maxGap: 1 } },
+      { ids: ['step'], ground: { ids: ['machine'] } },
+    ])
+      expect(() => inspect(args)).toThrow()
+  })
+})

@@ -16,6 +16,84 @@ function decode(r) {
   return { meta, png }
 }
 
+test('Sample mirrored gear and wheel clearance, floor contact and playback state in the worker', async ({
+  page,
+}) => {
+  await go(page, './?new=1')
+  const call = (name, args = {}) => page.webmcp.callTool(name, args)
+  const stamp = ({ projectId, revision }) => ({ projectId, revision })
+  const { axle } = await call('studio_describe', { topic: 'wheel' })
+  const result = await call('scene_apply', {
+    ...stamp(await call('scene_inspect')),
+    commands: [
+      ...axle,
+      { op: 'create', node: { id: 'rig', name: 'Box truck', position: [1, 0, 2] } },
+      {
+        op: 'create',
+        node: {
+          id: 'A',
+          name: 'Drive',
+          parentId: 'rig',
+          geometry: { kind: 'source', source: 'drive = box(2,4,4) | move(2,0,0)' },
+        },
+      },
+      { op: 'create', node: { id: 'B', name: 'Mate', parentId: 'rig', sourceId: 'A', mirror: 'x' } },
+      {
+        op: 'motion',
+        motion: {
+          id: 'move',
+          targetId: 'B',
+          kind: 'keys',
+          property: 'position',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [2.7, 0.1, -0.3] },
+            { time: 2, value: [-1, 0, 3] },
+          ],
+          pingPong: { hold: [2, 3], returnEnd: 5 },
+        },
+      },
+      { op: 'select', ids: ['rig'] },
+    ],
+  })
+  expect(result.ok, JSON.stringify(result)).toBe(true)
+  const probe = await call('scene_validate', { times: [0, 1.3, 5], ground: { ids: ['wheel-L', 'wheel-R'] } })
+  expect(probe.ok, JSON.stringify(probe)).toBe(true)
+  for (const sample of probe.spatial.samples) {
+    for (const entry of sample.ground) expect(entry.state).toBe('grounded')
+  }
+  const state = () => call('scene_inspect')
+  const before = await state()
+  const request = {
+    ids: ['rig'],
+    times: [0, 1, 2, 4, 5],
+    ground: { ids: ['B'] },
+    interference: { mode: 'mesh', pairs: [['A', 'B']], clearance: 1, maxGap: 2.1 },
+  }
+  const check = await call('scene_validate', request)
+  expect(check.ok, JSON.stringify(check)).toBe(true)
+  expect(check).toMatchObject({ valid: true, solids: 2, spatial: { solids: 2 } })
+  const { samples, interference } = check.spatial
+  expect(samples.map((s) => s.ground[0].state)).toEqual(['grounded', 'below', 'above', 'below', 'grounded'])
+  expect(samples.map((s) => Object.keys(s.counts)[0])).toEqual([
+    'clear',
+    'intersection',
+    'detached',
+    'intersection',
+    'clear',
+  ])
+  expect(interference.findings.filter((r) => r.time === 0)[0].gap).toBeCloseTo(2, 4)
+  expect(
+    (await call('scene_validate', { ...request, interference: { mode: 'mesh', exclude: [['B', 'A']] } }))
+      .spatial.interference.total,
+  ).toBe(0)
+  expect(await state()).toEqual(before)
+  expect(await call('scene_validate', { times: [2, 1], ground: { normal: [0, 0, 0] } })).toMatchObject({
+    ok: false,
+    code: 'invalid',
+  })
+})
+
 test('A timed angle sheet leaves the lens, canvas, document, selection, history and playhead alone', async ({
   page,
 }, info) => {

@@ -18,6 +18,7 @@ import {
   type ExportFormat,
 } from './agent'
 import { GeometryClient, defaultGeometry, type Geometry } from './geometry'
+import { SpatialInspector } from './spatial/client'
 import { Assembly } from './render/assembly'
 import { Viewport } from './render/viewport'
 import { galleryCamera } from './render/preview'
@@ -63,6 +64,7 @@ export class Studio {
   readonly client = new GeometryClient()
   readonly assets = new AssetPool()
   readonly model = new Assembly(this.client, this.assets.read)
+  readonly spatial = new SpatialInspector(this.model)
   readonly store = new SceneStore(createDocument(), (doc, signal) => {
     this.assets.bind(doc)
     return this.model.prepare(doc, signal)
@@ -236,6 +238,7 @@ export class Studio {
       control: this.view.control,
       frame: this.view.frame,
       diagnostic: this.model.diagnostics,
+      spatial: this.spatial.inspect,
       viewState: this.view.viewState,
       capture: this.view.capture,
       evaluateGeometry: async (g, signal) => (await this.client.compile(g, signal)).diagnostics,
@@ -516,6 +519,7 @@ export class Studio {
     this.simulation.dispose()
     this.sound.dispose()
     this.store.cancel()
+    this.spatial.dispose()
     this.model.dispose()
     this.view.dispose()
     this.client.dispose()

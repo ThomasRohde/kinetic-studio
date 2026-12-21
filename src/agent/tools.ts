@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { importFields, materialFields } from '../surface/author'
 import { simulationFields } from '../simulation'
 import { applySound, inspectSound, renderSound, soundFields, soundQuery, renderFields } from './sound'
+import { validation } from '../spatial/query'
 import { recovery, topicFor } from './recovery'
 import { captureScene } from './capture'
 import { captureSchema } from '../render/shots'
@@ -634,10 +635,33 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'scene_validate',
-    'Check local topology and finite transforms in this frame, for all nodes or chosen ids. Does not verify collisions or fabrication.',
+    'Check topology. Add times, ground or interference to sample in a worker. See studio_describe spatial for scope, limits and interpretation.',
     true,
-    z.strictObject({ ids: ids.optional() }),
-    (args) => validate(ports, args.ids),
+    validation,
+    async (args, signal) => {
+      const current = ports.preview?.() ?? get()
+      const pose = ports.timeline?.()
+      const base = validate(ports, args.ids)
+      if (base.ok === false || !(args.time !== undefined || args.times || args.ground || args.interference))
+        return base
+      if (!ports.spatial) return unavailable('Spatial sampling')
+      const preview = ports.simulation?.previewId
+      const spatial = await ports.spatial(current, args, pose?.time ?? 0, pose?.explode, signal)
+      signal.throwIfAborted()
+      const latest = ports.preview?.() ?? get()
+      if (
+        latest.id !== current.id ||
+        latest.revision !== current.revision ||
+        preview !== ports.simulation?.previewId
+      )
+        return stale
+      return {
+        ...base,
+        scope:
+          'valid covers local topology and current transforms. See spatial for sampled bounds, floor and pair diagnostics.',
+        spatial,
+      }
+    },
     ({ ids }) => (ids ? 'Validate selected solids' : 'Validate scene'),
   )
   add(

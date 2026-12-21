@@ -6,6 +6,7 @@ import { recipes } from '../surface/recipes'
 import { presets, bindingKinds } from '../sound/schema'
 export const topics = [
   'perception',
+  'spatial',
   'overview',
   'editing',
   'geometry',
@@ -36,6 +37,28 @@ const operations = ['bevel', 'shell', 'linear', 'radial', 'union', 'subtract', '
 /** Static trusted guidance only. Project strings are never inserted into descriptions. */
 export function guide(topic: (typeof topics)[number], d: SceneDocument) {
   switch (topic) {
+    case 'spatial':
+      return {
+        use: 'Call scene_validate with time or up to 24 times in seconds. Use scene_inspect world for world matrices and conservative bounds of a group, selection or assembly. All dimensions in mm. Includes hidden parts. Solid IDs mean that solid, group IDs include descendants. Top-level ids scope the checks.',
+        ground:
+          'The plane is dot(world vertex, normalized normal) = height. Default normal +Z, height 0, tolerance 0.05 mm. Gap is signed. Check separate ground.ids for each wheel or foot. Otherwise the lowest part of the assembly can hide a floating foot.',
+        pairs:
+          'Start with mode bounds to shortlist. Box overlap is only a candidate. Mode mesh reports triangle crossings, solid interior probes and measured surface separation. A touch can be coplanar. Set clearance for a minimum gap. For connections, set pairs and maxGap to detect separation. Explicit pairs return the nearest solid pair at each time. Exclusions apply to matching solids in either order.',
+        limits:
+          'Discrete poses can miss fast crossings and containment. Subdivide around a warning. A missing result is not proof of clearance. limit 1–240 prioritizes warnings. Read counts and truncated. Limit meshes to 700,000 triangles per pose, 6 million across samples. Use small scopes.',
+        examples: [
+          { times: [0, 1, 2], ground: { ids: ['wheel-L', 'wheel-R'], height: 0, tolerance: 0.1 } },
+          {
+            ids: ['arm', 'door', 'latch'],
+            times: [1.9, 2, 2.1],
+            interference: { mode: 'bounds', exclude: [['door', 'latch']], clearance: 0.5 },
+          },
+          {
+            times: [1.9, 2, 2.1],
+            interference: { mode: 'mesh', pairs: [['pin', 'hinge']], clearance: 0.05, maxGap: 0.35 },
+          },
+        ],
+      }
     case 'perception':
       return {
         inspect:
