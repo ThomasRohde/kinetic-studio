@@ -143,8 +143,22 @@ function samplesInside(s: Surface, other: Surface, budget: Budget) {
   return false
 }
 
-export function closest(A: Surface, B: Surface, budget: Budget) {
-  let best = Infinity
+// Open searches do not return a finding for a gap beyond the requested
+// threshold. Prune separated faces early, still testing for containment.
+export function closest(A: Surface, B: Surface, budget: Budget): { gap: number; evidence: string }
+export function closest(
+  A: Surface,
+  B: Surface,
+  budget: Budget,
+  limit: number,
+): { gap: number; evidence: string } | undefined
+export function closest(
+  A: Surface,
+  B: Surface,
+  budget: Budget,
+  limit = Infinity,
+): { gap: number; evidence: string } | undefined {
+  let best = (limit + eps) ** 2
   function visit(left: Branch, right: Branch, gap: number) {
     if (best < 0 || gap * gap > best + eps * eps) return
     const swap = right.a && (!left.a || right.end - right.first > left.end - left.first)
@@ -170,9 +184,19 @@ export function closest(A: Surface, B: Surface, budget: Budget) {
     }
     for (let i = left.first; i < left.end; i++) {
       read(A, i, x)
+      const xmin = Math.min(a.a.x, a.b.x, a.c.x),
+        xmax = Math.max(a.a.x, a.b.x, a.c.x)
+      const ymin = Math.min(a.a.y, a.b.y, a.c.y),
+        ymax = Math.max(a.a.y, a.b.y, a.c.y)
+      const zmin = Math.min(a.a.z, a.b.z, a.c.z),
+        zmax = Math.max(a.a.z, a.b.z, a.c.z)
       for (let j = right.first; j < right.end; j++) {
         budget.use()
         read(B, j, y)
+        const dx = Math.max(0, xmin - Math.max(b.a.x, b.b.x, b.c.x), Math.min(b.a.x, b.b.x, b.c.x) - xmax)
+        const dy = Math.max(0, ymin - Math.max(b.a.y, b.b.y, b.c.y), Math.min(b.a.y, b.b.y, b.c.y) - ymax)
+        const dz = Math.max(0, zmin - Math.max(b.a.z, b.b.z, b.c.z), Math.min(b.a.z, b.b.z, b.c.z) - zmax)
+        if (dx * dx + dy * dy + dz * dz > best + eps * eps) continue
         best = distance2(best)
         if (best < 0) return
       }
@@ -182,5 +206,5 @@ export function closest(A: Surface, B: Surface, budget: Budget) {
   if (best < 0) return { gap: 0, evidence: 'triangle crossing' as const }
   if (A.box.intersectsBox(B.box) && (samplesInside(A, B, budget) || samplesInside(B, A, budget)))
     return { gap: 0, evidence: 'interior sample' as const }
-  return { gap: Math.sqrt(best), evidence: 'surface distance' as const }
+  return best > limit * limit ? undefined : { gap: Math.sqrt(best), evidence: 'surface distance' as const }
 }

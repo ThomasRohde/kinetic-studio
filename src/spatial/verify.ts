@@ -43,6 +43,7 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
   let total = 0,
     tested = 0,
     culled = 0,
+    sameCarrier = 0,
     excluded = 0
   const bins: Finding[][] = Array.from({ length: 5 }, () => [])
   const samples = scope.times.map((time) => {
@@ -90,6 +91,10 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
       const { mode, clearance, tolerance, maxGap, pairs } = search
       const precise = mode === 'mesh'
       function check(a: string, b: string, best?: Finding): Finding | undefined {
+        if (search?.movingOnly && scope.carriers.get(a) === scope.carriers.get(b)) {
+          sameCarrier++
+          return
+        }
         if (ignored.size && ignored.has(key(a, b))) {
           excluded++
           return
@@ -108,7 +113,13 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
           state: State,
           method = 'box lower bound'
         if (precise) {
-          const res = closest(surfaces.get(a)!, surfaces.get(b)!, budget)
+          const res = closest(
+            surfaces.get(a)!,
+            surfaces.get(b)!,
+            budget,
+            pairs ? Infinity : clearance + tolerance,
+          )
+          if (!res) return
           method = res.evidence
           gap = res.gap
           if (res.evidence !== 'surface distance') state = 'intersection'
@@ -179,6 +190,7 @@ export function verify({ doc, spec, scope, solids, explode }: Request) {
       tested,
       culled,
       excluded,
+      sameCarrier,
       triangleTests: budget.tests,
       total,
       truncated: total > findings.length,

@@ -86,18 +86,39 @@ const doc = applyCommands(createDocument(), [
     },
   },
 ])
-function inspect(opts: unknown) {
+function inspect(opts: unknown, scene = doc) {
   const spec = validation.parse(opts)
-  const scope = scopeFor(doc, spec, 0)
+  const scope = scopeFor(scene, spec, 0)
   const bounds = { min: [-1, -1, -1] as Vec3, max: [1, 1, 1] as Vec3 }
   return verify({
-    doc,
+    doc: scene,
     spec,
     scope,
     solids: new Map(scope.selected.map((id) => [id, { bounds, meshes: [unit] }])),
   })
 }
 describe('Multi-time ground and clearance reports', () => {
+  it('can omit rigidly attached trim but retain all contacts against other mechanisms', () => {
+    const pair = applyCommands(doc, [
+      { op: 'create', node: { id: 'cap', name: 'Fixed cap', parentId: 'shoe', sourceId: 'shoe' } },
+      { op: 'create', node: { id: 'plate', name: 'Fixed plate', sourceId: 'shoe', position: [2.2, 0, 1] } },
+    ])
+    const result = inspect(
+      { times: [0, 1], interference: { mode: 'mesh', movingOnly: true } },
+      pair,
+    ).interference!
+    expect(result).toMatchObject({ total: 4, sameCarrier: 4 })
+    expect(result.findings.every((x) => x.time === 1 && x.state === 'intersection')).toBe(true)
+    const withGap = inspect(
+      { time: 0, interference: { mode: 'mesh', movingOnly: true, clearance: 0.21 } },
+      pair,
+    ).interference!
+    expect(withGap.findings).toHaveLength(4)
+    expect(withGap.findings.every((x) => x.state === 'close' && x.gap === 0.2)).toBe(true)
+    expect(() => inspect({ interference: { movingOnly: true, pairs: [['step', 'shoe']] } })).toThrow(
+      'movingOnly',
+    )
+  })
   it('finds penetration and detachment under nested reversible transforms', () => {
     const r = inspect({
       times: [0, 1, 2, 4, 5],

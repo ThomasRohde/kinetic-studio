@@ -25,6 +25,10 @@ export const validation = z.strictObject({
   interference: z
     .strictObject({
       mode: z.enum(['bounds', 'mesh']).default('bounds'),
+      movingOnly: z
+        .boolean()
+        .optional()
+        .describe('Skip solids on the same animation carrier in an open search.'),
       clearance: distance.default(0),
       tolerance: distance.default(0.001),
       pairs: pairs.optional(),
@@ -45,6 +49,14 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
   const ground = q.ground
   if (ground && Math.hypot(...ground.normal) < 1e-8) invalid('Supply a nonzero ground normal.')
   const spec = q.interference
+  if (spec?.movingOnly && spec.pairs) invalid('movingOnly filters open searches. Omit it for explicit pairs.')
+  const carriers = new Map<string, string>()
+  if (spec?.movingOnly) {
+    const active = new Set(doc.motions.filter((m) => m.enabled).map((m) => m.targetId))
+    if (doc.physics?.enabled) for (const t of doc.physics.bake?.tracks ?? []) active.add(t.targetId)
+    for (const n of parentsFirst)
+      carriers.set(n.id, active.has(n.id) ? n.id : (carriers.get(n.parentId ?? '') ?? ''))
+  }
   if (spec?.maxGap !== undefined && (!spec.pairs || spec.maxGap < spec.clearance))
     invalid('Use maxGap with explicit pairs, at least as large as clearance.')
   const solids = doc.nodes.filter((n) => !!(n.geometry || n.sourceId)).map((n) => n.id)
@@ -106,5 +118,5 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number) {
   }
   // Time-only validation returns all scoped bounds and transform checks.
   const meshIds = spec?.mode === 'mesh' ? used : new Set(targets.flatMap((id) => sets.get(id)!))
-  return { times, selected: [...selected], targets, sets, meshIds }
+  return { times, selected: [...selected], targets, sets, meshIds, carriers }
 }

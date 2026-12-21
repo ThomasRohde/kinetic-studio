@@ -69,6 +69,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           'The plane is dot(world vertex, normalized normal) = height. Default normal +Z, height 0, tolerance 0.05 mm. Gap is signed. Check separate ground.ids for each wheel or foot. Otherwise the lowest part of the assembly can hide a floating foot.',
         pairs:
           'Start with mode bounds to shortlist. Box overlap is only a candidate. Mode mesh reports triangle crossings, solid interior probes and measured surface separation. A touch can be coplanar. Set clearance for a minimum gap. For connections, set pairs and maxGap to detect separation. Explicit pairs return the nearest solid pair at each time. Exclusions apply to matching solids in either order.',
+        movingOnly:
+          'Set interference.movingOnly:true in a broad search to skip fixed trim and other pairs with the same nearest animated ancestor (including self). This includes recorded body tracks. Static pairs are skipped even if they overlap. Leave it off to test fit within an assembly or use explicit pairs.',
         limits:
           'Discrete poses can miss fast crossings and containment. Subdivide around a warning. A missing result is not proof of clearance. limit 1–240 prioritizes warnings. Read counts and truncated. Limit meshes to 700,000 triangles per pose, 6 million across samples. Use small scopes.',
         examples: [
