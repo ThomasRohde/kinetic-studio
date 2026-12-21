@@ -4,26 +4,26 @@
 
 The portable scene is UTF-8 JSON. **Export → Project** writes `.kinetic.json` without registered images or recordings. With assets, it writes one `.kinetic` file containing the JSON and all original bytes. The [binary envelope](assets.md#binary-package-v1) stays at version 1. The reader also accepts plain scene JSON in a `.kinetic` file, as used for Kestrel.
 
-| Input | What Studio 2.3 reads and saves |
-| --- | --- |
-| v1 | Opens as v2, preserving the original node IDs, poses, tracks, materials, lens, light and selection. Later sections such as assets and physics are invalid in v1. |
-| v2 | Remains v2 on ordinary edits. Existing instance assignments, including explicit null, keep their original appearance. Sound, images and physics can all remain in v2. |
-| v3 | Adds single-copy named finishes, inherited assignments, local reflection, vector keys, new curves, return timing and optional lighting fields. Reading requires Studio 2.2 or newer. |
-| v4 | Adds linked assemblies, attachments, constraints, region finishes, procedural surfaces, shading, production lighting, friction, shots, bookmarks and game data. Also required above 4,000 nodes. |
+| Input | What Studio 2.3 reads and saves                                                                                                                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| v1    | Opens as v2, preserving the original node IDs, poses, tracks, materials, lens, light and selection. Later sections such as assets and physics are invalid in v1.                                                         |
+| v2    | Remains v2 on ordinary edits. Existing instance assignments, including explicit null, keep their original appearance. Sound, images and physics can all remain in v2.                                                    |
+| v3    | Adds single-copy named finishes, inherited assignments, local reflection, vector keys, new curves, return timing and optional lighting fields. Reading requires Studio 2.2 or newer.                                     |
+| v4    | Adds linked assemblies, attachments, constraints, region finishes, procedural surfaces, shading, production lighting, friction, shots, bookmarks and game data. Also required above 4,000 nodes or 4,000 named finishes. |
 
 A batch introducing any v3 field or defining a named material promotes the whole document atomically. During promotion each equal set of v2 `material.shared` records becomes one definition and its users take references. Conflicts fail before commit. Removing the last new field keeps v3. Undo across the promotion recovers the prior document. Earlier editors cannot open a v3 document. Keep an older copy for collaborators using 2.1. Editing the version number does not convert it.
 
 A [v4 edit](migration.md) promotes an older project in that same transaction. The first write protects the previous working copy as **Original** when migrating. Browsing a stored project leaves its original bytes alone. The serializer orders object keys consistently. Source text and array order are significant. The authoritative [schema](../src/core/schema.ts) rejects unknown fields, invalid cross-references and incompatible version tags.
 
-| 2.3 authoring data | Contract |
-| --- | --- |
-| Assembly definitions and occurrences | [Master children, overrides, expansion and detachment](assemblies.md) |
-| Attachment and constraint graphs | [Local anchors, solving order, cable and pulley paths](mechanics.md) |
+| 2.3 authoring data                        | Contract                                                                                                       |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Assembly definitions and occurrences      | [Master children, overrides, expansion and detachment](assemblies.md)                                          |
+| Attachment and constraint graphs          | [Local anchors, solving order, cable and pulley paths](mechanics.md)                                           |
 | Node regions, shading and project palette | [Binding order](material-regions.md), [crease normals](precision.md), [generator inputs](procedural-finish.md) |
-| Source program | [Parameters, expressions and profiles](profiles.md) remain part of the editable text |
-| Lighting and camera | [Quality and occlusion](render-quality.md), [shots and bookmarks](shots.md) |
-| Sound | [Friction and motion controls](audio-production.md) |
-| Runtime metadata | [Roles, interaction IDs, collision and named clips](interchange.md) |
+| Source program                            | [Parameters, expressions and profiles](profiles.md) remain part of the editable text                           |
+| Lighting and camera                       | [Quality and occlusion](render-quality.md), [shots and bookmarks](shots.md)                                    |
+| Sound                                     | [Friction and motion controls](audio-production.md)                                                            |
+| Runtime metadata                          | [Roles, interaction IDs, collision and named clips](interchange.md)                                            |
 
 Job IDs, generated map pixels, clearance checkpoints, inspection lenses and application view counters stay outside the portable project.
 
@@ -114,16 +114,16 @@ A linked part must point directly to the owning solid. Detach it by giving it a 
 
 The snapshot always carries a nullable `material` on each node. A local material has `color`, `metalness` and `roughness`, with both numeric channels in [0, 1]. A whole-node assignment covers every part without a higher-priority [named override](material-regions.md). Material linkage and geometry linkage are independent.
 
-| On a node in v3 or v4 | Meaning |
-| --- | --- |
-| `material: null` alone | Retain all native Sculta submesh materials. This includes an instance with an explicitly null assignment. |
-| `material: {...}` | Local finish. The node can still reference another solid's shape. |
-| `material: null, materialId: "satin"` | Read the unique entry with `shared: "satin"` in the top-level `materials` array. The array can include unused definitions. |
-| `material: null, inheritMaterial: true` | On a direct instance, follow the owner's current assignment including local, linked or native finishes. |
+| On a node in v3 or v4                   | Meaning                                                                                                                    |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `material: null` alone                  | Retain all native Sculta submesh materials. This includes an instance with an explicitly null assignment.                  |
+| `material: {...}`                       | Local finish. The node can still reference another solid's shape.                                                          |
+| `material: null, materialId: "satin"`   | Read the unique entry with `shared: "satin"` in the top-level `materials` array. The array can include unused definitions. |
+| `material: null, inheritMaterial: true` | On a direct instance, follow the owner's current assignment including local, linked or native finishes.                    |
 
 For commands, provide only one assignment field at a time. On **create**, omission on an owner means native, while omission with `sourceId` means follow. In an **update**, omission preserves the assignment. A sparse `patch.material` detaches and edits the current resolved finish. `patch.materialId: null` keeps a local snapshot, `patch.material: null` reveals Sculta, and `patch.inheritMaterial: true` resumes following. Unlinking the geometry of a follower keeps its effective finish. Define a finish before copying or patching its value. Direct ID references resolve against the final batch.
 
-Use `op: "material"` to define up to 4,000 named finishes. Replacing an existing one requires `replace: true` and supplies the whole definition. Use `op: "finish"` to assign a definition by `materialId` to several solids. `removeMaterial` requires all references to have been removed or reassigned by the end of the batch. Unused definitions still retain their images. See the [editing contract](webmcp.md#finishes-and-image-transport).
+Use `op: "material"` to define up to 12,000 named finishes. Replacing an existing one requires `replace: true` and supplies the whole definition. Use `op: "finish"` to assign a definition by `materialId` to several solids. `removeMaterial` requires all references to have been removed or reassigned by the end of the batch. Unused definitions still retain their images. See the [editing contract](webmcp.md#finishes-and-image-transport).
 
 ### Reflection
 
@@ -143,7 +143,7 @@ Each motion has an `id`, a `targetId`, a `kind` and an `enabled` flag that defau
 
 | Kind        | Effect                                                                                                                                                                                                                           |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keys` | Sets absolute components of `position`, `rotation` or `scale`. For `$camera`, use `cameraPosition` or `cameraTarget` in world coordinates. |
+| `keys`      | Sets absolute components of `position`, `rotation` or `scale`. For `$camera`, use `cameraPosition` or `cameraTarget` in world coordinates.                                                                                       |
 | `spin`      | Adds `speed * time + phase` to the rotation. Speed is degrees per second.                                                                                                                                                        |
 | `oscillate` | Adds a sinusoid of the given `amplitude`, `frequency` in Hz and angular `phase`. Its `property` is rotation by default, or position.                                                                                             |
 | `link`      | Adds the angle of `sourceId` multiplied by a signed `ratio`, plus phase.                                                                                                                                                         |
@@ -160,24 +160,27 @@ Interpolate the raw XYZ Euler angles in degrees. A Z change from 10 to 730 makes
 
 The left key chooses how the normalized interval progresses. Vectors use the same progress for each component. First and last values hold outside the keys. See [the evaluator](../src/core/keys.ts) for exact arithmetic.
 
-| `interpolation` | Progress |
-| --- | --- |
-| `linear`, `step`, `smooth` | Constant rate (default), hold until the next key, or cubic smoothstep. |
-| `easeIn`, `easeOut`, `easeInOut` | Cubic acceleration, cubic braking or equal half-intervals of both. |
-| `backIn`, `backOut` | Anticipate with `u²(2.35u − 1.35)`, or reflect that curve about the midpoint for overshoot. |
-| `settle` | Smooth segments reaching 105.5% at 68%, 98.8% at 87%, then 100%. |
-| `bezier` | Supply `bezier: [x1,y1,x2,y2]` on the key. X controls are 0–1 and Y controls −2–3. Time is inverted by bisection. The controls alone imply this mode. |
+| `interpolation`                  | Progress                                                                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `linear`, `step`, `smooth`       | Constant rate (default), hold until the next key, or cubic smoothstep.                                                                                |
+| `easeIn`, `easeOut`, `easeInOut` | Cubic acceleration, cubic braking or equal half-intervals of both.                                                                                    |
+| `backIn`, `backOut`              | Anticipate with `u²(2.35u − 1.35)`, or reflect that curve about the midpoint for overshoot.                                                           |
+| `settle`                         | Smooth segments reaching 105.5% at 68%, 98.8% at 87%, then 100%.                                                                                      |
+| `bezier`                         | Supply `bezier: [x1,y1,x2,y2]` on the key. X controls are 0–1 and Y controls −2–3. Time is inverted by bisection. The controls alone imply this mode. |
 
 Scale including interior extrema must remain in [0.00001, 10000]. The reader rejects mixing scalar and vector keys in one lane.
 
 ```json
 {
-  "kind": "keys", "id": "open", "targetId": "arm", "property": "rotation",
+  "kind": "keys",
+  "id": "open",
+  "targetId": "arm",
+  "property": "rotation",
   "keys": [
-    { "time": 0, "value": [0,0,0], "interpolation": "easeInOut" },
-    { "time": 4, "value": [0,0,90] }
+    { "time": 0, "value": [0, 0, 0], "interpolation": "easeInOut" },
+    { "time": 4, "value": [0, 0, 90] }
   ],
-  "pingPong": { "hold": [4,6], "returnEnd": 10 }
+  "pingPong": { "hold": [4, 6], "returnEnd": 10 }
 }
 ```
 
@@ -200,7 +203,13 @@ The outer JSON remains version 2. Legacy version 1 loads as version 2 without ne
     "version": 1,
     "profiles": [{ "id": "bells", "preset": "brass", "brightness": 0.6 }],
     "sources": [
-      { "targetId": "arm", "profile": "bells", "note": "D5", "gain": -6, "bindings": [{ "kind": "tick", "interval": 90, "axis": "z" }] }
+      {
+        "targetId": "arm",
+        "profile": "bells",
+        "note": "D5",
+        "gain": -6,
+        "bindings": [{ "kind": "tick", "interval": 90, "axis": "z" }]
+      }
     ],
     "mix": { "gain": -2, "room": 0.25, "spatial": 0.9, "seed": 1703 }
   }

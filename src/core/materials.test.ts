@@ -34,6 +34,16 @@ describe('Library, follower and native finish', () => {
       /inherit|materialId/,
     )
   })
+  it('promotes libraries that outgrow the 2.2 limit even when there are no parts', () => {
+    const materials = Array.from({ length: 4000 }, (_, i) => ({ ...paint, shared: 'finish-' + i }))
+    const legacy = parseDocument({ ...base, version: 3, materials })
+    expect(legacy.version).toBe(3)
+    const next = applyCommands(legacy, [{ op: 'material', id: 'extra', material: paint }])
+    expect(next.version).toBe(4)
+    expect(next.materials).toHaveLength(4001)
+    expect(parseDocument(serializeDocument(next)).materials).toEqual(next.materials)
+    expect(() => parseDocument({ ...next, version: 3 })).toThrow(/version 4/)
+  })
   it('keeps 2.1 inline groups and explicit null exactly through save, promotion and undo', async () => {
     const legacy = applyCommands(base, [
       { op: 'create', node: { id: 'a', name: 'A', geometry, material: { ...paint, shared: 'enamel' } } },

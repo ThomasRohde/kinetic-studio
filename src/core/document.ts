@@ -140,6 +140,7 @@ function requiresV4(d: SceneDocument) {
     d.assemblies ||
     d.occurrences ||
     d.nodes.length > 4000 ||
+    (d.materials?.length ?? 0) > 4000 ||
     d.motions.some((m) => m.kind === 'crank' && m.reverse !== undefined) ||
     d.materials?.some(productionMaterial) ||
     d.nodes.some(
