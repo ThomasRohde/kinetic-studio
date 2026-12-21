@@ -22,7 +22,7 @@ import { useStudio } from './state'
 function bytes(n: number) {
   return n > 1048576 ? (n / 1048576).toFixed(2) + ' MiB' : Math.ceil(n / 1024) + ' KiB'
 }
-export function SurfaceBrowser() {
+export default function SurfaceBrowser() {
   const s = useStudio(),
     assets = s.doc.assets ?? [],
     list = assets.filter(isImage),

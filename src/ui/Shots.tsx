@@ -448,7 +448,7 @@ function uniqueName(rows: CameraShot[], name: string) {
   return rows.some((row) => row.name === name) ? nextName(rows, name.slice(0, 123)) : name
 }
 
-export function ShotEditor() {
+export default function ShotEditor() {
   const s = useStudio()
   const doc = s.doc,
     sample = s.view.sample()

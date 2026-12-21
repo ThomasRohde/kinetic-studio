@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import {
   FilePlus2,
   FolderOpen,
@@ -24,7 +24,6 @@ import { shapes } from './icons'
 import { humanize, useStudio } from './state'
 import { SourceEditor } from './Geometry'
 import { ExportDialog } from './Export'
-import { ShotEditor } from './Shots'
 
 const repo = 'https://github.com/ThomasRohde/kinetic-studio'
 const localTime = (time: number) =>
@@ -520,41 +519,65 @@ function About({ studio: s }: { studio: Studio }) {
     </>
   )
 }
-import { SurfaceBrowser } from './SurfaceBrowser'
-import { lazy, Suspense } from 'react'
+const SurfaceBrowser = lazy(() => import('./SurfaceBrowser'))
+const ShotEditor = lazy(() => import('./Shots'))
 const FinishLab = lazy(() => import('./FinishLab'))
 const Inspection = lazy(() => import('./Inspection'))
+
+// Keep the editor and export controls mounted if an optional editor module
+// is interrupted. Never reload this tab automatically. It can own live jobs.
+class ToolDialog extends Component<
+  { title: string; close: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    const { title, close, children } = this.props
+    if (this.state.failed)
+      return (
+        <Modal title={title} onClose={close}>
+          <p role="alert">This tool could not open. Close it to continue editing.</p>
+          <p>
+            If the connection was interrupted, save your project and download any finished jobs before
+            reloading.
+          </p>
+          <button className="primary" onClick={close}>
+            Return to Studio
+          </button>
+        </Modal>
+      )
+    return (
+      <Suspense
+        fallback={
+          <Modal title={title} onClose={close}>
+            Preparing tools…
+          </Modal>
+        }
+      >
+        {children}
+      </Suspense>
+    )
+  }
+}
 export function Dialogs() {
   const s = useStudio()
+  const tool = (title: string, body: ReactNode) => (
+    <ToolDialog key={title} title={title} close={() => s.show()}>
+      {body}
+    </ToolDialog>
+  )
   switch (s.sheet) {
     case 'sets':
       return <SelectionSets />
     case 'inspection':
-      return (
-        <Suspense
-          fallback={
-            <Modal title="Inspect model" onClose={() => s.show()}>
-              Preparing inspection…
-            </Modal>
-          }
-        >
-          <Inspection />
-        </Suspense>
-      )
+      return tool('Inspect model', <Inspection />)
     case 'surfaces':
-      return <SurfaceBrowser />
+      return tool('Materials & images', <SurfaceBrowser />)
     case 'lab':
-      return (
-        <Suspense
-          fallback={
-            <Modal title="Surface lab" onClose={() => s.show()}>
-              Preparing preview…
-            </Modal>
-          }
-        >
-          <FinishLab />
-        </Suspense>
-      )
+      return tool('Surface lab', <FinishLab />)
     case 'source': {
       const node = s.sheetSelection.at(-1)
       return node?.geometry ? <SourceEditor node={node} /> : null
@@ -577,7 +600,7 @@ export function Dialogs() {
     case 'export':
       return <ExportDialog />
     case 'shots':
-      return <ShotEditor />
+      return tool('Shot editor', <ShotEditor />)
     case 'shortcuts':
       return (
         <Modal title="Keyboard shortcuts" onClose={() => s.show()}>
