@@ -23,6 +23,8 @@ Keep one immutable, Z-up millimetre document, one graph evaluator, one staged co
 
 ## Run record
 
+- 500/500 unit and integration checks in 68 files, including the private benchmark and downloads. New [comparison](../scripts/production/compare.mjs) on local 2.2 and 2.3 delivered four Atlas movies. Across two editor sizes, 12/12 decoded frames matched in 2.3. Tested FOUNDRY without recipes, unaged and restored, two views each. Final RGBA hashes returned to original values. An initial count in the showcase notes was wrong. Added per-triangle accounting to the [independent loader](../tests/production-poses.ts) and repeated all 425,208 pose comparisons. FOUNDRY 102,140, FIELD UNIT 91,442 visible and 68 hidden, RIGGER 70,276 triangles. See compareB and posesE. Notice generation, type check and production build passed.
+
 - Browser run on 5928813 with the read-only 2.2 reference copy, Chrome and FFmpeg passed 73/73 in 6.8 min. In the actual Codex browser I also followed the public pressure gauge exercise on project d50f3ab9-74f6-485c-becf-c8958ead2c71. Estimate and preflight left r0, six commands produced r1, inspection confirmed the two bezels and the saved job returned 8.000001 mm twice before release. See the [recipe](agent-guide.md#check-two-pressure-gauges).
 - Schema audit found that 4,001 unused shared definitions exceeded the old table size independently of node count. A new test failed on the old check. Promoting at either boundary and rejecting false v3 labels passed the full 67-test core run.
 

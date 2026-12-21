@@ -31,6 +31,32 @@ export function comparePoses(source: string, rig: Rig) {
       .map((n) => n.id),
   )
   for (const id of hidden) if (rig.origins.has(id)) throw Error('Hidden frame present in viewer ' + id)
+  // Count every occurrence in the independent loader. Shared GPU buffers may
+  // occur more than once. Every visible triangle must have exactly one owner.
+  const faces = new Map<string, number>()
+  for (const { geometry, ranges } of rig.surfaces) {
+    let next = 0
+    for (const [id, , , start, count] of ranges) {
+      if (start !== next || hidden.has(id)) throw Error('Unexpected face range on ' + id)
+      faces.set(id, (faces.get(id) ?? 0) + count)
+      next += count
+    }
+    if (3 * next !== (geometry.index ?? geometry.attributes.position).count)
+      throw Error('Incomplete face mapping in loaded file')
+  }
+  const solids = d.nodes.filter((n) => n.sourceId || n.geometry)
+  const missing = solids.filter((n) => !hidden.has(n.id) && !faces.has(n.id))
+  if (missing.length) throw Error('Missing solid ' + missing[0].id)
+  const triangles = [...faces.values()].reduce((a, b) => a + b, 0)
+  // Of the three examples only FIELD UNIT hides a solid, a mirrored
+  // instance whose source is visible. Studio validates even hidden parts.
+  let hiddenTriangles = 0
+  for (const n of solids)
+    if (hidden.has(n.id)) {
+      const count = n.sourceId && faces.get(n.sourceId)
+      if (!count) throw Error('Cannot account for hidden source of ' + n.id)
+      hiddenTriangles += count
+    }
   const { fps, duration } = d.timeline
   const samples = new Set<number>([duration, 0])
   for (let i = 1; i < fps * duration; i++) samples.add(i / fps)
@@ -141,6 +167,10 @@ export function comparePoses(source: string, rig: Rig) {
       samples: samples.size,
       nodes: d.nodes.length - hidden.size,
       omittedHidden: [...hidden],
+      visibleSolids: faces.size,
+      validatedSolids: solids.length,
+      triangles,
+      hiddenTriangles,
       shots: d.shots?.length,
       parts,
       pins,

@@ -64,6 +64,9 @@ try {
     entry.scene = await page.evaluate(() => window.fieldStudy.open())
     await page.setInputFiles('#file', src)
     entry.check = await page.evaluate(() => window.fieldStudy.reviewed())
+    const validated = result.validate ?? result.scene ?? result.validation
+    assert.equal(entry.check.validatedSolids, validated.solids)
+    assert.equal(entry.check.triangles + entry.check.hiddenTriangles, validated.triangles)
     console.log(JSON.stringify(entry.check))
     const shots = JSON.parse(await readFile(src, 'utf8')).shots
     for (const i of [0, Math.floor(shots.length / 2), shots.length - 2]) {

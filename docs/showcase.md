@@ -6,8 +6,10 @@ Choose **Examples**. These designs open as editable documents with a score and a
 | --- | --- | --- |
 | ![Ice survey robot](../public/examples/field-unit.webp) | ![Service manipulator](../public/examples/rigger.webp) | ![Optical pyrometer](../public/examples/foundry.webp) |
 | At 8.68 s inspect the three pads around the moving probe. Open the canopy source to edit its loft. | At 6.5 s inspect the position of the tool and the three sheaves, then the winch. | At 5.35 s compare the eight iris leaves. Open the lid finish and try a different service age. |
-| 217 nodes, 191 visible solids, 91,510 visible triangles | 450 nodes, 411 visible solids, 70,276 triangles | 75 nodes, 58 visible solids, 102,736 triangles |
+| 217 nodes, 190 visible solids, 91,442 visible triangles | 450 nodes, 411 visible solids, 70,276 triangles | 75 nodes, 58 visible solids, 102,140 triangles |
 | 7 shots, 10 sound sources | 6 shots, 5 sound sources | 6 shots, 4 sound sources |
+
+The triangle counts above include every visible instance in each animated GLB. FIELD UNIT also retains a hidden 68-triangle mirrored label for editing. `scene_validate` checks it too, for 191 solids and 91,510 triangles in the project.
 
 ## RIGGER 07 · Valve service
 

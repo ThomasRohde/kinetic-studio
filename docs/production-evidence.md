@@ -1,6 +1,6 @@
 # From the field to the product
 
-This is the working traceability record. **Reported** means supplied field data. **Reproduced** means a separate run against this checkout. Only a measured candidate run counts as verified. Fit and interference results refer to the tested timestamps.
+**Reported** identifies supplied field data. **Reproduced** means a separate run against this checkout. Only a measured candidate run counts as verified. Fit and interference results refer to the tested timestamps.
 
 ## Sources and boundary
 
@@ -12,27 +12,38 @@ This is the working traceability record. **Reported** means supplied field data.
 
 ## Evidence matrix
 
-| Report finding | Implementation decision | Test | Measured result | Status |
+An analogue is an independent reconstruction. It can exercise the same capability, but cannot establish what ran in another browser. Timing includes the host only where marked. See the [development report](validation.md), [benchmark procedure](benchmarks.md) and [implementation log](production-ledger.md).
+
+### Antigravity
+
+| Report finding | Implemented capability | Test | Measured result | Status |
 |---|---|---|---|---|
-| Antigravity, 65–69 regions forced separate glass and lights | Shared per-region finishes with native fallback and overrides | Field Unit, region reload and export | 7 extra nodes reported | Pending |
-| Faceting on curved lofts | Angle-aware shading on render buffers | Low-segment loft versus dense control, export normals | 24–44 segments reported | Pending |
-| 0.3 mm, 40-segment shell subtraction | Trace queue to reply, enforce deadlines and recycle, recommend one closed profile | Near-shell, forced stall, abort, recovery | 2.2 approximation 6.8 ms kernel, 40 ms call. Closed profile 3.1 ms kernel | Original stall unconfirmed |
-| Accidental white helper plus valid unassigned parts | Source-aware advisory, keep all parts | Mixed and intentional geometry | Visible helper reported | Pending |
-| Large handwritten rings and whole-source replacements | Bounded math/profiles, named parameters, guarded patches | Patch conflict, rollback and history | 65-part resend reported | Pending |
-| Weave, stipple, camouflage, knurl and brushed surfaces | Seeded local PBR maps at physical scale | Foundry and texture round trips | Absent from palette | Pending |
-| External IK, manual tracking and straps | Attachment graph, IK, aim, rigid and flexible endpoints | Seek and singularity tests, Field Unit | Manual alignment reported | Pending |
-| Felt workaround for cloth | Motion-modulated friction | Audition and signal tests | 7-source 8 s report | Pending |
-| Occlusion and wire inspection | Isolate or ghost, diagnostics, section and fixed framing | Live playback and capture checks | Fit alone leaves occluders | Pending |
-| Crease depth under dark lighting | Optional contact occlusion and quality controls | Matched stills and fallback | Softboxes already present | Pending |
-| Host approval expiry | Separate observed invocation errors from unknown pre-invocation waits | Host boundary and cancellation checks | No permission state in normal call | External boundary |
-| Leviathan, repeated crawler batches and source deletion risk | Editable master groups, deterministic occurrences and impact queries | Nested, mirrored, overrides, undo | 2,137 direct instances, 256 owners reported | Pending |
-| Large edits and cost | Preflight, atomic dry run and compact inspection | 712-command replay and failed transaction | 2.7 s reported | Pending |
-| 1.5M pair budget and repeated loss of returned work | Worker partitions, stable IDs and checkpoints | 22 saved requests in one study, cancel, reload and resume | 1,241 + 184 exact, 5,557,429 comparisons, 40.019 s | Verified in Chrome |
-| 8 moving falls, 0.5 s sampled keys | Tangent spans, wrapped arcs, drum take-up | Rigger and hoist analogue | Reference maximum radial mismatch 2.017 mm | Pending |
-| Full animated GLB and even 5/6 fps trials blocked | Budget local motion separately, retain ancestors, export a compatible clip | Full 78 s loaded externally | 2.2 rejects 3,996 nodes at 24 fps | Reproduced |
-| 3,735 draws, 640,486 triangles and 17 finishes | Rigid batches with identity ranges, LOD and collision options | Independent runtime and picker | External 565 draws, 15,394,584 bytes | Pending |
-| 151 channels, square lens, thirteen takes | Fixed output gate, camera metadata and shot authoring | Pose and camera comparisons | 2 raw square cameras reported | Pending |
-| 1,800-frame ceiling and viewport-dependent size | Bounded encode with explicit dimensions | 1080p24 × 78 s with sound | 2.2 rejects 1,872 frames and offers 1920 × 1182 | Reproduced |
-| Inferred continuous audio limit | Stateful offline synthesis and preflight | 6/11-source A/B, boundaries, Kestrel | 2.2 tests reproduce 7 × 68 s versus 7 × 69 s. Source budget 480 | Reproduced |
-| Output lost without a download listener | Retain and reoffer explicit downloads | Retry completed output and release | First path unknown in host | Pending |
-| Plain enamel, external game preparation and distant detail | Local weathering copy, configurable detail, metadata and proxies | Compare truck and wheel at three distances | Clean master preserved | Pending |
+| Separate objects needed to finish glass, housings and lights in 65–69 part sources | Shared named finishes on Sculta parts, with per-occurrence overrides | [Cowl and sleeve](precision.md), [FOUNDRY](foundry.md), GLB readback | 281 rendered regions in 58 solids. Removing the sleeve overrides changes the surface while positions and normals match | Verified analogue |
+| Visible facets with 24–44 segments | Angle-based normals with hard seams | [Four components and X mirrors](precision.md) | 6,480 triangles vs 32,208 dense. Loft mean display-channel error fell from 3.1290 to 0.4605. Coordinate digests unchanged when smoothing | Verified analogue |
+| Long CSG wait between two revolved shells, 0.3 mm wall and 40 segments | Absolute worker and transaction deadlines, phase report, cancellation and fresh worker | [Source browser check](../tests/browser/source-23.spec.mjs), [worker tests](../src/geometry/client.test.ts) | Baseline approximation took 40 ms including 6.8 ms in kernel. One closed profile took 3.1 ms in kernel. Stressed 1,000-segment cut with a 30 ms deadline timed out during evaluation after 31 ms, 55.98 ms round trip. Next box succeeded in 185.69 ms | Recovery verified. Original stall unconfirmed |
+| Accidental white helper, other unassigned parts legitimate | Line-level visible-intermediate and mixed-material notes | [Real Sculta cases](../src/geometry/sourcePlan.test.ts) | 3 visible solids and two warnings for exposed operands. Hidden operands yielded one solid. Both legitimate parts kept, one information note, no warning | Verified analogue |
+| Handwritten rings and large source resends | Parametric profile families and checked patches by definition | [Profile limits](profiles.md) and [FIELD UNIT](field-unit.md) | 7 master programs, 11 final focused edits, 15 warnings cleared, 91,510 triangles retained. Earlier duplicate profile rejected with r5 intact | Verified in Codex |
+| Missing weave, stipple, camouflage, knurl and machining | Seeded local PBR, measured scale and optional weather | [Surface lab](procedural-finish.md), [paired exports](../scripts/production/compare.mjs) | 13 recipes on 102,140 triangles in FOUNDRY. Plain, unaged and worn captures differ in both views. Restoring settings reproduced the original pixels | Verified analogue |
+| External IK and manual tracking, difficult straps | Named attachment graph, aim, two-bone IK and hose | [Articulated robot](field-unit.md) and [hoist](mechanics.md) | 4 limbs, 2 wrist aims, 1 hose. All 481 poses solved. Minimum bend 6.5818 mm after routing corrections. Largest endpoint residual below 9 × 10⁻¹⁴ mm | Verified analogue |
+| Felt as a textile workaround | Pressure and speed modulated friction synthesis | [Listening bench](audio-production.md) and robot score | Heard all 8 variants. 24 s bench −31.79 LUFS, −7.51 dBTP. 192 sync windows. Robot has 10 sources including 6 friction types | Measured and auditioned |
+| Occlusion despite framing and no wire inspection | Isolate, ghost, sections, wire, seams and fixed-time sheets | [Inspection](inspection.md), RIGGER and robot, live playback | 61 dipper solids against 350 context solids at two times and two angles. Pad review after edit measured a 0.020 mm nominal gap | Verified analogue |
+| Weak contact depth under dark lighting | Adjustable indirect occlusion and directional contact | [Lighting fixture](render-quality.md) | Luma near step 228.8 → 225.5, remote strip held at 228.8. 11.94% of press detail pixels changed by over eight levels | Verified analogue |
+| Approval expired after 45 minutes | Classify errors visible after invocation, distinguish application and host timing | In-app cold timeout, fresh worker, transport and abort cases | 5 ms injected deadline, 14 ms worker, 16 ms application, 1,966 ms host. Next success 191 ms application, 1,981 ms host. No pre-invocation permission signal | Host expiry not reproduced |
+
+### SALVAGE BWE-09
+
+| Report finding | Implemented capability | Test | Measured result | Status |
+|---|---|---|---|---|
+| 2,137 direct instances, 256 owners. Large repeats and deletion risk | Editable nested masters, deterministic IDs, overrides, detach and impact queries | [Assembly bank](assemblies.md), [array script](../scripts/production/assembly.mjs) | Separate 36-bank design, 4,356 objects, 827,712 triangles. 144 indicators updated in 135 ms. Impact query 45 ms. Reopened in 1.498 s with matching pose | Verified scale analogue |
+| Large edits and discovery cost | Estimated work, dry run, atomic edits, paging, virtual lists | [Paired 2.2 and 2.3 replay](large-scenes.md) | All 43 batches from 21.546 to 5.593 s summed. Largest from 318 to 93 ms. Median selection from 206 to 59 ms. Median import essentially flat at 2.27 s | Verified directly |
+| 1.5 million comparison budget and loss of partial work | Automatic partitions, stable IDs and resumable study | [22 original requests](../scripts/production/clearance.mjs) with cancel, reload and resume | 1,241 pair and 184 ground readings reproduced exactly. 170 chunks, 5,557,429 solid comparisons. Reopened after 98 readings. No unresolved results, 40.019 s including reload | Verified at requested samples |
+| Eight moving falls keyed at half-second intervals | Analytic tangents, arcs and drum take-up | [One industrial lane](../src/mechanics/routing.test.ts) with two boom keys, [RIGGER](showcase.md) | 673 samples. Straight falls shorten by 13,275.883 mm. Including wraps gives 13,455.121 mm. Contact error under 0.0000001 mm. Chords lose up to 2.531 mm | Verified analogue. Original keeps authored keys |
+| Full animated GLB blocked even at low rates | Local channels only, angular travel checks, adaptive fitting and compatible clip | [Source, stitched reference and actual downloads](interchange-evidence.md) | 78 s requested at 24 fps. 151 channels. Editor GLB 12,196,176 bytes. Embedded and separate take at 447 times, worst origin 0.011682 mm and 0.002500° | Verified directly |
+| 3,735 draws. External solution 565 draws | Rigid batches, ID ranges and independent Three.js picker | [Matched viewer](interchange-evidence.md) | 510 overview draws, down 86.35%. All 3,735 solids, 640,486 triangles and 17 finishes. Median 60.00 fps vs 42.66 articulated and 60.00 external grouped | Verified on test host |
+| Camera fidelity, square exported lenses and 13 takes | Single camera, lens metadata, animated optics and guide monitor | [Loaded camera checks](interchange-evidence.md) and [shot tests](../tests/browser/shots.spec.mjs) | Camera displacement at most 0.022388 mm and rotation 0.000223°. Matched 16∶9 projection. 12 cuts in movie | Verified directly |
+| 1,800-frame ceiling and screen-dependent output size | Explicit gate, streamed compressed output and file-backed results | [78 s movie](production.md), [four Atlas movies](../scripts/production/compare.mjs) | 1,872 unique adjacent frames at 1080p24. 48 at UHD. Two different editor sizes gave 1280 × 788 and 1280 × 1236 in 2.2. Both 2.3 clips decoded to identical 1280 × 720 frames | Verified directly |
+| Inferred continuous sound limit | Stateful blocks, explicit workload and offline path | [6, 11, 16-source runs](audio-production.md) and Kestrel | Old guard 480 voice-seconds, 7 × 68 accepted and 7 × 69 rejected. New 11 × 78 and 16 × 156 completed. Original six-source PCM unchanged | Verified directly and on test copies |
+| Output lost without a download listener | Retain results, repeat delivery and release | [Production panel](production.md), save and project switch | Same 13,082,056-byte RIGGER GLB twice. Same 113,084,264-byte master film on redelivery. Other project retains its own output ID | Verified in Chrome |
+| Plain enamel and external game preparation | Seeded finish variants, adjustable simplification, source maps and proxies | [Three weather studies](../scripts/production/weather.mjs), [runtime](runtime.md) | 18 matched views of 3 independent projects. Medium 586,270 and distant 477,340 triangles. 3,735 boxes including 3,494 moving, 44,820 preview triangles | Verified directly |
+
+The field reports, SALVAGE machine, external models and private derivatives remain outside the application and its source archive.
