@@ -201,7 +201,7 @@ function Lane({ motion: m }: { motion: Motion }) {
           {m.kind === 'spin'
             ? m.speed + '°/s'
             : m.kind === 'link'
-              ? '× ' + m.ratio
+              ? '× ' + +m.ratio.toPrecision(5)
               : m.kind === 'gear'
                 ? m.sourceTeeth + ' : ' + m.teeth
                 : m.kind === 'orbit'
@@ -328,7 +328,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
         </strong>
         <Transport />
         <div className="timelineEnd">
-          <IconButton icon={Clapperboard} label="Shot editor" onClick={()=>s.show('shots')}/>
+          <IconButton icon={Clapperboard} label="Shot editor" onClick={() => s.show('shots')} />
           <Menu
             right
             className="addKey"

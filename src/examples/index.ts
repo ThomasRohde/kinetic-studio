@@ -3,12 +3,19 @@ import { planetary } from './planetary'
 import { orrery } from './orrery'
 import { wave } from './wave'
 import { rigger } from './rigger'
+import { foundry } from './foundry'
 
 export const examples = [
   { id: 'atlas', name: 'Atlas', description: 'Planetary drive · 4:1 reduction', build: planetary },
   { id: 'meridian', name: 'Meridian', description: 'Astronomical orrery', build: orrery },
   { id: 'tidal', name: 'Tidal', description: 'Kinetic wave sculpture', build: wave },
   { id: 'rigger', name: 'RIGGER', description: 'Valve service · IK, hoist and torque', build: rigger },
+  {
+    id: 'foundry',
+    name: 'FOUNDRY',
+    description: 'PX–8 optical pyrometer · Surface laboratory',
+    build: foundry,
+  },
 ]
 export const packaged = [
   {
