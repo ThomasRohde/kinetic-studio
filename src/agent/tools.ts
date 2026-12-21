@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import { SceneError } from '../core/errors'
+import { interruptible } from '../core/interrupt'
+import { GEOMETRY_MS, BATCH_MS } from '../geometry/client'
 import { importFields, materialFields } from '../surface/author'
 import { simulationFields } from '../simulation'
 import { applySound, inspectSound, renderSound, soundFields, soundQuery, renderFields } from './sound'
@@ -53,7 +56,7 @@ const motion = z
     targetId: z.string().describe('Object ID or $camera for a camera track.'),
   })
   .describe('Add properties for this kind. Read studio_describe topic motion for the exact fields.')
-const command = z.strictObject({
+const command = z.looseObject({
   op: z.enum([
     'create',
     'update',
@@ -82,6 +85,14 @@ const command = z.strictObject({
     'sound',
     'mix',
     'acousticProfile',
+    'shot',
+    'removeShot',
+    'bookmark',
+    'removeBookmark',
+    'constraint',
+    'removeConstraint',
+    'attachment',
+    'removeAttachment',
   ]),
   id: idSchema.optional(),
   node: z
@@ -104,7 +115,11 @@ const command = z.strictObject({
   body: z.looseObject({}).optional(),
   joint: z.looseObject({}).optional(),
 })
-const edit = z.strictObject({ ...commit, commands: z.array(command).min(1).max(1000) })
+const edit = z.strictObject({
+  ...commit,
+  dryRun: z.boolean().optional(),
+  commands: z.array(command).min(1).max(1000),
+})
 function editLabel(batch: z.output<typeof edit>) {
   if (batch.label) return batch.label
   const first = batch.commands[0]
@@ -244,17 +259,30 @@ export function tools(ports: AgentPorts): Tool[] {
             result = stale
           else result = await run(args.data, signal)
         } catch (error) {
-          const code = signal.aborted
-            ? 'cancelled'
-            : error instanceof Error && 'code' in error && typeof error.code === 'string'
-              ? error.code
-              : 'failed'
+          const reason = signal.aborted ? signal.reason : error
+          const code =
+            reason instanceof SceneError
+              ? reason.code
+              : reason instanceof Error && reason.name === 'TimeoutError'
+                ? signal.aborted
+                  ? 'transport_timeout'
+                  : 'timeout'
+                : signal.aborted || (reason instanceof Error && reason.name === 'AbortError')
+                  ? 'cancelled'
+                  : reason instanceof Error &&
+                      ['QuotaExceededError', 'OutOfMemoryError'].includes(reason.name)
+                    ? 'resource_limit'
+                    : reason instanceof Error && 'code' in reason && typeof reason.code === 'string'
+                      ? reason.code
+                      : 'failed'
           result =
             error instanceof z.ZodError
               ? recovery(error, name, input, schema)
               : {
                   ok: false,
                   code,
+                  details: reason instanceof SceneError ? reason.details : undefined,
+                  elapsedMs: Math.round(performance.now() - start),
                   topic: topicFor(name, error instanceof Error ? error.message.slice(0, 200) : ''),
                   recovery:
                     code === 'stale' || code === 'selection_changed'
@@ -262,11 +290,14 @@ export function tools(ports: AgentPorts): Tool[] {
                       : name === 'scene_apply'
                         ? 'Review the batch and retry it with current stamps. Test geometry in geometry_eval first.'
                         : undefined,
-                  message: signal.aborted
-                    ? 'Call cancelled. Inspect the active scene before retrying.'
-                    : error instanceof Error
-                      ? error.message.slice(0, 600)
-                      : 'The command failed. Inspect the current scene and retry.',
+                  message:
+                    code === 'transport_timeout'
+                      ? 'Host signal timed out after dispatch. Approval state is unknown. Check the latest revision and job status before retrying.'
+                      : signal.aborted
+                        ? 'Call cancelled. Inspect the active scene before retrying.'
+                        : error instanceof Error
+                          ? error.message.slice(0, 600)
+                          : 'The command failed. Inspect the current scene and retry.',
                 }
         }
         ports.activity?.({
@@ -290,7 +321,8 @@ export function tools(ports: AgentPorts): Tool[] {
   }
   async function apply(args: z.output<typeof edit>, signal: AbortSignal) {
     const commands = commandsSchema.parse(args.commands)
-    const doc = await store.apply(commands, {
+    const request = args.dryRun ? store.preview.bind(store) : store.apply.bind(store)
+    const doc = await request(commands, {
       actor: 'agent',
       expectedProjectId: args.projectId,
       expectedRevision: args.revision,
@@ -322,8 +354,9 @@ export function tools(ports: AgentPorts): Tool[] {
       )
         affected.add(n.id)
     return {
-      ...stamp(doc),
-      applied: commands.length,
+      ...stamp(args.dryRun ? get() : doc),
+      ...(args.dryRun ? { dryRun: true, validated: commands.length, proposedRevision: doc.revision } : {}),
+      applied: args.dryRun ? 0 : commands.length,
       changed: [...affected].slice(0, 60),
       changedCount: affected.size,
       defined: definitions.size ? [...definitions].slice(0, 60) : undefined,
@@ -371,7 +404,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'scene_apply',
-    'Commit an atomic undoable batch. Mix materials, objects, motion, sound, lighting, timeline or selection. Remove also removes descendants. Use stable IDs and current projectId and revision.',
+    'Atomic undoable edits. Use current stamps. dryRun stages without saving. Remove includes descendants. Read studio_describe for command fields.',
     false,
     edit,
     apply,
@@ -454,6 +487,7 @@ export function tools(ports: AgentPorts): Tool[] {
     'Dry-run one geometry or up to 16 geometries with unique IDs. Per-definition local diagnostics in mm. See studio_describe sculta.',
     true,
     z.strictObject({
+      timeoutMs: z.int().min(1).max(GEOMETRY_MS).optional(),
       geometry: shape.optional(),
       geometries: z
         .array(z.strictObject({ id: idSchema, geometry: z.unknown().describe('One geometry object.') }))
@@ -461,7 +495,8 @@ export function tools(ports: AgentPorts): Tool[] {
         .max(16)
         .optional(),
     }),
-    async ({ geometry, geometries }, signal) => {
+    async ({ geometry, geometries, timeoutMs }, signal) => {
+      const start = performance.now()
       if (!ports.evaluateGeometry) return unavailable('Sculta preview')
       if (!!geometry === !!geometries)
         return {
@@ -472,9 +507,13 @@ export function tools(ports: AgentPorts): Tool[] {
       if (geometry) {
         const def = geometrySchema.safeParse(geometry)
         if (!def.success) return recovery(def.error, 'geometry_eval', geometry, geometrySchema, 'geometry')
-        const diagnostics = await ports.evaluateGeometry(def.data, signal)
+        const diagnostics = await ports.evaluateGeometry(def.data, signal, timeoutMs)
         signal.throwIfAborted()
-        return { units: 'mm', diagnostics: topology(diagnostics) }
+        return {
+          units: 'mm',
+          diagnostics: topology(diagnostics),
+          elapsedMs: Math.round(performance.now() - start),
+        }
       }
       const rows = geometries!
       if (new Set(rows.map((r) => r.id)).size !== rows.length || JSON.stringify(rows).length > 300000)
@@ -487,11 +526,11 @@ export function tools(ports: AgentPorts): Tool[] {
       probing = true
       try {
         const results = []
-        const budget = AbortSignal.any([signal, AbortSignal.timeout(30000)])
+        const budget = AbortSignal.any([signal, AbortSignal.timeout(BATCH_MS)])
         for (const [i, row] of rows.entries()) {
           signal.throwIfAborted()
           const { id, geometry } = row
-          if (budget.aborted) {
+          if (budget.aborted || performance.now() - start >= BATCH_MS) {
             results.push({
               id,
               ok: false,
@@ -515,7 +554,9 @@ export function tools(ports: AgentPorts): Tool[] {
             continue
           }
           try {
-            const info = await ports.evaluateGeometry(def.data, budget)
+            const info = await interruptible(budget, () =>
+              ports.evaluateGeometry!(def.data, budget, timeoutMs),
+            )
             signal.throwIfAborted()
             results.push({ id, ok: true, diagnostics: topology(info) })
           } catch (error) {
@@ -523,14 +564,21 @@ export function tools(ports: AgentPorts): Tool[] {
             results.push({
               id,
               ok: false,
-              code: budget.aborted ? 'timeout' : 'geometry',
+              code: budget.aborted ? 'timeout' : error instanceof SceneError ? error.code : 'geometry',
+              details: error instanceof SceneError ? error.details : undefined,
               topic: def.data.kind === 'source' ? 'sculta' : 'geometry',
-              message: error instanceof Error ? error.message.slice(0, 480) : 'Check the solid definition.',
+              message: budget.aborted
+                ? 'Batch deadline reached. Retry this solid separately.'
+                : error instanceof Error
+                  ? error.message.slice(0, 480)
+                  : 'Check the solid definition.',
             })
           }
         }
         return {
           units: 'mm',
+          elapsedMs: Math.round(performance.now() - start),
+          deadlineMs: BATCH_MS,
           results,
           passed: results.filter((r) => r.ok).length,
           failed: results.filter((r) => !r.ok).length,

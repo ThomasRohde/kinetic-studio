@@ -77,6 +77,29 @@ describe('geometry worker lifecycle', () => {
     expect(client.stats()).toMatchObject({ workersStarted: 3, completed: 1, failed: 3 })
     expect(vi.getTimerCount()).toBe(0)
   })
+  it('charges queue time, distinguishes kernel phases and ignores late replies after recycling', async () => {
+    const active = expect(client.compile(shape, undefined, 800)).rejects.toMatchObject({
+      code: 'worker_timeout',
+      details: { phase: 'serializing', recycled: true, deadlineMs: 800 },
+    })
+    const waiting = expect(client.compile(shape, undefined, 100)).rejects.toMatchObject({
+      code: 'timeout',
+      details: { phase: 'queued', recycled: false, deadlineMs: 100 },
+    })
+    workers[0].reply(1, { phase: 'serializing' })
+    await vi.advanceTimersByTimeAsync(100)
+    await waiting
+    expect(workers[0].terminate).not.toHaveBeenCalled()
+    const third = client.compile(shape)
+    await vi.advanceTimersByTimeAsync(700)
+    await active
+    expect(workers[0].terminate).toHaveBeenCalledOnce()
+    workers[0].reply(3, { ok: false, error: 'stale' })
+    workers[1].reply(3, pass)
+    await expect(third).resolves.toEqual(pass.result)
+    expect(client.stats()).toMatchObject({ active: 0, queued: 0, completed: 1, failed: 2, workersStarted: 2 })
+    expect(vi.getTimerCount()).toBe(0)
+  })
   it('bounds the queue and releases every pending promise on disposal', async () => {
     const done = Promise.allSettled(Array.from({ length: 1025 }, () => client.compile(shape)))
     await expect(client.compile(shape)).rejects.toThrow(/queue full/)

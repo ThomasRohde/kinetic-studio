@@ -16,6 +16,7 @@ export interface GeometryDiagnostics {
   degenerateFaces: number
   warnings: string[]
   elapsedMs: number
+  execution?: { queueMs: number; totalMs: number; deadlineMs: number; worker: number }
   /** Named Sculta definitions needed to package raw scripts for re-export. */
   sourceNames?: string[]
   lastPart?: string | null
@@ -28,5 +29,8 @@ export interface GeometryResult {
 }
 
 export type GeometryRequest = { id: number; geometry: Geometry }
+export type GeometryPhase = 'initializing' | 'evaluating' | 'serializing' | 'transferring'
 export type GeometryResponse =
-  { id: number; ok: true; result: GeometryResult } | { id: number; ok: false; error: string; fatal: boolean }
+  | { id: number; ok: true; result: GeometryResult }
+  | { id: number; ok: false; error: string; fatal: boolean }
+  | { id: number; phase: GeometryPhase }

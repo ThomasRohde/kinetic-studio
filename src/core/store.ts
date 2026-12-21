@@ -8,12 +8,15 @@ import {
   snapshotBytes,
 } from './document'
 import { SceneError } from './errors'
+import { interruptible } from './interrupt'
 import { plan } from './graph'
 import { cameraTracksChanged } from './motion'
 import { cameraSchema, commandsSchema, type Camera, type Command, type SceneDocument } from './schema'
 
 export type Actor = 'human' | 'agent' | 'system'
 export interface EditOptions {
+  /** Smaller application deadline for interactive edits. */
+  timeoutMs?: number
   expectedProjectId?: string
   expectedRevision?: number
   expectedSelectionRevision?: number
@@ -44,6 +47,7 @@ export type Prepare = (
   signal: AbortSignal,
 ) => Promise<PreparedEdit | void> | PreparedEdit | void
 export const MAX_HISTORY = 80
+export const EDIT_DEADLINE = 90_000
 export const MAX_HISTORY_BYTES = 64 * 1024 * 1024
 export const MAX_HISTORY_IMAGES = 128 * 1024 * 1024
 
@@ -186,12 +190,23 @@ export class SceneStore {
   }
 
   async apply(commands: readonly Command[], options: EditOptions = {}): Promise<SceneDocument> {
+    return this.edit(commands, options, false)
+  }
+
+  /** Validate and stage exactly the candidate the same stamped edit would commit. */
+  async preview(commands: readonly Command[], options: EditOptions = {}): Promise<SceneDocument> {
+    return this.edit(commands, options, true)
+  }
+
+  private async edit(commands: readonly Command[], options: EditOptions, dryRun: boolean) {
+    const entered = performance.now()
     const previous = this.doc
     assertRevision(previous, options)
     this.checkSelection(options)
     if (options.signal?.aborted) cancelled()
     const parsed = parse(commandsSchema, commands)
     if (parsed.every((c) => c.op === 'select')) {
+      if (dryRun) return reduceCommands(previous, parsed)
       this.select(parsed[parsed.length - 1].ids)
       return this.doc
     }
@@ -205,15 +220,22 @@ export class SceneStore {
       revision: next.revision,
       timestamp: Date.now(),
     })
-    return this.publish(next, options, () => {
-      this.redoStack = []
-      this.remember(this.undoStack, {
-        doc: previous,
-        info,
-        cameraChanged: next.camera !== previous.camera,
-        bytes: snapshotBytes(previous),
-      })
-    })
+    return this.publish(
+      next,
+      options,
+      () => {
+        this.redoStack = []
+        this.remember(this.undoStack, {
+          doc: previous,
+          info,
+          cameraChanged: next.camera !== previous.camera,
+          bytes: snapshotBytes(previous),
+        })
+      },
+      false,
+      dryRun,
+      entered,
+    )
   }
 
   undo(options: EditOptions = {}) {
@@ -242,6 +264,7 @@ export class SceneStore {
 
   /** Open a validated new or previously saved document. Never reuse undo across projects. */
   async replace(input: unknown, options: EditOptions & { onCommit?: () => void } = {}) {
+    const entered = performance.now()
     assertRevision(this.doc, options)
     const candidate = parseDocument(input)
     const previous = this.doc
@@ -260,10 +283,19 @@ export class SceneStore {
         options.onCommit?.()
       },
       true,
+      false,
+      entered,
     )
   }
 
-  private async publish(draft: SceneDocument, options: EditOptions, finalize: () => void, replace = false) {
+  private async publish(
+    draft: SceneDocument,
+    options: EditOptions,
+    finalize: () => void,
+    replace = false,
+    dryRun = false,
+    entered = performance.now(),
+  ) {
     const previous = this.doc,
       epoch = this.epoch
     if (!Number.isSafeInteger(draft.revision)) throw new SceneError('invalid', 'Invalid document revision.')
@@ -271,15 +303,34 @@ export class SceneStore {
       draft.camera !== previous.camera || (options.actor === 'agent' && cameraTracksChanged(previous, draft))
     if (cameraEdit && options.actor === 'agent') this.assertAgentCameraFree()
     const controller = new AbortController()
+    const budget = options.timeoutMs ?? EDIT_DEADLINE
+    if (!Number.isFinite(budget) || budget < 1 || budget > EDIT_DEADLINE)
+      throw new SceneError('invalid', 'Choose a transaction deadline of 1–90,000 ms.')
+    const expire = () =>
+      controller.abort(
+        new SceneError(
+          'timeout',
+          'Edit deadline reached. No changes were committed. Test individual solids, reduce detail or split the edit.',
+          { phase: 'transaction', deadlineMs: budget, totalMs: Math.round(performance.now() - entered) },
+        ),
+      )
     const abort = () => controller.abort()
     if (options.signal?.aborted) cancelled()
     options.signal?.addEventListener('abort', abort, { once: true })
     this.pending.add(controller)
+    const timer = setTimeout(expire, Math.max(0, budget - (performance.now() - entered)))
     let staging: PreparedEdit | void = undefined
     try {
       this.emit()
-      if (this.prepare) staging = await this.prepare(draft, controller.signal)
-      if (controller.signal.aborted) cancelled()
+      if (performance.now() - entered >= budget) expire()
+      const prepare = this.prepare
+      if (prepare)
+        staging = await interruptible(
+          controller.signal,
+          () => prepare(draft, controller.signal),
+          (late) => late?.cleanup?.(),
+        )
+      controller.signal.throwIfAborted()
       if (this.epoch !== epoch)
         throw new SceneError(
           'stale',
@@ -309,6 +360,14 @@ export class SceneStore {
             })
       // A newer selection or camera can push a valid draft over the file limit.
       requirePortableSize(next)
+      if (performance.now() - entered >= budget) expire()
+      controller.signal.throwIfAborted()
+      if (dryRun) {
+        const resource = staging
+        staging = undefined
+        resource?.cleanup?.()
+        return next
+      }
       staging?.commit?.()
       staging = undefined
       finalize()
@@ -318,9 +377,11 @@ export class SceneStore {
       return next
     } catch (error) {
       staging?.cleanup?.()
+      if (controller.signal.reason instanceof SceneError) throw controller.signal.reason
       if (controller.signal.aborted) cancelled()
       throw error
     } finally {
+      clearTimeout(timer)
       options.signal?.removeEventListener('abort', abort)
       this.pending.delete(controller)
       this.emit()

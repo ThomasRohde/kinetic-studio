@@ -1,7 +1,15 @@
 import type { Geometry } from './schema'
-import type { GeometryRequest, GeometryResponse, GeometryResult } from './protocol'
+import type { GeometryRequest, GeometryResponse, GeometryResult, GeometryPhase } from './protocol'
+import { SceneError } from '../core/errors'
+
+export const GEOMETRY_MS = 20_000
+export const BATCH_MS = 30_000
 
 interface Job extends GeometryRequest {
+  phase: 'queued' | 'starting' | GeometryPhase
+  entered: number
+  dispatched?: number
+  budget: number
   resolve: (result: GeometryResult) => void
   reject: (error: Error) => void
   detach: () => void
@@ -14,7 +22,6 @@ export class GeometryClient {
   private worker?: Worker
   private active?: Job
   private pending: Job[] = []
-  private timeout?: ReturnType<typeof setTimeout>
   private disposed = false
   private workersStarted = 0
   private sequence = 0
@@ -32,33 +39,71 @@ export class GeometryClient {
     }
   }
 
-  compile(geometry: Geometry, signal?: AbortSignal): Promise<GeometryResult> {
+  compile(geometry: Geometry, signal?: AbortSignal, budget = GEOMETRY_MS): Promise<GeometryResult> {
     if (this.disposed || signal?.aborted) return Promise.reject(cancelled())
     if (this.pending.length >= 1024)
-      return Promise.reject(Error('Geometry queue full. Split this edit into smaller batches.'))
+      return Promise.reject(
+        new SceneError('resource_limit', 'Geometry queue full. Split this edit into smaller batches.'),
+      )
+    if (!Number.isFinite(budget) || budget < 1 || budget > GEOMETRY_MS)
+      return Promise.reject(new SceneError('invalid', 'Choose a geometry deadline from 1 to 20,000 ms.'))
     return new Promise((resolve, reject) => {
       const job: Job = {
         id: ++this.sequence,
+        phase: 'queued',
+        entered: performance.now(),
+        budget,
         geometry,
         resolve,
         reject,
-        detach: () => signal?.removeEventListener('abort', abort),
+        detach: () => {
+          clearTimeout(timer)
+          signal?.removeEventListener('abort', abort)
+        },
       }
-      const abort = () => {
-        if (this.active === job) this.finish(cancelled(), true)
-        else {
-          const index = this.pending.indexOf(job)
-          if (index >= 0) {
-            this.pending.splice(index, 1)
-            job.detach()
-            job.reject(cancelled())
-          }
-        }
-      }
+      const abort = () => this.reject(job, signal?.reason instanceof SceneError ? signal.reason : cancelled())
+      // One absolute deadline per call. Enqueue time counts. A late timer
+      // or a message from a retired worker can never finish its successor.
+      const timer = setTimeout(() => this.expire(job), budget)
       signal?.addEventListener('abort', abort, { once: true })
       this.pending.push(job)
       this.pump()
     })
+  }
+
+  private reject(job: Job, error: Error) {
+    if (this.active === job) return this.finish(error, true)
+    const index = this.pending.indexOf(job)
+    if (index < 0) return
+    this.pending.splice(index, 1)
+    this.failed++
+    job.detach()
+    job.reject(error)
+  }
+  private timing(job: Job) {
+    const now = performance.now()
+    return {
+      queueMs: Math.round((job.dispatched ?? now) - job.entered),
+      totalMs: Math.round(now - job.entered),
+      deadlineMs: job.budget,
+      worker: this.workersStarted,
+    }
+  }
+  private expire(job: Job) {
+    const queued = job.phase === 'queued'
+    const advice = queued
+      ? 'Retry once pending edits have finished.'
+      : job.phase === 'starting' || job.phase === 'initializing'
+        ? 'Check worker and WASM availability, then retry.'
+        : 'Use a single closed profile for hollow revolutions. Reduce segments, separate near-coincident faces or split large patterns.'
+    this.reject(
+      job,
+      new SceneError(
+        queued ? 'timeout' : 'worker_timeout',
+        'Sculta timed out while ' + job.phase + ' (' + job.budget + ' ms). ' + advice,
+        { ...this.timing(job), phase: job.phase, recycled: !queued },
+      ),
+    )
   }
 
   private spawn() {
@@ -68,13 +113,40 @@ export class GeometryClient {
     })
     this.workersStarted++
     worker.onmessage = ({ data }: MessageEvent<GeometryResponse>) => {
-      if (this.worker !== worker || data.id !== this.active?.id) return
-      if (data.ok) this.finish(data.result)
-      else this.finish(Error(data.error), data.fatal)
+      const job = this.active
+      if (this.worker !== worker || !job || data?.id !== job.id) return
+      if (performance.now() - job.entered >= job.budget) return this.expire(job)
+      if ('phase' in data) {
+        job.phase = data.phase
+        return
+      }
+      if (data.ok) {
+        if (data.result?.diagnostics) data.result.diagnostics.execution = this.timing(job)
+        this.finish(data.result)
+      } else
+        this.finish(
+          new SceneError(
+            /memory|exceeds|too many|limit/i.test(data.error)
+              ? 'resource_limit'
+              : data.fatal
+                ? 'worker_failed'
+                : 'geometry',
+            data.error,
+            { ...this.timing(job), phase: job.phase, recycled: data.fatal },
+          ),
+          data.fatal,
+        )
     }
     worker.onerror = worker.onmessageerror = () => {
       if (this.worker === worker)
-        this.finish(Error('Geometry worker failed. Retry with simpler geometry.'), true)
+        this.finish(
+          new SceneError(
+            'worker_failed',
+            'Geometry worker failed. Retry with simpler geometry.',
+            this.active && { ...this.timing(this.active), phase: this.active.phase, recycled: true },
+          ),
+          true,
+        )
     }
     return worker
   }
@@ -84,11 +156,17 @@ export class GeometryClient {
     const job = this.pending.shift()
     if (!job) return
     this.active = job
+    job.dispatched = performance.now()
+    if (job.dispatched - job.entered >= job.budget) {
+      this.active = undefined
+      this.pending.unshift(job)
+      this.expire(job)
+      queueMicrotask(() => this.pump())
+      return
+    }
+    job.phase = 'starting'
     try {
       this.worker ??= this.spawn()
-      this.timeout = setTimeout(() => {
-        this.finish(Error('Sculta timed out. Use fewer copies or lower the mesh resolution.'), true)
-      }, 20_000)
       this.worker.postMessage({ id: job.id, geometry: job.geometry } satisfies GeometryRequest)
     } catch (error) {
       this.finish(error instanceof Error ? error : Error(String(error)), true)
@@ -102,7 +180,6 @@ export class GeometryClient {
     }
     const job = this.active
     if (!job) return
-    clearTimeout(this.timeout)
     this.active = undefined
     job.detach()
     if (value instanceof Error) {

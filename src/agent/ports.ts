@@ -43,7 +43,7 @@ export interface AgentPorts {
   prepareExport?(format: ExportFormat, signal: AbortSignal): void | Promise<void>
   spatial?: import('../spatial/client').SpatialInspector['inspect']
   diagnostic?(id: string): GeometryDiagnostics | null | undefined
-  evaluateGeometry?(geometry: Geometry, signal: AbortSignal): Promise<GeometryDiagnostics>
+  evaluateGeometry?(geometry: Geometry, signal: AbortSignal, budgetMs?: number): Promise<GeometryDiagnostics>
   activity?(event: AgentActivity): void
   status?(state: AgentStatus): void
 }

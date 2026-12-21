@@ -1,10 +1,22 @@
 export type SceneErrorCode =
-  'invalid' | 'stale' | 'selection_changed' | 'cancelled' | 'not_found' | 'conflict' | 'history'
+  | 'invalid'
+  | 'stale'
+  | 'selection_changed'
+  | 'cancelled'
+  | 'not_found'
+  | 'conflict'
+  | 'history'
+  | 'timeout'
+  | 'worker_timeout'
+  | 'resource_limit'
+  | 'worker_failed'
+  | 'geometry'
 
 export class SceneError extends Error {
   constructor(
     readonly code: SceneErrorCode,
     message: string,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message)
     this.name = 'SceneError'

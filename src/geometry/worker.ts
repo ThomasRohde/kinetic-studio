@@ -1,18 +1,25 @@
 import { loadSculta } from 'sculta-3d/edge'
 import wasmUrl from 'sculta-3d/sculta.wasm?url'
 import { compileGeometry } from './compile'
-import type { GeometryRequest, GeometryResponse } from './protocol'
+import type { GeometryRequest, GeometryResponse, GeometryPhase } from './protocol'
 
 // One long-lived engine, one isolated transactional session per component.
 // The client serializes requests and can terminate this thread during eval.
-const engine = loadSculta(fetch(wasmUrl))
+let engine: ReturnType<typeof loadSculta> | undefined
 globalThis.addEventListener('message', async ({ data }: MessageEvent<GeometryRequest>) => {
   const { id, geometry } = data
+  const stage = (phase: GeometryPhase) => globalThis.postMessage({ id, phase } satisfies GeometryResponse)
   let loaded = false
   try {
+    if (!engine) {
+      stage('initializing')
+      engine = loadSculta(fetch(wasmUrl))
+    }
     const sculta = await engine
     loaded = true
-    const result = compileGeometry(sculta, geometry)
+    stage('evaluating')
+    const result = compileGeometry(sculta, geometry, () => stage('serializing'))
+    stage('transferring')
     const response: GeometryResponse = { id, ok: true, result }
     globalThis.postMessage(response, { transfer: [result.glb] })
   } catch (error) {

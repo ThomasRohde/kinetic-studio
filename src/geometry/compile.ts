@@ -64,7 +64,11 @@ function diagnosticsFor(parts: ScultaInvariants[], warnings: string[]): Geometry
 }
 
 /** Synchronous by design. Only invoke inside a Worker, or from Node tests. */
-export function compileGeometry(engine: ScultaEngine, input: Geometry): GeometryResult {
+export function compileGeometry(
+  engine: ScultaEngine,
+  input: Geometry,
+  serializing?: () => void,
+): GeometryResult {
   const started = performance.now()
   const geometry = geometrySchema.parse(input)
   const source = geometrySource(geometry)
@@ -97,6 +101,7 @@ export function compileGeometry(engine: ScultaEngine, input: Geometry): Geometry
     let diagnostics = instances
       ? undefined
       : diagnosticsFor(scene || parts.length <= 1 ? parts : [session.invariants()], warnings)
+    serializing?.()
     const bytes = scene ? session.exportSceneBytes('glb') : session.exportBytes('glb')
     if (bytes.byteLength > maxBytes)
       throw Error('Component exceeds 32 MiB. Lower segs or split the component.')

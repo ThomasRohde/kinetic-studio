@@ -245,7 +245,8 @@ export class Studio {
       spatial: this.spatial.inspect,
       viewState: this.view.viewState,
       capture: this.view.capture,
-      evaluateGeometry: async (g, signal) => (await this.client.compile(g, signal)).diagnostics,
+      evaluateGeometry: async (g, signal, budget) =>
+        (await this.client.compile(g, signal, budget)).diagnostics,
       activity: (event) => {
         this.events = [event, ...this.events.filter((e) => e.id !== event.id)].slice(0, 80)
         this.notify()

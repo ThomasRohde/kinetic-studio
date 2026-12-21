@@ -34,6 +34,45 @@ function stagedEdit(cameraGesture?: () => boolean) {
 }
 
 describe('shared history and transaction boundary', () => {
+  it('rejects a stalled transaction and cleans a late response without blocking retries', async () => {
+    vi.useFakeTimers()
+    try {
+      const { store, stage, release } = stagedEdit()
+      const op = expect(store.apply([edit], { ...agent, timeoutMs: 100 })).rejects.toMatchObject({
+        code: 'timeout',
+        details: { phase: 'transaction' },
+      })
+      await vi.advanceTimersByTimeAsync(100)
+      await op
+      expect(store.busy).toBe(false)
+      expect(store.getSnapshot()).toEqual(base)
+      expect(store.history).toHaveLength(0)
+      const changed = await store.apply([{ op: 'rename', name: 'New project name' }], agent)
+      release()
+      await Promise.resolve()
+      expect(stage.cleanup).toHaveBeenCalledOnce()
+      expect(stage.commit).not.toHaveBeenCalled()
+      expect(store.getSnapshot()).toBe(changed)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('checks and disposes dry runs while preserving selections and history', async () => {
+    const { store, stage, release } = stagedEdit()
+    const original = store.getSnapshot()
+    const op = store.preview([edit, { op: 'select', ids: ['b'] }], agent)
+    release()
+    expect((await op).nodes[0].name).toBe('Revised')
+    expect(stage.cleanup).toHaveBeenCalledOnce()
+    expect(stage.commit).not.toHaveBeenCalled()
+    expect(store.getSnapshot()).toBe(original)
+    expect(store.canUndo).toBe(false)
+    await expect(store.preview([edit], { ...agent, expectedRevision: 9 })).rejects.toMatchObject({
+      code: 'stale',
+    })
+  })
   it('protects the manual view against a camera lane change during or just after orbit', async () => {
     let active = true
     const { store, stage, release } = stagedEdit(() => active)
