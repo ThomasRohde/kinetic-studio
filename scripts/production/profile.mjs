@@ -1,6 +1,8 @@
 /** Measured from the outside, in a disposable Chrome process. No imports
  * from Studio. Use the same script and inputs for 2.2 and 2.3.
  * node scripts/production/profile.mjs [replay] [import] [profile] [cycle]
+ * node scripts/production/profile.mjs loads   (set BASELINE_URL as well)
+ * node scripts/production/profile.mjs cuts [profile] [sound]
  * profile enables CPU sampling for diagnosis, separately from timing. */
 import { chromium } from '@playwright/test'
 import { strict as assert } from 'node:assert'
@@ -59,8 +61,8 @@ const summary = (values) => {
   }
 }
 const stamp = ({ projectId, revision }) => ({ projectId, revision })
-async function open() {
-  const page = await browser.newPage({ baseURL: url, viewport, reducedMotion: 'reduce' })
+async function open(baseURL = url) {
+  const page = await browser.newPage({ baseURL, viewport, reducedMotion: 'reduce' })
   page.setDefaultTimeout(75000)
   page.on('pageerror', (e) => record.errors.push(e.message))
   const cdp = await page.context().newCDPSession(page)
@@ -234,9 +236,109 @@ async function replay() {
     await page.context().close()
   }
 }
+async function loadProject(page, saveState) {
+  const chooser = page.waitForEvent('filechooser')
+  await choose(page, 'File and projects', 'Import project file')
+  const file = await chooser
+  return elapsed(async () => {
+    await file.setFiles(project)
+    await button(page, source.name).waitFor()
+    await saveState()
+  })
+}
+async function pairedLoads() {
+  const earlier = process.env.BASELINE_URL
+  assert.ok(earlier && earlier !== url, 'Set BASELINE_URL to the other local Studio preview')
+  const entries = []
+  for (let i = 0; i < 6; i++) {
+    // Alternate the order and discard browser context data after every file.
+    for (const host of i % 2 ? [url, earlier] : [earlier, url]) {
+      assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(host).hostname))
+      const { page, saveState, about, metrics, call } = await open(host)
+      try {
+        const ms = await loadProject(page, saveState)
+        const model = await call('studio_describe')
+        const counts = await about()
+        assert.equal(model.nodes, 3996)
+        assert.equal(counts['Triangles'], '640486')
+        assert.equal(counts['Distinct assets'], '918')
+        entries.push({ host, ms, version: model.version, counts, metrics: await metrics() })
+        console.log('Load', host, ms)
+      } finally {
+        await page.context().close()
+      }
+    }
+  }
+  for (const item of entries) {
+    assert.deepEqual(item.metrics.display, entries[0].metrics.display)
+    assert.equal(item.metrics.gpu, entries[0].metrics.gpu)
+  }
+  const times = (host) => summary(entries.filter((row) => row.host === host).map((row) => row.ms))
+  record.loads = { earlier: times(earlier), current: times(url), entries }
+  console.log('Paired loads', record.loads.earlier, record.loads.current)
+}
+async function cuts() {
+  const { call, page, saveState, start, stop, metrics } = await open()
+  await loadProject(page, saveState)
+  const doc = stamp(await call('studio_describe'))
+  const sound = modes.includes('sound')
+  if (sound) {
+    await button(page, 'Enable sound').click()
+    await button(page, 'Mute sound').waitFor()
+  }
+  const transport = (playing, time) => call('timeline_control', { ...doc, playing, time })
+  const result = (record.cuts = { sound, loaded: await metrics(), passes: [] })
+  for (const from of [0, 8, 8]) {
+    await transport(false, from)
+    await start()
+    await transport(true, from)
+    const data = await page.evaluate(async (from) => {
+      const box = document.querySelector('[aria-label="Playhead seconds"]')
+      const frames = []
+      const start = await new Promise(requestAnimationFrame)
+      let last = start
+      while (last - start < 30000) {
+        const now = await new Promise(requestAnimationFrame)
+        const time = Number(box.value)
+        frames.push([time, now - last, now - start, performance.now() - now])
+        last = now
+        if (time >= 12) break
+      }
+      const tasks = performance
+        .getEntriesByType('long-animation-frame')
+        .filter((entry) => entry.startTime >= start)
+        .map((entry) => ({
+          offset: entry.startTime - start,
+          ms: entry.duration,
+          blocking: entry.blockingDuration,
+          scripts: entry.scripts.map((s) => [s.duration, s.sourceFunctionName, s.sourceURL, s.invoker]),
+        }))
+      return { from, frames, tasks, elapsed: last - start }
+    }, from)
+    await transport(false, 12)
+    data.profile = await stop('cut-' + result.passes.length)
+    result.passes.push(data)
+    console.log(
+      'Cut from',
+      from,
+      's',
+      data.frames.filter(([t, ms]) => t >= 9 && ms > 60),
+      data.tasks.length,
+    )
+    assert.ok(data.frames.at(-1)[0] >= 12)
+  }
+  assert.deepEqual(stamp(await call('studio_describe')), doc)
+  await page.context().close()
+}
 try {
+  if (modes.includes('loads')) await pairedLoads()
+  if (modes.includes('cuts')) await cuts()
   if (history) await replay()
-  if ((!history && !modes.includes('cycle')) || modes.includes('import')) await exercise()
+  if (
+    (!history && !modes.some((mode) => ['cycle', 'loads', 'cuts'].includes(mode))) ||
+    modes.includes('import')
+  )
+    await exercise()
   if (modes.includes('cycle')) await exercise(true)
   assert.deepEqual(record.errors, [])
 } finally {
@@ -247,14 +349,7 @@ async function exercise(cycle = false) {
   const { call, page, start, stop, metrics, about, saveState } = await open()
   const run = (record[cycle ? 'cycle' : 'import'] = { start: await metrics(), ms: {} })
   const shot = (name) => page.screenshot({ path: join(directory, name + '.jpg'), quality: 92 })
-  const chooser = page.waitForEvent('filechooser')
-  await choose(page, 'File and projects', 'Import project file')
-  const file = await chooser
-  run.ms.open = await elapsed(async () => {
-    await file.setFiles(project)
-    await button(page, source.name).waitFor()
-    await saveState()
-  })
+  run.ms.open = await loadProject(page, saveState)
   let current = stamp(await call('studio_describe'))
   run.loaded = await metrics()
   run.initial = await about()

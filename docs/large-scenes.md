@@ -11,6 +11,38 @@ Search the tree by object name or ID. On a project with more than 160 objects th
 - A stationary camera and paused machine need no per-frame draw. Live playback can lower the display pixel ratio and shadow quality on sustained slow frames. Stopping restores quality. This does not change the resolution of the film, still or inspection sheet.
 - Use About to check visible triangles, distinct assets, GPU object counts, prepared maps, decoded sound bytes, undo storage and live workers. Counts of GPU objects are not byte estimates. Browser JS heap samples include uncollected allocations and exclude some worker, GPU and native memory.
 
+## Measured editor costs
+
+These are local observations on Windows build 10.0.26300, Core Ultra 9 185H, 33,752,997,888 bytes RAM, Chrome 159.0.8154.110 and ANGLE Direct3D 11 on a GeForce RTX 4060 Laptop GPU. Both production previews used a 1,680 × 990 CSS viewport and a 1,086 × 669 drawing buffer. The input is [R44](production-evidence.md), 3,996 nodes, 918 distinct geometry builds, 640,486 source triangles, six sound sources and Original lighting with bloom. The frozen 2.2 checkout was `7456b2e`. The measured 2.3 build was `9073b00`. Measurements use a new browser context per workload. The CPU sampling profiler was off.
+
+All latency cells give nearest-rank p50 and p95 in milliseconds. In small sets p95 is the slowest observed run. Times include the WebMCP request and reply where appropriate. They do not measure host permission dialogs.
+
+| Task                           |  Count |       2.2 p50 / p95 |       2.3 p50 / p95 |
+| ------------------------------ | -----: | ------------------: | ------------------: |
+| Import through saved indicator | 6 each | 2,265.96 / 2,592.90 | 2,274.16 / 2,951.81 |
+| Replay an archived batch       |     43 |     550.69 / 883.81 |      98.57 / 258.50 |
+| Select                         |     12 |     205.61 / 262.04 |      58.71 / 119.15 |
+| Rename with inspector          |     12 |     193.10 / 218.30 |       69.75 / 83.86 |
+| Rename with selection cleared  |     12 |     149.09 / 154.41 |       50.36 / 60.90 |
+| Change position                |     12 |     160.01 / 170.08 |       55.27 / 62.54 |
+| Change box dimensions          |      6 |     163.13 / 204.33 |      76.41 / 115.28 |
+| Read tree page                 |     10 |       59.44 / 83.29 |       25.53 / 33.49 |
+| Read world transforms          |      6 |       52.54 / 56.27 |       18.76 / 20.22 |
+| Warm four-pose capture         |      8 |     227.79 / 293.17 |     134.46 / 151.21 |
+| Edit through autosave          |      5 |   983.07 / 1,075.78 |     859.62 / 881.59 |
+
+A first single import took 2.417 s and 2.870 s respectively. Repeating six times per version in alternating order gave similar medians with a slower upper tail on 2.3. The first four-pose sheet took 481 and 483 ms. Production startup and cold capture still cost real work. The benefits appear in repeated interaction.
+
+The 4,614 commands took 21.546 and 5.593 seconds summed across batches. The 712-command transaction took 318 and 93 ms. Its undo took 297 and 40 ms, redo 300 and 49 ms. Both replays produced identical nodes, motions, sound, timeline, materials and lighting, including the same 499 archived input differences. Both stored 31,272,853 bytes of replay history.
+
+On a selected object, live DOM elements fell from 16,279 to 2,014, including a change from 7,770 to 41 option elements. At the end of replay, heap readings were 202.42 and 111.13 MB. After the separate editing and playback run they were 128.57 and 75.84 MB. Both freshly loaded projects reported 922 GPU geometries and 13 GPU textures. These point samples are useful for diagnosis. The browser decides when to collect garbage.
+
+Three four-second playback samples yielded **20.75, 19.50, 18.67 fps** for 2.2 and **57.76, 59.00, 58.25 fps** for 2.3. The median of the three high-percentile frame times went from 66.7 to 16.8 ms. These are animation callbacks in the editor on this machine. See [loaded GLBs](interchange-evidence.md) for the separate real-time viewer.
+
+In a fresh context, 2.3 mixed the soundtrack in 4.567 s before motion. The displayed clock then traveled from 0 to 78 with no reversals. Over 78.071 s the browser delivered 3,909 callbacks, averaging 50.07 fps with 16.7 ms median and 33.4 ms p95. The slowest interval was 183.4 ms around the first change from the wide shot to a close-up at 10 s. The independently encoded movie has its own regular clock.
+
+In a separate diagnostic run, `node scripts/production/profile.mjs cuts profile sound` played from zero and then crossed the first cut twice more from 8 seconds. Chrome reported a 141.1 ms long animation frame on the first pass, 16.7 ms of recorded scripting and zero blocking duration. The CPU profile shows mostly idle time across the gap. There was another 83.3 ms callback gap on the second pass and no gap above 60 ms from 9 to 12 seconds on the third. The frozen 2.2 site also showed a 150 ms first-pass gap with `cuts sound`. The cause remains unresolved. Measure exported motion and film timestamps independently of display cadence.
+
 ## Reproduction
 
 Use an untouched copy of the documented R44 portable file. To replay the command stream, also supply a copy of the original batch JSON. The files are private fixtures excluded from the distribution. The runner checks both inputs by SHA-256, imports through the file chooser in a fresh Chrome context, and speaks the registered WebMCP protocol. Each pass writes to its own OUT directory. Start a built preview on the same origin specified in STUDIO_URL.
@@ -21,6 +53,11 @@ $env:OUT = '.test/p23/scale'
 $env:LEVIATHAN = '.test/p23/reference/kinetic/leviathan.kinetic.json'
 $env:BATCHES = '.test/p23/reference/kinetic/webmcp-batches.json'
 node scripts/production/profile.mjs replay import cycle
+
+# Supply the address of a frozen 2.2 site as well for six alternating pairs.
+$env:BASELINE_URL = 'http://127.0.0.1:5323/kinetic-studio/'
+$env:OUT = '.test/p23/paired'
+node scripts/production/profile.mjs loads
 ```
 
 For diagnosis, run the script with only `profile` into another directory. It saves per-operation Chrome CPU profiles, with timing overhead. For the release comparison use the same local build configuration, hardware, browser, viewport, display scale and Original quality, with no simultaneous benchmarks. Repeat against a clean 2.2 distribution. Do not mix the separate profiling run into throughput results.
