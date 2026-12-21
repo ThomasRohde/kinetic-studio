@@ -165,10 +165,34 @@ export const patchNodeSchema = nodeSchema.omit({ id: true }).partial().extend({
   material: materialSchema.partial().nullable().optional(),
 })
 
-export const keySchema = z.strictObject({
-  time,
-  value,
-  interpolation: z.enum(['linear', 'smooth', 'step']).default('linear'),
+export const curves = [
+  'linear',
+  'step',
+  'smooth',
+  'easeIn',
+  'easeOut',
+  'easeInOut',
+  'backIn',
+  'backOut',
+  'settle',
+  'bezier',
+] as const
+const control = z.number().min(-2).max(3)
+export const keySchema = z
+  .strictObject({
+    time,
+    value: z.union([value, vec3Schema]),
+    interpolation: z.enum(curves).optional(),
+    bezier: z.tuple([unit, control, unit, control]).optional(),
+  })
+  .transform((k) => ({
+    ...k,
+    interpolation: k.interpolation ?? (k.bezier ? ('bezier' as const) : ('linear' as const)),
+  }))
+export const pingPongSchema = z.strictObject({
+  start: time.optional(),
+  hold: z.tuple([time, time]),
+  returnEnd: time,
 })
 const base = { id: idSchema, targetId: idSchema, enabled: z.boolean().default(true) }
 const angular = { ...base, axis: axisSchema.default('z'), phase: value.default(0) }
@@ -179,7 +203,8 @@ export const motionSchema = z.discriminatedUnion('kind', [
     ...base,
     kind: z.literal('keys'),
     targetId: z.union([idSchema, z.literal(CAMERA_ID)]),
-    axis: axisSchema,
+    axis: axisSchema.optional(),
+    pingPong: pingPongSchema.optional(),
     property: z.enum(['position', 'rotation', 'scale', 'cameraPosition', 'cameraTarget']),
     keys: z.array(keySchema).min(1).max(4096),
   }),
@@ -218,7 +243,7 @@ export const motionSchema = z.discriminatedUnion('kind', [
 
 export const documentSchema = z.strictObject({
   format: z.literal('kinetic'),
-  version: z.literal(2),
+  version: z.union([z.literal(2), z.literal(3)]),
   units: z.literal('mm'),
   id: idSchema,
   name,
@@ -290,6 +315,8 @@ export type SceneNode = z.infer<typeof nodeSchema>
 export type NodeInput = z.input<typeof createNodeSchema>
 export type NodePatch = z.input<typeof patchNodeSchema>
 export type Keyframe = z.infer<typeof keySchema>
+export type PingPong = z.infer<typeof pingPongSchema>
+export type KeysTrack = Extract<Motion, { kind: 'keys' }>
 export type Motion = z.infer<typeof motionSchema>
 export type MotionInput = z.input<typeof motionSchema>
 export type Command = z.input<typeof commandSchema>

@@ -245,6 +245,12 @@ function ScenePanel() {
               icon: DiamondPlus,
               click: () => insertKeys(s, '$camera', 'cameraTarget'),
             },
+            ...(['cameraPosition', 'cameraTarget'] as const).map((property, i) => ({
+              name: 'Key ' + humanize(property).toLowerCase() + ' · separate axes',
+              separator: !i,
+              disabled: s.doc.motions.some((m) => m.kind === 'keys' && !m.axis && m.property === property),
+              click: () => insertKeys(s, '$camera', property, undefined, undefined, true),
+            })),
           ]}
         >
           <Camera />

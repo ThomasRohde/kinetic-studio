@@ -365,7 +365,22 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
             ],
           },
         ],
-        keys: 'Absolute scalar keys on position, rotation or scale per axis. Use $camera for cameraPosition or cameraTarget. Order by increasing time. Interpolation linear, step or smooth on the left key applies to the next interval. Use one keys track per channel.',
+        keys: 'Absolute local position, rotation (XYZ degrees, unwrapped for full turns), scale or $camera cameraPosition / cameraTarget. Omit axis for [x,y,z] on every key. An x, y or z number track overrides that vector axis before mechanical motion. One track per channel. Read scene_inspect motionSummary, then keys with motionId.',
+        easing:
+          'Time strictly increases. The left key sets interpolation to linear (default), step, smooth, easeIn, easeOut, easeInOut, backIn, backOut or settle. For cubic Bézier provide bezier:[0.3,0,0.65,1.08] instead. X controls 0..1, Y -2..3. Keep scale positive through any overshoot.',
+        reversible: {
+          kind: 'keys',
+          id: 'raise',
+          targetId: 'lid',
+          property: 'position',
+          keys: [
+            { time: 0, value: [0, 0, 0], interpolation: 'easeInOut' },
+            { time: 4, value: [0, 12, 36] },
+          ],
+          pingPong: { hold: [4, 6], returnEnd: 10 },
+        },
+        timing:
+          'Copy pingPong to staggered tracks. All keys must lie between optional start (default 0) and hold[0]. Hold to hold[1], then sample that full interval backwards to returnEnd. Endpoints clamp. Outside this interval the first value holds.',
         gear: 'External gearing changes sign. internal:true keeps direction. carrierId adds carrier-relative gearing. Parent a driven planet to its carrier to inherit orbit.',
         explode: 'Omit start and end for manual control via timeline_control({...,explode:0..1}).',
       }

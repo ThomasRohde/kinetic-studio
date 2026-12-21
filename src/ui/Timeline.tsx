@@ -21,6 +21,7 @@ import { IconButton, Menu, NumberField } from './controls'
 import { motions, motionNames } from './icons'
 import { editKey, insertKeys, roundTime } from './tracks'
 import type { Motion } from '../core'
+import { returnTime } from '../core/keys'
 import type { Studio } from '../studio'
 import { Listen, SoundLane } from './Listening'
 
@@ -149,22 +150,47 @@ function Lane({ motion: m }: { motion: Motion }) {
       onClick={() => s.selectMotion(m.id)}
     >
       {m.kind === 'keys' ? (
-        m.keys.map((k, i) => (
-          <button
-            key={i}
-            className="key"
-            aria-label={'Key at ' + k.time + ' s'}
-            title={k.time + ' s · ' + k.value}
-            onPointerDown={(e) => begin(e, i)}
-            onKeyDown={(e) => {
-              if (e.key === 'Delete' || e.key === 'Backspace') {
-                e.stopPropagation()
-                editKey(s, m, i, null)
-              }
-            }}
-            style={{ left: ((moving?.index === i ? moving.time : k.time) / duration) * 100 + '%' }}
-          />
-        ))
+        <>
+          {m.pingPong && (
+            <>
+              <span
+                className="holdKeys"
+                title="Hold"
+                style={{
+                  left: (m.pingPong.hold[0] / duration) * 100 + '%',
+                  width: ((m.pingPong.hold[1] - m.pingPong.hold[0]) / duration) * 100 + '%',
+                }}
+              />
+              {m.keys.map((k, i) => {
+                const t = returnTime(k.time, m.pingPong!)
+                return t <= duration && t !== k.time ? (
+                  <span
+                    key={i}
+                    className="returnKey"
+                    style={{ left: (t / duration) * 100 + '%' }}
+                    title={'Return · ' + short(t) + ' s'}
+                  />
+                ) : null
+              })}
+            </>
+          )}
+          {m.keys.map((k, i) => (
+            <button
+              key={i}
+              className="key"
+              aria-label={'Key at ' + k.time + ' s'}
+              title={k.time + ' s · ' + k.value}
+              onPointerDown={(e) => begin(e, i)}
+              onKeyDown={(e) => {
+                if (e.key === 'Delete' || e.key === 'Backspace') {
+                  e.stopPropagation()
+                  editKey(s, m, i, null)
+                }
+              }}
+              style={{ left: ((moving?.index === i ? moving.time : k.time) / duration) * 100 + '%' }}
+            />
+          ))}
+        </>
       ) : (
         <div
           className="strip"
@@ -306,10 +332,19 @@ export function Timeline({ collapse }: { collapse: () => void }) {
             label="Add keyframe"
             items={
               selected
-                ? (['position', 'rotation', 'scale'] as const).map((prop) => ({
-                    name: humanize(prop),
-                    click: () => insertKeys(s, selected.id, prop),
-                  }))
+                ? [false, true].flatMap((separate) =>
+                    (['position', 'rotation', 'scale'] as const).map((prop, i) => ({
+                      name: humanize(prop) + (separate ? ' · separate axes' : ''),
+                      separator: separate && !i,
+                      disabled:
+                        separate &&
+                        s.doc.motions.some(
+                          (m) =>
+                            m.kind === 'keys' && !m.axis && m.targetId === selected.id && m.property === prop,
+                        ),
+                      click: () => insertKeys(s, selected.id, prop, undefined, undefined, separate),
+                    })),
+                  )
                 : [
                     {
                       name: 'Camera position',
@@ -378,7 +413,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
                     <span>{name.get(m.targetId) ?? 'Camera'}</span>
                     <small>
                       {m.kind === 'keys'
-                        ? humanize(m.property) + ' ' + m.axis.toUpperCase()
+                        ? humanize(m.property) + ' ' + (m.axis?.toUpperCase() ?? 'XYZ')
                         : motionNames[m.kind]}
                     </small>
                   </button>

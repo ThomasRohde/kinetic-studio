@@ -163,7 +163,7 @@ describe('portable scene', () => {
 
   it('rejects malformed, ambiguous or executable inputs', () => {
     expect(() => parseDocument('{')).toThrow('JSON')
-    expect(() => parseDocument({ ...blank, version: 3 })).toThrow('version')
+    expect(() => parseDocument({ ...blank, version: 4 })).toThrow('version')
     expect(() => parseDocument({ ...blank, script: 'alert(1)' })).toThrow('script')
     expect(() => parseDocument({ ...blank, camera: { ...blank.camera, fov: Infinity } })).toThrow(
       'camera.fov',

@@ -4,6 +4,7 @@ import { assignPose, type Assembly } from './assembly'
 import { embedSurfaces } from './surfaces/export'
 import { textureSlots } from './surfaces/material'
 import { textureView } from './surfaces/images'
+import { keyTimes, returnTime, rotationSamples } from '../core/keys'
 
 export interface GlbOptions {
   time: number
@@ -145,10 +146,32 @@ function sampleTimes(doc: SceneDocument) {
       'GLB animation exceeds 36,001 samples or 2 million node samples. Reduce duration or fps, or export the current pose.',
     )
   }
-  const times = Array.from({ length: count }, (_, i) => Math.min(duration, i / fps))
-  // Avoid repeated timestamps if a nearly integral frame count rounds up.
-  if (Math.fround(times.at(-1)!) === Math.fround(times.at(-2)!)) times.splice(-2, 1)
-  return times
+  // Distinct double precision times can collapse in a float32 glTF track.
+  // Preserve exact knot values and both sides of step jumps, even on returns.
+  const times = new Map<number, number>()
+  const add = (t: number) => {
+    if (t < 0 || t > duration) return
+    times.set(Math.fround(t), t)
+    if (times.size > MAX_SAMPLES || times.size * doc.nodes.length > MAX_NODE_SAMPLES)
+      throw Error('GLB animation exceeds the sample budget. Reduce fps, keys or duration.')
+  }
+  for (let i = 0; i < count; i++) add(Math.min(duration, i / fps))
+  for (const m of doc.motions)
+    if (m.enabled && m.kind === 'keys') {
+      for (const t of keyTimes(m)) add(t)
+      rotationSamples(m, add, duration)
+      for (let i = 1; i < m.keys.length; i++) {
+        if (m.keys[i - 1].interpolation !== 'step') continue
+        const t = m.keys[i].time
+        add(t - Math.max(1e-6, t * 2 ** -22))
+        if (m.pingPong) {
+          const reverse = returnTime(t, m.pingPong)
+          add(reverse + Math.max(1e-6, reverse * 2 ** -22))
+        }
+      }
+    }
+  add(duration)
+  return [...times.values()].sort((a, b) => a - b)
 }
 
 class Samples {

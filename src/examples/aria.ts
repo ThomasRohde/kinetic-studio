@@ -212,7 +212,11 @@ export const forkId = (p: string) => 'fork-' + keyName(p)
 function commandsForFork(batches: { commands: Command[] }[], id: string) {
   for (const b of batches)
     for (const c of b.commands)
-      if (c.op === 'motion' && c.motion.kind === 'keys' && c.motion.targetId === id) return c.motion.keys
+      if (c.op === 'motion' && c.motion.kind === 'keys' && c.motion.targetId === id)
+        return c.motion.keys.map((k) => {
+          if (typeof k.value !== 'number') throw Error('Cradle motion needs a scalar lift.')
+          return { ...k, value: k.value }
+        })
   throw Error('Missing cradle motion.')
 }
 export function aria() {

@@ -90,7 +90,7 @@ test('spin, driver link, editable keys, seeking and presentation', async ({ page
   await button(page, 'Motion').click()
   await choose(page, 'Add motion', 'Linked rotation')
   await setNumber(page, 'Ratio', -1.6)
-  await choose(page, 'Add keyframe', 'Position')
+  await choose(page, 'Add keyframe', 'Position · separate axes')
   await expect(page.locator('.key')).toHaveCount(3)
   await setNumber(page, 'Playhead seconds', 3)
   await button(page, 'Set key').click()
@@ -117,8 +117,37 @@ test('spin, driver link, editable keys, seeking and presentation', async ({ page
   await button(page, 'Scene').last().click()
   await button(page, 'Orthographic').click()
   await expect(button(page, 'View presets')).toContainText('Orthographic')
-  await choose(page, 'Key camera', 'Key camera position')
+  await choose(page, 'Key camera', 'Key camera position · separate axes')
   await expect(page.locator('.key')).toHaveCount(7)
+})
+
+test('one vector row, editable cubic controls and a reversible camera-free motion', async ({
+  page,
+}, info) => {
+  await add(page, 'Box')
+  await choose(page, 'Add keyframe', /^Position$/)
+  await expect(page.locator('.key')).toHaveCount(1)
+  await setNumber(page, 'Playhead seconds', 3)
+  await button(page, 'Set key').click()
+  await setNumber(page, 'Key 2 value Z', 29)
+  await setNumber(page, 'Key 2 value Y', 2)
+  await page.getByLabel('Key 1 interpolation').selectOption('bezier')
+  await setNumber(page, 'Key 1 Y2', 1.14)
+  await page.getByRole('checkbox', { name: 'Hold and return' }).check()
+  await setNumber(page, 'Motion hold at', 4)
+  await setNumber(page, 'Motion return at', 6)
+  await setNumber(page, 'Motion end', 10)
+  await expect(page.locator('.returnKey')).toHaveCount(2)
+  await page.screenshot({ path: info.outputPath('timing.png') })
+  const file = JSON.parse((await download(page, info, 'Project')).bytes.toString())
+  expect(file.version).toBe(3)
+  expect(file.motions).toMatchObject([
+    {
+      property: 'position',
+      keys: [{ bezier: [0.25, 0.1, 0.25, 1.14] }, { time: 3, value: [0, 2, 29] }],
+      pingPong: { hold: [4, 6], returnEnd: 10 },
+    },
+  ])
 })
 
 test('direct viewport selection and transform drag', async ({ page }) => {

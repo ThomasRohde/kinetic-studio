@@ -83,7 +83,18 @@ export function requirePortableSize(doc: SceneDocument) {
   return doc
 }
 
+// A 2.1 reader must reject new semantics instead of stripping a field and
+// playing the wrong motion. Unedited 1.x/2.x files still serialize as v2.
+function requiresV3(d: SceneDocument) {
+  return d.motions.some(
+    (m) =>
+      m.kind === 'keys' &&
+      (!m.axis || m.pingPong || m.keys.some((k) => !['linear', 'step', 'smooth'].includes(k.interpolation))),
+  )
+}
+
 function checked(doc: SceneDocument): SceneDocument {
+  if (doc.version === 2 && requiresV3(doc)) invalid('These project fields require format version 3.')
   if (doc.nodes.length > MAX_NODES || doc.motions.length > MAX_MOTIONS)
     invalid(`Limit projects to ${MAX_NODES} nodes and ${MAX_MOTIONS} motions.`)
   if (!Number.isSafeInteger(doc.revision)) invalid('Invalid document revision.')
@@ -267,6 +278,7 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
     lighting,
     timeline,
   }
+  if (next.version === 2 && requiresV3(next)) next.version = 3
   resync(doc, next)
   return checked(next)
 }

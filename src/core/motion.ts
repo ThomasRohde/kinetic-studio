@@ -2,43 +2,17 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import { applyBake } from '../physics/playback'
 import { invalid } from './errors'
 import { plan } from './graph'
-import {
-  CAMERA_ID,
-  type Camera,
-  type Keyframe,
-  type Motion,
-  type SceneDocument,
-  type Transform,
-  type Vec3,
-} from './schema'
+import { applyKeys, axisIndex } from './keys'
+export { sampleKeys } from './keys'
+import { CAMERA_ID, type Camera, type Motion, type SceneDocument, type Transform, type Vec3 } from './schema'
 
 export interface Frame {
   transforms: Map<string, Transform>
   camera: Camera
 }
 
-const axisIndex = { x: 0, y: 1, z: 2 } as const
 const deg = Math.PI / 180
 const smooth = (t: number) => t * t * (3 - 2 * t)
-
-/** Interpolation belongs to the key at the left of the interval. */
-export function sampleKeys(keys: readonly Keyframe[], time: number) {
-  if (!keys.length) invalid('A keyframe track needs at least one key.')
-  let low = 0,
-    high = keys.length - 1
-  if (time <= keys[low].time) return keys[low].value
-  if (time >= keys[high].time) return keys[high].value
-  while (high - low > 1) {
-    const mid = (low + high) >>> 1
-    if (keys[mid].time <= time) low = mid
-    else high = mid
-  }
-  const a = keys[low],
-    b = keys[high]
-  if (a.interpolation === 'step') return a.value
-  const u = (time - a.time) / (b.time - a.time)
-  return a.value + (b.value - a.value) * (a.interpolation === 'smooth' ? smooth(u) : u)
-}
 
 function orbit(pos: Vec3, pivot: Vec3, axis: number, angle: number) {
   const i = (axis + 1) % 3,
@@ -67,7 +41,7 @@ export function evaluate(doc: SceneDocument, time: number, explode?: number): Fr
   for (const m of byTarget.get(CAMERA_ID) ?? []) {
     if (m.enabled && m.kind === 'keys') {
       const property = m.property === 'cameraPosition' ? 'position' : 'target'
-      camera[property][axisIndex[m.axis]] = sampleKeys(m.keys, time)
+      applyKeys(camera[property], m, time)
     }
   }
   for (const n of driversFirst) {
@@ -87,7 +61,7 @@ export function evaluate(doc: SceneDocument, time: number, explode?: number): Fr
         m.property !== 'cameraPosition' &&
         m.property !== 'cameraTarget'
       ) {
-        pose[m.property][axisIndex[m.axis]] = sampleKeys(m.keys, time)
+        applyKeys(pose[m.property], m, time)
       }
     }
     for (const m of tracks) {

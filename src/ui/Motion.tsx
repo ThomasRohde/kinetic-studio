@@ -1,5 +1,5 @@
 import { Plus, ChevronDown, DiamondPlus, Trash2, KeyRound, Camera } from 'lucide-react'
-import { type Motion, type MotionInput, type Axis } from '../core'
+import { curves, type Motion, type MotionInput, type Axis, type KeysTrack, type PingPong } from '../core'
 import { uid, type Studio } from '../studio'
 import { humanize, useStudio, short } from './state'
 import { Group, IconButton, Menu, NumberField, Vector, type Action } from './controls'
@@ -32,59 +32,166 @@ function addTrack(s: Studio, kind: Motion['kind']) {
   }
   return s.motion(defaults[kind])
 }
-function KeyList({ track: m }: { track: Extract<Motion, { kind: 'keys' }> }) {
+function ReturnPhase({ track: m }: { track: KeysTrack }) {
   const s = useStudio()
+  const loop = m.pingPong
+  const { duration, fps } = s.doc.timeline
+  const last = m.keys.at(-1)!.time
+  const set = (value?: PingPong) => s.motion({ ...m, pingPong: value })
+  const enable = () => {
+    if (last >= duration) {
+      s.message('Leave time after the last key for the return. Increase duration in Scene.', true)
+      return
+    }
+    const end = Math.max(last, Math.round(duration * 0.4 * fps) / fps) || duration * 0.4
+    set({ hold: [end, Math.max(end, duration * 0.6)], returnEnd: duration })
+  }
+  return (
+    <>
+      <label className="row">
+        Hold and return
+        <input type="checkbox" checked={!!loop} onChange={() => (loop ? set() : enable())} />
+      </label>
+      {loop && (
+        <>
+          <div className="timingFields">
+            {['Start', 'Hold at', 'Return at', 'End'].map((name, i) => (
+              <label key={name}>
+                <small>{name}</small>
+                <NumberField
+                  label={'Motion ' + name.toLowerCase()}
+                  min={0}
+                  step={1 / fps}
+                  value={[loop.start ?? 0, ...loop.hold, loop.returnEnd][i]}
+                  commit={(t) =>
+                    set(
+                      i === 0
+                        ? { ...loop, start: t }
+                        : i === 3
+                          ? { ...loop, returnEnd: t }
+                          : { ...loop, hold: i === 1 ? [t, loop.hold[1]] : [loop.hold[0], t] },
+                    )
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <small>
+            Hollow diamonds replay the forward keys in reverse. Editing the return changes both passes.
+            {loop.returnEnd > duration ? ' The return extends past the timeline.' : ''}
+          </small>
+        </>
+      )}
+    </>
+  )
+}
+function KeyList({ track: m }: { track: KeysTrack }) {
+  const s = useStudio()
+  const scalar = m.axis !== undefined
+  const overrides =
+    !scalar &&
+    s.doc.motions
+      .filter(
+        (x) =>
+          x.kind === 'keys' && x.axis && x.targetId === m.targetId && x.enabled && x.property === m.property,
+      )
+      .map((x) => x.kind === 'keys' && x.axis?.toUpperCase())
+      .join(', ')
   return (
     <>
       <div className="row">
         <strong>
-          {humanize(m.property)} · {m.axis.toUpperCase()}
+          {humanize(m.property)} · {m.axis?.toUpperCase() ?? 'XYZ'}
         </strong>
         <button className="smallButton" onClick={() => insertKeys(s, m.targetId, m.property, m.axis)}>
           <DiamondPlus />
           Set key
         </button>
       </div>
-      <div className="keyList">
+      {overrides && <small>Separate keys override {overrides}.</small>}
+      <ReturnPhase track={m} />
+      <div className={'keyList' + (scalar ? '' : ' vectorKeys')}>
         <div className="row">
           <small>Time (s)</small>
-          <small>Value</small>
+          {scalar && <small>Value</small>}
           <small>To next</small>
           <i />
         </div>
-        {m.keys.map((k, i) => (
-          <div className="row" key={i}>
-            <NumberField
-              value={k.time}
-              label={'Key ' + (i + 1) + ' time'}
-              step={1 / s.doc.timeline.fps}
-              min={0}
-              commit={(time) => editKey(s, m, i, { time })}
-            />
-            <NumberField
-              value={k.value}
-              label={'Key ' + (i + 1) + ' value'}
-              step={0.1}
-              commit={(value) => editKey(s, m, i, { value })}
-            />
-            <select
-              value={k.interpolation}
-              aria-label={'Key ' + (i + 1) + ' interpolation'}
-              onChange={(e) => editKey(s, m, i, { interpolation: e.target.value as typeof k.interpolation })}
-            >
-              {['linear', 'smooth', 'step'].map((k) => (
-                <option key={k} value={k}>
-                  {humanize(k)}
-                </option>
-              ))}
-            </select>
-            <IconButton
-              label={'Remove key ' + (i + 1)}
-              icon={Trash2}
-              onClick={() => editKey(s, m, i, null)}
-            />
-          </div>
-        ))}
+        {m.keys.map((k, i) => {
+          const title = 'Key ' + (i + 1)
+          return (
+            <div key={i} className="keyValues">
+              <div className="row">
+                <NumberField
+                  value={k.time}
+                  label={title + ' time'}
+                  step={1 / s.doc.timeline.fps}
+                  min={0}
+                  commit={(time) => editKey(s, m, i, { time })}
+                />
+                {typeof k.value === 'number' && (
+                  <NumberField
+                    value={k.value}
+                    label={title + ' value'}
+                    step={0.1}
+                    commit={(value) => editKey(s, m, i, { value })}
+                  />
+                )}
+                <select
+                  value={k.interpolation}
+                  aria-label={title + ' interpolation'}
+                  onChange={(e) => {
+                    const interpolation = e.target.value as typeof k.interpolation
+                    editKey(s, m, i, {
+                      interpolation,
+                      bezier: interpolation === 'bezier' ? [0.25, 0.1, 0.25, 1] : undefined,
+                    })
+                  }}
+                >
+                  {curves.map((name) => (
+                    <option key={name} value={name}>
+                      {name === 'bezier' ? 'Cubic Bézier' : humanize(name)}
+                    </option>
+                  ))}
+                </select>
+                <IconButton
+                  label={'Remove key ' + (i + 1)}
+                  icon={Trash2}
+                  onClick={() => editKey(s, m, i, null)}
+                />
+              </div>
+              {Array.isArray(k.value) && (
+                <Vector
+                  label={title + ' value'}
+                  value={k.value}
+                  step={0.1}
+                  commit={(value) => editKey(s, m, i, { value })}
+                />
+              )}
+              {k.bezier && (
+                <div className="timingFields">
+                  {['X1', 'Y1', 'X2', 'Y2'].map((name, j) => (
+                    <label key={name}>
+                      <small>{name}</small>
+                      <NumberField
+                        label={title + ' ' + name}
+                        step={0.01}
+                        min={j % 2 ? -2 : 0}
+                        max={j % 2 ? 3 : 1}
+                        value={k.bezier![j]}
+                        commit={(v) => {
+                          const bezier: NonNullable<typeof k.bezier> = [...k.bezier!]
+                          bezier[j] = v
+                          editKey(s, m, i, { bezier })
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
     </>
   )
@@ -291,7 +398,7 @@ export function MotionPanel() {
             >
               <Icon />
               {m.kind === 'keys' ? humanize(m.property) : motionNames[m.kind]}
-              <small>{'axis' in m && m.axis.toUpperCase()}</small>
+              <small>{m.kind === 'keys' && !m.axis ? 'XYZ' : 'axis' in m && m.axis?.toUpperCase()}</small>
             </button>
           )
         })}

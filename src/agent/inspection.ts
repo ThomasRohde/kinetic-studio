@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { evaluate, worldMatrices } from '../core'
-import { effectiveGeometry } from '../core/graph'
+import { dependencies, effectiveGeometry } from '../core/graph'
 import { assemblyBounds, dimensions } from '../core/bounds'
 import { spatialPin } from '../core/selection'
 import { idSchema, MAX_TIME, type SceneDocument } from '../core/schema'
@@ -19,6 +19,7 @@ export const inspection = z.strictObject({
       'nodes',
       'world',
       'motion',
+      'motionSummary',
       'keys',
       'sets',
       'pins',
@@ -30,7 +31,7 @@ export const inspection = z.strictObject({
     ])
     .optional()
     .describe(
-      'Default summary. selection pages all selected IDs. nodes includes editable fields. world evaluates without seeking. motion lists relationships. keys pages long tracks by motionId.',
+      'Default summary. nodes for editable fields, world for bounds, motionSummary for compact tracks, keys with motionId for keyframes.',
     ),
   motionId: idSchema.optional(),
   setId: idSchema.optional(),
@@ -212,7 +213,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       ),
     }
   }
-  if (detail === 'motion' || detail === 'keys') {
+  if (detail === 'motion' || detail === 'motionSummary' || detail === 'keys') {
     const tracks = d.motions.filter(
       (m) => (!filter || filter.has(m.targetId)) && (!args.motionId || m.id === args.motionId),
     )
@@ -225,6 +226,29 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       return { id: m.id, keys: page(m.keys, offset, limit) }
     }
     const p = page(tracks, offset, limit)
+    if (detail === 'motionSummary') {
+      const items = p.items.map((m) => {
+        if (m.kind !== 'keys')
+          return {
+            ...m,
+            dependencies: dependencies(m),
+            range:
+              m.kind === 'explode' && m.start !== undefined ? [m.start, m.end] : [0, d.timeline.duration],
+          }
+        const { keys, ...track } = m
+        return {
+          ...track,
+          keyCount: keys.length,
+          axis: m.axis ?? 'xyz',
+          range: [keys[0].time, m.pingPong?.returnEnd ?? keys.at(-1)!.time],
+          easing: [...new Set(keys.slice(0, -1).map((k) => k.interpolation))],
+        }
+      })
+      return {
+        motions: { ...p, items },
+        tip: 'Use detail keys with motionId. Axis xyz denotes a vector without an axis field.',
+      }
+    }
     return {
       motions: {
         ...p,

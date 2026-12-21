@@ -1,4 +1,5 @@
 import { invalid } from './errors'
+import { keyRange, validateKeys } from './keys'
 import { CAMERA_ID, type Motion, type SceneDocument, type SceneNode } from './schema'
 
 const MAX_DEPTH = 64
@@ -43,17 +44,10 @@ function checkMotion(m: Motion, nodes: Map<string, SceneNode>, channels: Set<str
   if (m.kind === 'keys') {
     if (camera !== (m.property === 'cameraPosition' || m.property === 'cameraTarget'))
       invalid(`Track "${m.id}" needs a matching target. Use $camera for cameraPosition or cameraTarget.`)
-    const channel = [m.targetId, m.property, m.axis].join('/')
+    const channel = [m.targetId, m.property, m.axis ?? 'xyz'].join('/')
     if (channels.has(channel)) invalid(`Duplicate keyframe channel "${channel}". Edit the existing track.`)
     channels.add(channel)
-    let previous = -1
-    for (const key of m.keys) {
-      if (key.time <= previous) invalid(`Key times on "${m.id}" must be strictly increasing.`)
-      if (m.property === 'scale' && (key.value < 0.00001 || key.value > 10000)) {
-        invalid(`Scale keys on "${m.id}" must be between 0.00001 and 10000.`)
-      }
-      previous = key.time
-    }
+    validateKeys(m)
   }
   if (m.kind === 'crank' && m.rodLength < m.radius)
     invalid(`Crank "${m.id}" needs a rod at least as long as its radius.`)
@@ -78,10 +72,9 @@ function checkRanges(
       hi = Math.max(...n.scale)
     for (const m of tracks.get(n.id) ?? [])
       if (m.enabled && m.kind === 'keys' && m.property === 'scale') {
-        for (const key of m.keys) {
-          lo = Math.min(lo, key.value)
-          hi = Math.max(hi, key.value)
-        }
+        const range = keyRange(m.keys)
+        lo = Math.min(lo, range.min)
+        hi = Math.max(hi, range.max)
       }
     const parent = n.parentId ? scales.get(n.parentId)! : [1, 1]
     lo *= parent[0]
@@ -96,9 +89,8 @@ function checkRanges(
     for (const m of tracks.get(n.id) ?? [])
       if (m.enabled) {
         if (m.kind === 'keys' && m.property === 'rotation') {
-          let maxKey = 0
-          for (const key of m.keys) maxKey = Math.max(maxKey, Math.abs(key.value))
-          bound += maxKey
+          const range = keyRange(m.keys)
+          bound += Math.max(Math.abs(range.min), Math.abs(range.max))
         }
         if (m.kind === 'spin') bound += Math.abs(m.speed) * doc.timeline.duration + Math.abs(m.phase)
         if (m.kind === 'oscillate' && m.property === 'rotation') bound += Math.abs(m.amplitude)
@@ -149,7 +141,10 @@ function buildPlan(doc: SceneDocument) {
         target: inherits(motion.targetId, motion.carrierId),
       })
     const tracks = byTarget.get(motion.targetId) ?? []
-    tracks.push(motion)
+    // Vector channels supply the base. Scalar channels always win on
+    // their own axis, independent of authoring order.
+    if (motion.kind === 'keys' && !motion.axis) tracks.unshift(motion)
+    else tracks.push(motion)
     byTarget.set(motion.targetId, tracks)
   }
   const driversFirst = ordered(nodes, (n) => byTarget.get(n.id)?.flatMap(dependencies) ?? [], 'Motion')

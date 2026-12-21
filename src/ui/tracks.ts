@@ -1,4 +1,5 @@
-import { sampleKeys, type Command, type Motion, type Vec3, type Axis } from '../core'
+import { type Command, type Motion, type Vec3, type Axis } from '../core'
+import { sampleTrack, writeKey, axisIndex } from '../core/keys'
 import { uid, type Studio } from '../studio'
 type Track = Extract<Motion, { kind: 'keys' }>
 export type KeyProperty = Track['property']
@@ -11,6 +12,7 @@ export async function insertKeys(
   property: KeyProperty,
   axis?: Axis,
   values?: Vec3,
+  separate = false,
 ) {
   const doc = s.doc
   const t = Math.min(doc.timeline.duration, roundTime(s.view.timeline().time, doc.timeline.fps))
@@ -25,21 +27,18 @@ export async function insertKeys(
         : doc.nodes.find((n) => n.id === targetId)?.[property])
   if (!v) return
   const commands: Command[] = []
+  const existing = doc.motions.filter(
+    (m): m is Track => m.kind === 'keys' && m.targetId === targetId && m.property === property,
+  )
+  const vector = existing.find((m) => !m.axis)
+  const wanted = axis ? [axis] : separate || (!vector && existing.length) ? axes : [undefined]
   let id = ''
-  for (const [i, a] of axes.entries()) {
-    if (axis && a !== axis) continue
-    const old = doc.motions.find(
-      (m) => m.kind === 'keys' && m.targetId === targetId && m.property === property && m.axis === a,
-    )
+  for (const a of wanted) {
+    const old = existing.find((m) => m.axis === a)
     id = old?.id ?? uid('keys')
-    const keys = (old?.kind === 'keys' ? old.keys : []).filter((k) => Math.abs(k.time - t) > 0.00001)
-    const value = !values && targetId !== '$camera' && old?.kind === 'keys' ? sampleKeys(old.keys, t) : v[i]
-    const prior = old?.kind === 'keys' ? old.keys.find((k) => Math.abs(k.time - t) < 0.00001) : undefined
-    keys.push({ time: t, value, interpolation: prior?.interpolation ?? 'smooth' })
-    commands.push({
-      op: 'motion',
-      motion: { kind: 'keys', id, targetId, axis: a, property, keys: keys.sort((l, r) => l.time - r.time) },
-    })
+    const track: Track = old ?? { id, kind: 'keys', targetId, property, axis: a, enabled: true, keys: [] }
+    const value = !values && targetId !== '$camera' && old ? sampleTrack(old, t) : a ? v[axisIndex[a]] : v
+    commands.push({ op: 'motion', motion: writeKey(track, t, value) })
   }
   if (await s.edit(commands, 'Set ' + property + ' keys')) s.selectMotion(id)
 }

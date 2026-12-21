@@ -331,6 +331,7 @@ export function tools(ports: AgentPorts): Tool[] {
             {
               world: 'Inspect current pose',
               motion: 'Read motion tracks',
+              motionSummary: 'Summarize motion',
               keys: 'Inspect keyframes',
               selection: 'Inspect selection',
               sets: 'Read named selections',

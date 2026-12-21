@@ -16,7 +16,7 @@ Keep the canvas dominant. Place mirror and linkage beside their owners in the ex
 | # | Verified starting behavior | Deliverable and completion check | State |
 | --- | --- | --- | --- |
 | 1 | Shared finish equality and multi-edit exist. A new copy defaults to null. Sculta 0.4.7 `mirror(x)` retains both sides and `mirror(x,false)` reflects one. | Atomic named finishes and live inheritance. Test detach, deletion, old null values, asymmetric copies, normals, textures, physics and export. | Baseline |
-| 2 | Scalar keys only. Motion inspection suppresses arrays **over 12**. | Vector tracks, easing, hold and return. Compare arbitrary samples, boundaries, drivers, audio, summaries and GLB. | Baseline |
+| 2 | Scalar keys only. Motion inspection suppresses arrays **over 12**. | Vector tracks, easing, hold and return. Compare arbitrary samples, boundaries, drivers, audio, summaries and GLB. | Unit, native GLB reload and manual browser checks passed. Benchmark rerun pending. |
 | 3 | Timed captures changed the live renderer and synchronously encoded a PNG. | Independent worker views and labeled sheets with camera metadata. Check concurrent interaction, cancellation, bounded work and image delivery. | Chrome tested, including detached fallback |
 | 4 | World boxes transform the solid’s local box. Validation checks topology, pins and the current frame. | Group and assembly bounds. Sample floor gaps, candidate pairs and mesh distances in bounded work outside rendering. | Hierarchical bounds tested |
 | 5 | Three source recipes and one candidate per call. Several operations named without syntax. | Run all recipes, including a multi-finish wheel, through the pinned WASM. Check mixed-success batches. | Baseline |

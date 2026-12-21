@@ -134,6 +134,64 @@ function assertPose(root: T.Object3D, time: number, explode?: number) {
 }
 
 describe('GLB portability', () => {
+  it('retains fast vector turns, off-grid steps and reversed motion after glTF reload', async () => {
+    const pingPong = { hold: [0.4, 0.613] as [number, number], returnEnd: 1.013 }
+    const project = applyCommands(createDocument(), [
+      {
+        op: 'create',
+        node: { id: 'arm', name: 'Arm', geometry: { kind: 'box', width: 1, depth: 2, height: 3 } },
+      },
+      { op: 'timeline', patch: { fps: 5, duration: 1.1 } },
+      {
+        op: 'motion',
+        motion: {
+          id: 'turn',
+          targetId: 'arm',
+          kind: 'keys',
+          property: 'rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 0.4, value: [0, 0, 720] },
+          ],
+          pingPong,
+        },
+      },
+      {
+        op: 'motion',
+        motion: {
+          id: 'trip',
+          targetId: 'arm',
+          kind: 'keys',
+          property: 'position',
+          keys: [
+            { time: 0, value: [0, 0, 0], interpolation: 'step' },
+            { time: 0.273, value: [10, 5, 0] },
+          ],
+          pingPong,
+        },
+      },
+    ])
+    const model = await build(project)
+    try {
+      const blob = await exportGlb(project, model, { time: 0, animated: true, signal })
+      const parsed = await new GLTFLoader().parseAsync(await blob.arrayBuffer(), '')
+      const mixer = new T.AnimationMixer(parsed.scene)
+      mixer.clipAction(parsed.animations[0]).play()
+      const arm = parsed.scene.getObjectByName('Arm')!
+      for (const t of [0.125, 0.272, 0.274, 0.51, 0.728, 0.739, 0.741, 0.885, 0.975]) {
+        mixer.setTime(t)
+        const pose = evaluate(project, t).transforms.get('arm')!
+        expect(arm.position.distanceTo(new T.Vector3(...pose.position))).toBeLessThan(1e-4)
+        expect(
+          arm.quaternion.angleTo(
+            new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), (pose.rotation[2] * Math.PI) / 180),
+          ),
+        ).toBeLessThan(0.001)
+      }
+    } finally {
+      model.dispose()
+    }
+  })
   it('round-trips an animated textured part with packed pixels, mirrored wrapping and baked UVs', async () => {
     const { assets, material, read } = paintFixture()
     const project = applyCommands(createDocument('Plating', 'plating'), [

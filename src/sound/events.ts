@@ -6,6 +6,7 @@ import { soundDuration, type Binding } from './schema'
 import type { SceneDocument, Vec3, Camera } from '../core/schema'
 import { evaluate, worldMatrices } from '../core/motion'
 import { dependencies } from '../core/graph'
+import { keyTimes } from '../core/keys'
 
 export const MAX_STRIKES = 8192,
   MAX_SUSTAINS = 8192,
@@ -291,7 +292,7 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, explo
   for (let i = 0; i < Math.ceil(rate * score.duration); i++) samples.add(i / rate)
   for (const m of slim.motions)
     if (m.kind === 'keys' && m.targetId !== '$camera')
-      for (const { time } of m.keys) if (time > 0 && time < score.duration) samples.add(time)
+      for (const time of keyTimes(m)) if (time > 0 && time < score.duration) samples.add(time)
   if (samples.size * (keep.size + rows.length) > 4500000)
     throw Error('Too many moving sound drivers. Reduce the number of sources or render a shorter take.')
   const schedule = Array.from(samples).sort((a, b) => a - b)

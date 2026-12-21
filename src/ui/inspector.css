@@ -292,6 +292,31 @@
   gap: 4px;
   margin-top: 5px;
 }
+.keyList.vectorKeys .row {
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr) 19px;
+}
+.keyList.vectorKeys .keyValues {
+  padding: 2px 0 7px;
+  border-bottom: 1px solid var(--line);
+}
+.keyValues .vector,
+.keyValues .timingFields {
+  margin-top: 5px;
+}
+.timingFields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.timingFields label {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.timingFields small {
+  white-space: nowrap;
+  font-size: 10px;
+}
 .keyList .number {
   padding: 0 5px;
 }
