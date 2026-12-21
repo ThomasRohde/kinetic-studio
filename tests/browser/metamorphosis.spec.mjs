@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { button, go } from './ui.mjs'
 
 test.use({
@@ -41,15 +42,30 @@ test('Metamorphosis • open a fresh copy, inspect the return, change linked lam
   expect((await posture(11.53)).nodes.map((n) => n.worldOrigin)).toEqual(
     deployed.nodes.map((n) => n.worldOrigin),
   )
-  const mates = await call('scene_validate', {
-    times: [0, 5.47, 10, 16.53, 22],
-    ground: { ids: ['front_R', 'sole_L'] },
-    interference: { mode: 'mesh', pairs: [['front_R', 'arch_R']], clearance: 0.25 },
-  })
+  const guide = await readFile(new URL('../../docs/metamorphosis.md', import.meta.url), 'utf8')
+  const plan = JSON.parse(guide.match(/^```json\r?\n([\s\S]*?)^```/m)[1])
+  const mates = await call('scene_validate', plan)
   expect(mates).toMatchObject({ ok: true, valid: true, solids: 352, triangles: 129354, invalid: 0 })
-  expect(mates.spatial.interference.findings).toHaveLength(5)
-  for (const sample of mates.spatial.samples) expect(sample.ground[0].state).toBe('grounded')
-  expect(mates.spatial.samples[2].ground[1].state).toBe('grounded')
+  const { findings } = mates.spatial.interference
+  expect(findings).toHaveLength(18)
+  for (const [tire, housing, gap] of [
+    ['front_R', 'arch_R', 1.747],
+    ['rear_R', 'shoulder_R', 1.7],
+  ]) {
+    const poses = findings.filter((f) => f.a === tire && f.b === housing)
+    expect(poses.map((f) => f.time).sort((a, b) => a - b)).toEqual(plan.times)
+    for (const pose of poses) {
+      expect(pose.state).toBe('clear')
+      expect(pose.gap).toBeCloseTo(gap, 3)
+    }
+  }
+  for (const { time, ground } of mates.spatial.samples) {
+    const [wheel, sole, ...pads] = ground
+    const lifted = time === 1.9 || time === 20.44
+    expect(wheel.gap).toBeCloseTo(lifted ? 3 : 0, 3)
+    if (lifted) expect(pads.map((p) => p.state)).toEqual(['grounded', 'grounded', 'grounded'])
+    if (time >= 2.82 && time <= 16.53) expect(sole.state).toBe('grounded')
+  }
   const sonic = await call('sound_inspect', { detail: 'activity' })
   // Live framing is a single view change. Pause before framing a moving sensor.
   const stamp = { projectId: first.projectId, revision: first.revision }
@@ -63,7 +79,11 @@ test('Metamorphosis • open a fresh copy, inspect the return, change linked lam
   expect(timed.actualCamera).not.toEqual(framed.camera)
   expect((await inspect('summary')).camera).toEqual(framed.camera)
   expect(sonic.events.reduce((a, b) => a + b, 0)).toEqual(371)
-  expect((await call('sound_inspect', { detail: 'bindings' })).reviewCount).toBe(0)
+  expect(await call('sound_inspect', { detail: 'bindings', limit: 40 })).toMatchObject({
+    reviewCount: 0,
+    total: 24,
+    nextOffset: null,
+  })
   const lamps = () => inspect('palette', { materialId: 'frost' })
   const saved = await lamps()
   expect(saved.users.items).toContain('pupil')

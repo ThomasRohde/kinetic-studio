@@ -46,7 +46,9 @@ export async function run(host) {
   assert.equal(page2.items.length, 104)
   const { motions: m } = await inspect('motionSummary', { limit: 100 })
   assert.equal(m.total, 46)
-  const b = await call('sound_inspect', { detail: 'bindings' })
+  const b = await call('sound_inspect', { detail: 'bindings', limit: 40 })
+  assert.equal(b.items.length, 24)
+  assert.equal(b.nextOffset, null)
   assert.equal(b.reviewCount, 0)
   const levels = await call('sound_inspect', { detail: 'activity' })
   assert.equal(

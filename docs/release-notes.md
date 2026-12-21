@@ -1,30 +1,28 @@
-# Kinetic Studio 2.1.0 · Sound
+# Kinetic Studio 2.2.0 · Articulation & Perception
 
-[Open Aria](https://thomasrohde.github.io/kinetic-studio/?example=aria) · [Watch the film](https://thomasrohde.github.io/kinetic-studio/examples/aria.mp4) · [Hear five materials](https://thomasrohde.github.io/kinetic-studio/listen/) · [Get the release](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.1.0)
+[Watch METAMORPHOSIS](../public/examples/metamorphosis.mp4) · [Editable project](../public/examples/metamorphosis.kinetic) · [Upgrade an agent workflow](migration-2.2.md) · [Test record](validation.md)
 
-![Aria's mixer at the first response](images/mixer.png)
+[![The electric car, mid-lift and standing on two feet](images/kestrel.webp)](metamorphosis.md)
 
-## Start with a strike
+## Follow the wheels
 
-Open **Aria**, click the speaker beside Play and press **Space**. Click a tall mark on the **Sound** lane. The inspector shows the marble, bar, speed and note behind the sound. Try a different material or retune the bar, then listen to the same contact again. You can change the sound without recalculating the physical motion.
+Open **Examples → Metamorphosis** in 2.2. Switch on sound, then press **Home** and **Space** if paused. The jacks take the load, the front wheels move apart and the rear wheels rise to the shoulders. Drag to orbit during the lift. Pause at 11 seconds to inspect the grippers. The editable camera follows the whole assembly. The [22-second film](../public/examples/metamorphosis.mp4) cuts closer to the mechanisms.
 
-- [Thirteen acoustic materials](acoustics.md) give metal, wood, glass and softer surfaces their own voices. Choose a shared definition or tune an individual part. Shift-select several bars to tune them in order.
-- Rapier records impacts and moving contacts. A ball falling off a ramp stops making rolling noise. A gear can click and a motor can change pitch using just the animation.
-- Use the stereo mixer to isolate a loud part, follow the camera, add room sound or compare a short loop. Attach a [WAV or MP3](assets.md#working-with-recordings), set a trim and save the original in a portable project.
-- [Export](audio-export.md) stereo WAV, MP4 with AAC or WebM with Opus on supported browsers. You can still choose a silent movie. Codec availability is checked for the requested combination.
+## Build a pair, animate once
 
-## Five machines and an agent-built instrument
+- Give a finish an ID and use it in the same batch. Instances can follow their source, take a local override or show the original Sculta materials. Mirror a solid around a local axis without a negative hierarchy scale.
+- Key a full position, rotation, scale or camera vector. A scalar lane can take over one axis. Stagger mechanisms inside one forward interval, hold, then replay it in reverse. Choose cubic acceleration, anticipation, a settling stop or a custom Bézier.
+- Light polished surfaces with long showroom reflections, dark edge lights or a warm studio. Adjust elevation, reflections, exposure and glow independently. The original lighting defaults still apply to existing documents.
 
-[Aria](aria.md) plays *Blue hour*, 86 physical strikes in 24 seconds. [Cascade](cascade.md) now carries its whole mix inside the editable machine. Atlas follows its gear ratio, Tidal has an optional pitched response and Meridian stays silent. The five-bar [Pavane](xylophone.md) was built from an empty scene with the same site tools available to an agent.
+## Inspect without moving the editor
 
-![All five projects in the Examples dialog](images/gallery.png)
+- Request an annotated PNG sheet of up to twelve poses or angles. Use a temporary lens and frame the hinge while the operator watches the whole mechanism.
+- Read group dimensions, test ground contact against a plane, then measure suspected collisions or gaps between named parts. Reports distinguish broad estimates from triangle tests. These are sampled diagnostics with [known limits](articulation.md#spatial-checks).
+- Browse 300 compact hierarchy rows at a time. Follow motion drivers, review left/right sound bindings, read an activity strip or measure the mix. Dry-run up to 16 geometry definitions with separate results.
+- Keep the same 18 site tools. The [host record](validation.md#host-compatibility) separates what the site registered from what each tested client could discover and use.
 
-## Collaborative sound design
+## Bringing an older project forward
 
-[Three new site tools](webmcp.md#sound-tools) bring the total to 18. Inspect sources and contacts, tune a selection in one undoable edit and render short previews or numerical diagnostics. The [agent guide](agent-guide.md#sound-prompts) includes ChatGPT desktop and Ternlet prompts. Speaker activation, sharing imported recordings and download review stay under user control.
+Open a copy of your v1 or v2 file. A project can keep writing v2 until it needs a [v3 field](format.md#versions-and-compatibility). Save a backup before using those fields if collaborators still run 2.1. New instances follow their source finish when no assignment is specified. To reproduce the old default on creation, pass `material: null`.
 
-## Upgrading
-
-Keep a backup before using an older editor. Studio reads existing v1 and v2 projects. Sound settings are optional in [v2](format.md#sound-in-21). Existing silent projects stay silent. A 2.0 physics recording still plays its poses. To add physical sound, run once in 2.1 and accept a new bake. Save the original first if its exact trajectory matters.
-
-The worker prepares up to 120 seconds of stereo audio. Initial playback can take a moment. Fast and slow playback also change pitch. A movie can contain up to 1,800 frames. See [measurements](sound-performance.md), [host checks and known limits](validation.md), [sources and notices](https://thomasrohde.github.io/kinetic-studio/licenses.html) and the [2.0 release](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.0.0).
+[Performance and payload measurements](articulation-performance.md) · [Sources and licenses](development.md#source-and-licenses) · [2.1 Sound release](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.1.0)
