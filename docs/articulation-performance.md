@@ -56,7 +56,7 @@ In 2.1 timed snapshots wrote a temporary lens into the viewport and used synchro
 
 ### Paired runs
 
-The [drag journey](../tests/host/orbit.mjs) used Aria's 631 nodes on two loopback production builds. Each host got three fresh runs per build, alternating order within pairs (old first, new first, old first). Ternlet 1.23.2 had a 1020 × 785 viewport at device scale 1.5 in Edge WebView2 159. Headless Chrome 159.0.8154.110 used 1540 × 940 at scale 1. Timings are comparable within a host. Background load, compositor behavior and transport differ across hosts.
+The [drag journey](../tests/host/orbit.mjs) used Aria’s 631 nodes on the deployed 2.1 site and a local 2.2 production preview. Gesture measurement began after the instrument loaded and saved. Lazy resources such as the sound module could still incur network cost on 2.1. Each host got three fresh runs per build, alternating order within pairs (old first, new first, old first). Ternlet 1.23.2 had a 1020 × 785 viewport at device scale 1.5 in Edge WebView2 159. Headless Chrome 159.0.8154.110 used 1540 × 940 at scale 1. Timings are comparable within a host. Background load, compositor behavior and transport differ across hosts.
 
 After 20 warm-up moves, each measured drag used 64 moves along a curved path ending 74 CSS pixels to one side. On move five, the concurrent pass started a world query for 100 nodes, scene validation, a 384-pixel capture at 1.55 s, a 28-tooth gear evaluation and a 40-event sound query. The first inline capture was cold. Sound-on passes used genuine enabled playback in a muted test environment.
 
@@ -107,7 +107,7 @@ On the finished continuous-camera gallery project, the packaged audio test in Ch
 
 ## Reproduction
 
-Use [Node, Chrome and the pinned dependencies](development.md) on a machine with WebGL 2 and native browser WebMCP. Serve independent production directories built from the [2.1 tag](https://github.com/ThomasRohde/kinetic-studio/tree/v2.1.0) and the 2.2 checkout. For each, run `npm ci --ignore-scripts`, `npm run build` and `npm run preview -- --port 5201 --strictPort`, substituting port 5202 for 2.2. Keep both previews running. Run the scripts below from 2.2, keeping the baseline and candidate fixture in the same output directory.
+Use [Node, Chrome and the pinned dependencies](development.md) on a machine with WebGL 2 and native browser WebMCP. Serve independent production directories built from the [2.1 tag](https://github.com/ThomasRohde/kinetic-studio/tree/v2.1.0) and the 2.2 checkout. For each, run `npm ci --ignore-scripts`, `npm run build` and `npm run preview -- --port 5201 --strictPort`, substituting port 5202 for 2.2. Keep both previews running. The recorded comparison used Pages for the 2.1 leg. Using a local build from the tag keeps that baseline available after the public site changes. Run the scripts below from 2.2, keeping the baseline and candidate fixture in the same output directory.
 
 ```powershell
 $old = 'http://127.0.0.1:5201/kinetic-studio/'
