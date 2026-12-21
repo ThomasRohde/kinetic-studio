@@ -25,7 +25,11 @@ export const semanticSchema = z.strictObject({
   lod: z.enum(['preserve', 'near', 'medium']).optional(),
   collision: z.enum(['none', 'box', 'sphere', 'capsule', 'hull', 'compound', 'mesh', 'manual']).optional(),
   proxies: z.array(proxy).min(1).max(32).optional(),
-  custom: z.array(z.strictObject({key: id, value: z.union([z.string().max(512), xyz, z.boolean()])})).max(32).refine((items) => new Set(items.map((i) => i.key)).size === items.length, 'Use each custom key once.').optional(),
+  custom: z
+    .array(z.strictObject({ key: id, value: z.union([z.string().max(512), xyz, z.boolean()]) }))
+    .max(32)
+    .refine((items) => new Set(items.map((i) => i.key)).size === items.length, 'Use each custom key once.')
+    .optional(),
 })
 export type Semantic = z.infer<typeof semanticSchema>
 

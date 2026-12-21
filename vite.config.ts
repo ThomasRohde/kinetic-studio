@@ -10,9 +10,11 @@ export default defineConfig({
       // Serve the same directory URL as Pages during development.
       configureServer(server) {
         server.middlewares.use((request, _, next) => {
-          const path = server.config.base + 'listen/'
-          if (request.url?.split('?')[0] === path)
-            request.url = request.url.replace(path, path + 'index.html')
+          for(const page of ['listen/','runtime/']){
+            const path = server.config.base + page
+            if (request.url?.split('?')[0] === path)
+              request.url = request.url.replace(path, path + 'index.html')
+          }
           next()
         })
       },
@@ -24,6 +26,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 850,
     rolldownOptions: {
+      input: ['index.html','runtime/index.html'],
       output: {
         codeSplitting: {
           groups: [

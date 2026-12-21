@@ -2,6 +2,7 @@ import * as T from 'three'
 import { invalid } from '../core/errors'
 import type { Assembly } from './assembly'
 import { textureSlots } from './surfaces/material'
+import { machined } from './finish'
 
 /** Iterate component-local meshes without touching matrixWorld on the
  * editor's objects. Sculta scenes can carry their own transforms. */
@@ -35,6 +36,7 @@ function imageOf(t: T.Texture) {
     wrapS: t.wrapS,
     wrapT: t.wrapT,
     matrix: t.matrix.elements,
+    alpha: Boolean(t.userData.alpha),
   }
 }
 function finish(m: T.Material, texture: (t: T.Texture) => number) {
@@ -86,6 +88,8 @@ export interface Snapshot {
   geometries: ReturnType<typeof geometryOf>[]
   meshes: {
     owner: string
+    name?: string
+    region?: string
     local: number[]
     cast: boolean
     receive: boolean
@@ -118,7 +122,7 @@ export function snapshot(model: Assembly): Snapshot {
     bytes += a.buffer.byteLength
     buffers.add(a.buffer)
     if (bytes > 192 * 1024 * 1024)
-      invalid('Visible mesh and image buffers exceed the 192 MiB capture budget. Hide some solids.')
+      invalid('Visible mesh and image buffers exceed the 192 MiB snapshot budget. Hide some solids.')
   }
   const image = catalog(result.textures, (t: T.Texture) => {
     const row = imageOf(t)
@@ -137,10 +141,12 @@ export function snapshot(model: Assembly): Snapshot {
     const part = typeof owner === 'string' ? model.parts.get(owner) : undefined
     if (!part?.solid) return
     localMeshes(part.solid, (mesh, local) => {
-      if (result.meshes.length >= 24000) invalid('Capture at most 24,000 visible meshes. Hide distant parts.')
+      if (result.meshes.length >= 24000) invalid('Limit snapshots to 24,000 visible meshes. Hide distant parts.')
       result.triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3
       result.meshes.push({
         owner,
+        name: mesh.name || undefined,
+        region: typeof mesh.userData.kineticRegion === 'string' ? mesh.userData.kineticRegion : undefined,
         local: local.elements,
         cast: mesh.castShadow,
         receive: mesh.receiveShadow,
@@ -151,4 +157,80 @@ export function snapshot(model: Assembly): Snapshot {
     })
   })
   return result
+}
+
+/** Rebuild the same private surfaces for photography and interchange.
+ * The typed arrays stay immutable, even on the workerless path. */
+export function restoreSnapshot(model: Snapshot) {
+  const textures = model.textures.map((t) => {
+    const view = new T.DataTexture(t.data, t.width, t.height)
+    view.colorSpace = t.colorSpace
+    view.wrapS = t.wrapS
+    view.wrapT = t.wrapT
+    view.magFilter = T.LinearFilter
+    view.minFilter = T.LinearMipmapLinearFilter
+    view.generateMipmaps = true
+    view.anisotropy = 4
+    view.matrixAutoUpdate = false
+    view.matrix.fromArray(t.matrix)
+    view.userData.alpha = t.alpha
+    view.needsUpdate = true
+    return view
+  })
+  // Reuse pixel sources across UV views, as in the live sampler pool.
+  const source = new Map<ArrayBufferView, T.DataTexture['source']>()
+  model.textures.forEach((v, i) => {
+    const prior = source.get(v.data)
+    if (prior) textures[i].source = prior
+    else source.set(v.data, textures[i].source)
+  })
+  const materials = model.surfaces.map(
+    ({ maps, color, normalScale, emissive, physical, mapIntensity, ...fields }) => {
+      const m = physical ? new T.MeshPhysicalMaterial(physical) : new T.MeshStandardMaterial()
+      Object.assign(m, fields)
+      m.color.fromArray(color)
+      m.emissive.fromArray(emissive)
+      m.normalScale.fromArray(normalScale)
+      m.userData.mapIntensity = mapIntensity
+      for (const { slot, image } of maps) m[slot] = textures[image]
+      return machined(m)
+    },
+  )
+  const geometry = model.geometries.map((row) => {
+    const g = new T.BufferGeometry()
+    for (const a of row.attributes)
+      g.setAttribute(a.name, new T.BufferAttribute(a.array, a.itemSize, a.normalized))
+    if (row.index) g.setIndex(new T.BufferAttribute(row.index, 1))
+    for (const group of row.groups) g.addGroup(group.start, group.count, group.materialIndex)
+    return g
+  })
+  const root = new T.Group()
+  const meshes = model.meshes.map((row) => {
+    const surface = row.surfaces.map((i) => materials[i])
+    const mesh = new T.Mesh(geometry[row.geometry], row.multiple ? surface : surface[0])
+    mesh.name = row.name ?? ''
+    if (row.region) mesh.userData.kineticRegion = row.region
+    mesh.castShadow = row.cast
+    mesh.receiveShadow = row.receive
+    mesh.matrixAutoUpdate = false
+    root.add(mesh)
+    return { owner: row.owner, local: new T.Matrix4().fromArray(row.local), mesh }
+  })
+  return {
+    root,
+    meshes,
+    pose(matrices: Map<string, number[]>) {
+      for (const { owner, local, mesh } of meshes) {
+        const world = matrices.get(owner)
+        if (!world) throw Error('Missing capture pose. Inspect again.')
+        mesh.matrix.fromArray(world).multiply(local)
+        mesh.matrixWorldNeedsUpdate = true
+      }
+      root.updateMatrixWorld(true)
+    },
+    dispose() {
+      root.removeFromParent()
+      for (const item of [...textures, ...materials, ...geometry]) item.dispose()
+    },
+  }
 }

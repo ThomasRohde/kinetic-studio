@@ -1,9 +1,8 @@
 import * as T from 'three'
 import { boxOf, type Bounds } from '../core/bounds'
 import type { Lighting } from '../core/schema'
-import type { Snapshot } from './snapshot'
+import { restoreSnapshot, type Snapshot } from './snapshot'
 import type { ShotPlan } from './shots'
-import { machined } from './finish'
 import { LightStage } from './lights'
 import { focusDepth, writeLens } from './lens'
 
@@ -28,76 +27,6 @@ function encode(c: Canvas) {
     c.toBlob((blob) => (blob ? resolve(blob) : reject(Error('PNG encoding failed.'))), 'image/png'),
   )
 }
-function restore(model: Snapshot) {
-  const textures = model.textures.map((t) => {
-    const view = new T.DataTexture(t.data, t.width, t.height)
-    view.colorSpace = t.colorSpace
-    view.wrapS = t.wrapS
-    view.wrapT = t.wrapT
-    view.magFilter = T.LinearFilter
-    view.minFilter = T.LinearMipmapLinearFilter
-    view.generateMipmaps = true
-    view.anisotropy = 4
-    view.matrixAutoUpdate = false
-    view.matrix.fromArray(t.matrix)
-    view.needsUpdate = true
-    return view
-  })
-  // Reuse pixel sources across UV views, as in the live sampler pool.
-  const source = new Map<ArrayBufferView, T.DataTexture['source']>()
-  model.textures.forEach((v, i) => {
-    const prior = source.get(v.data)
-    if (prior) textures[i].source = prior
-    else source.set(v.data, textures[i].source)
-  })
-  const materials = model.surfaces.map(
-    ({ maps, color, normalScale, emissive, physical, mapIntensity, ...fields }) => {
-      const m = physical ? new T.MeshPhysicalMaterial(physical) : new T.MeshStandardMaterial()
-      Object.assign(m, fields)
-      m.color.fromArray(color)
-      m.emissive.fromArray(emissive)
-      m.normalScale.fromArray(normalScale)
-      m.userData.mapIntensity = mapIntensity
-      for (const { slot, image } of maps) m[slot] = textures[image]
-      return machined(m)
-    },
-  )
-  const geometry = model.geometries.map((row) => {
-    const g = new T.BufferGeometry()
-    for (const a of row.attributes)
-      g.setAttribute(a.name, new T.BufferAttribute(a.array, a.itemSize, a.normalized))
-    if (row.index) g.setIndex(new T.BufferAttribute(row.index, 1))
-    for (const group of row.groups) g.addGroup(group.start, group.count, group.materialIndex)
-    return g
-  })
-  const root = new T.Group()
-  const meshes = model.meshes.map((row) => {
-    const surface = row.surfaces.map((i) => materials[i])
-    const mesh = new T.Mesh(geometry[row.geometry], row.multiple ? surface : surface[0])
-    mesh.castShadow = row.cast
-    mesh.receiveShadow = row.receive
-    mesh.matrixAutoUpdate = false
-    root.add(mesh)
-    return { owner: row.owner, local: new T.Matrix4().fromArray(row.local), mesh }
-  })
-  return {
-    root,
-    pose(matrices: Map<string, number[]>) {
-      for (const { owner, local, mesh } of meshes) {
-        const world = matrices.get(owner)
-        if (!world) throw Error('Missing capture pose. Inspect again.')
-        mesh.matrix.fromArray(world).multiply(local)
-        mesh.matrixWorldNeedsUpdate = true
-      }
-      root.updateMatrixWorld(true)
-    },
-    dispose() {
-      root.removeFromParent()
-      for (const item of [...textures, ...materials, ...geometry]) item.dispose()
-    },
-  }
-}
-
 function caption(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   plan: ShotPlan,
@@ -133,7 +62,7 @@ export class PhotoStudio {
   private readonly lights = new LightStage(this.scene, this.renderer)
   private readonly perspective = new T.PerspectiveCamera()
   private readonly ortho = new T.OrthographicCamera()
-  private model?: ReturnType<typeof restore>
+  private model?: ReturnType<typeof restoreSnapshot>
   constructor() {
     this.renderer.toneMapping = T.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.02
@@ -143,7 +72,7 @@ export class PhotoStudio {
     const { cellWidth: w, cellHeight: h } = plan
     if (model) {
       this.model?.dispose()
-      this.model = restore(model)
+      this.model = restoreSnapshot(model)
       this.scene.add(this.model.root)
     }
     if (!this.model) throw Error('Missing capture model. Retry the picture.')

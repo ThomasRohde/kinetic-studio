@@ -1,0 +1,45 @@
+import type { SceneDocument } from '../core/schema'
+import type { Frame } from '../core/motion'
+import type { MotionScope } from '../render/glbSampling'
+import type { Model } from '../../runtime/format'
+import { packGlb } from './glb'
+import { hierarchy, uniqueNames } from './hierarchy'
+import { assemble } from './batches'
+import { outputLimit, type Settings } from './plan'
+import type { Piece } from './geometry'
+import type { Take } from './animation'
+
+export type ExportScene = {
+  doc: SceneDocument
+  scope: MotionScope
+  options: Settings
+  frame: Frame
+  take?: Take
+  model: Model
+  signal: AbortSignal
+  all: boolean
+}
+
+export async function encodeScene(input: ExportScene, pieces: Piece[], level: NonNullable<Model['level']>) {
+  const { doc, scope, options, frame, take, model, signal, all } = input
+  signal.throwIfAborted()
+  const h = hierarchy(doc, scope, { ...model, level }, options, frame, take, all)
+  const stats = assemble(h, pieces, options.batchVertices, all)
+  if (!stats.draws)
+    throw Error('This export has no geometry. Review visibility, suppression and collision filters.')
+  uniqueNames(h.scene)
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
+  signal.throwIfAborted()
+  const bytes = await new GLTFExporter().parseAsync(h.scene, {
+    binary: true,
+    onlyVisible: true,
+    animations: h.animations,
+    trs: true,
+  })
+  signal.throwIfAborted()
+  if (!(bytes instanceof ArrayBuffer)) throw Error('GLB exporter returned an unexpected format.')
+  if (bytes.byteLength > outputLimit)
+    throw Error('GLB exceeds 256 MiB. Reduce image resolution or choose a smaller set of solids.')
+  const blob = packGlb(bytes, h.animations.length > 0)
+  return { blob, stats: { ...stats, level, bytes: blob.size } }
+}

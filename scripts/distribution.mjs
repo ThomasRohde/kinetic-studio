@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { fetchChecked } from './sdt/sources.mjs'
 import { distributeSdt } from './sdt/distribute.mjs'
+import { distributeInterchange } from './interchange-source.mjs'
 import { join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 
@@ -137,6 +138,8 @@ const noticeFile = 'public/third-party.txt'
 const gpl = 'public/LICENSE.txt'
 const sdt = distributeSdt(noticesOnly ? undefined : out)
 notices += sdt.notices
+const interchange = distributeInterchange(noticesOnly?undefined:out)
+notices += interchange.notices
 notices = notices.replace(/[ \t]+$/gm, '')
 if (noticesOnly) {
   copyFileSync('LICENSE', gpl)
@@ -167,6 +170,7 @@ if (noticesOnly) {
     'rapier-0.21.0.tar.gz',
     'runtime-packages.tar.gz',
     ...sdt.files,
+    ...interchange.files,
   ]
   const sums = downloads.map(
     (name) =>

@@ -1,0 +1,242 @@
+.gameSettings,
+.gameSettings fieldset,
+.gameEstimate,
+.gameCompare,
+.gameProperties,
+.gameManual {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+}
+.gameSettings fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.gameSettings small,
+.gameCompare small {
+  display: block;
+  line-height: 1.48;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.gameSettings details,
+.gameProperties details {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  min-width: 0;
+}
+.gameSettings summary,
+.gameProperties summary {
+  cursor: pointer;
+  font-weight: 510;
+  color: var(--mid);
+}
+.gameSettings summary:hover,
+.gameProperties summary:hover {
+  color: var(--text);
+}
+.gameSettings details > :not(summary),
+.gameProperties details > :not(summary) {
+  margin-top: 7px;
+}
+.gameActions,
+.gameSelection,
+.gameParam {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.gameSettings .gameParam input,
+.gameSettings .gameParam select {
+  max-width: 65%;
+  min-width: 100px;
+}
+.gameParam input {
+  width: 110px;
+}
+.gameParam input[type='number'] {
+  text-align: right;
+}
+.gameSettings .gameParam input[type='text'] {
+  width: 165px;
+}
+.gameSettings .gameSelection span {
+  margin-right: auto;
+}
+.gameSelection button,
+.gameSettings .gameInspect {
+  background: var(--tile);
+  border: 1px solid var(--line);
+}
+.gameSelection button {
+  height: 24px;
+}
+.gameSelection button[aria-label^='Clear'] {
+  width: 24px;
+}
+.gameActions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mint);
+  text-decoration: none;
+  padding: 4px 0;
+}
+.gameActions a:hover {
+  text-decoration: underline;
+}
+.gameActions a svg {
+  width: 14px;
+  height: 14px;
+}
+.gameEstimate dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: var(--radius);
+  background: var(--base);
+  gap: 10px 6px;
+  padding: 11px;
+}
+.gameEstimate dt {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.gameEstimate dd {
+  margin: 2px 0 0;
+  font-weight: 530;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.gameEstimate .gameIssue {
+  color: var(--danger);
+}
+dialog.wide:has(.gameCompare) {
+  width: min(940px, 94vw);
+}
+.gameCanvas {
+  position: relative;
+  height: clamp(200px, 51vh, 580px);
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--base);
+}
+.gameCanvas canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+.gameCanvas canvas:active {
+  cursor: grabbing;
+}
+.gameCanvas > div {
+  position: absolute;
+  inset: 0;
+  padding: 24px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+}
+.gameCanvas progress {
+  width: min(300px, 50vw);
+}
+.gameCanvas span,
+.gameCanvas i {
+  pointer-events: none;
+  position: absolute;
+}
+.gameCanvas span {
+  top: 10px;
+  left: 10px;
+  background: #101216c9;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-weight: 530;
+}
+.gameCanvas span + span {
+  right: 10px;
+  left: auto;
+}
+.gameCanvas i {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--mint);
+}
+.gameCompare input[type='range'] {
+  width: 100%;
+}
+.gameCompare table {
+  border-collapse: collapse;
+}
+.gameCompare td,
+.gameCompare th {
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 4px;
+}
+.gameCompare th {
+  font-size: 11px;
+  color: var(--muted);
+}
+.gameCompare td:first-child,
+.gameCompare th:first-child {
+  text-align: left;
+}
+.gameManual {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.gameManual .row select,
+.customGameTag input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.customGameTag select:only-of-type {
+  min-width: 0;
+  max-width: 55%;
+}
+.customGameTag select[aria-label='Custom value'] {
+  flex: 1;
+  max-width: none;
+}
+.customGameTag span,
+.customGameTag b {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.customGameTag b {
+  font-weight: 500;
+  color: var(--mid);
+}
+.customGameTag span {
+  flex: 1;
+}
+.gameProperties .pair input[type='text'] {
+  width: 55%;
+}
+.gameProperties .pair select {
+  max-width: 56%;
+}
+.gameProperties .pair {
+  justify-content: space-between;
+}
+@media (max-width: 500px) {
+  .gameEstimate dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gameCompare td,
+  .gameCompare th {
+    font-size: 10px;
+    padding: 3px 1px;
+  }
+}
