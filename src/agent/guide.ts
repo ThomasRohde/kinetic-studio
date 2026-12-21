@@ -4,6 +4,7 @@ import { defaultGeometry, defaultOperation } from '../geometry/schema'
 import { recipes } from '../surface/recipes'
 import { presets, bindingKinds } from '../sound/schema'
 export const topics = [
+  'perception',
   'overview',
   'editing',
   'geometry',
@@ -33,6 +34,33 @@ const operations = ['bevel', 'shell', 'linear', 'radial', 'union', 'subtract', '
 /** Static trusted guidance only. Project strings are never inserted into descriptions. */
 export function guide(topic: (typeof topics)[number], d: SceneDocument) {
   switch (topic) {
+    case 'perception':
+      return {
+        inspect:
+          'Use scene_capture with inline:true only in clients that can display PNG blocks. Otherwise omit inline for camera metadata and use scene_inspect world or scene_validate. Never paste binary data into chat.',
+        framing:
+          'The front faces -Y, right +X, up +Z. Use front, rear, left, right, top, bottom or iso. Named views fit visible parts. fit accepts true, false or solid and assembly IDs. Fitting does not hide other parts. projection is perspective or orthographic.',
+        camera:
+          'Untimed follows the live lens. Specifying time uses the authored camera evaluated at that time. A temporary camera patch can specify position, target, projection and fov instead of a named view. See cells for actual cameras. No capture moves the editor.',
+        limits:
+          'Widths and heights are per cell, 128 to 2048 px. At most 12 cells, 4096 px per side and 4,194,304 px overall. Times are outermost, then views. Use smaller cells if the inline budget is exceeded.',
+        examples: [
+          { views: ['iso', 'front', 'top', 'right'], width: 384, height: 288, columns: 2, inline: true },
+          {
+            times: [0, 1.5, 3],
+            views: ['front', 'rear'],
+            projection: 'orthographic',
+            fit: ['hinge'],
+            inline: true,
+          },
+          {
+            camera: { position: [80, -90, 26], target: [0, 0, 9], fov: 36 },
+            time: 1,
+            labels: true,
+            inline: true,
+          },
+        ],
+      }
     case 'sound':
       return {
         presets,

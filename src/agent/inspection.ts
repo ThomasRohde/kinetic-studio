@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { evaluate, worldMatrices } from '../core'
 import { effectiveGeometry } from '../core/graph'
+import { assemblyBounds, dimensions } from '../core/bounds'
 import { spatialPin } from '../core/selection'
 import { idSchema, MAX_TIME, type SceneDocument } from '../core/schema'
 import { geometrySource } from '../geometry/source'
@@ -80,22 +81,6 @@ export function topology(info: GeometryDiagnostics) {
   }
 }
 
-/** Transform a local box, not the mesh. This conservative estimate must not
- * be mistaken for a solid-to-solid clearance measurement. */
-function worldBounds(matrix: number[], info: GeometryDiagnostics) {
-  const min = [0, 0, 0],
-    max = [0, 0, 0]
-  for (let row = 0; row < 3; row++) {
-    min[row] = max[row] = matrix[12 + row]
-    for (let i = 0; i < 3; i++) {
-      const a = matrix[4 * i + row] * info.min[i],
-        b = matrix[4 * i + row] * info.max[i]
-      min[row] += Math.min(a, b)
-      max[row] += Math.max(a, b)
-    }
-  }
-  return { min: min.map((n) => +n.toFixed(7)), max: max.map((n) => +n.toFixed(7)) }
-}
 export function checkIds(d: SceneDocument, requested?: string[]) {
   if (!requested) return
   const known = new Set(d.nodes.map((n) => n.id))
@@ -265,6 +250,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       ? evaluate(d, time, args.explode ?? timeline.explode)
       : undefined
   const matrices = frame ? worldMatrices(d, frame) : undefined
+  const bounds = matrices && detail !== 'pins' ? assemblyBounds(d, matrices, ports.diagnostic) : undefined
   if (detail === 'pins' && matrices) {
     const pins = page(
       (d.pins ?? []).filter((pin) => !filter || filter.has(pin.targetId)),
@@ -286,11 +272,14 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     return {
       selected,
       activeId: d.selection.at(-1) ?? null,
+      estimatedBounds: dimensions(
+        bounds?.combined(filter ? d.selection.filter((id) => filter.has(id)) : d.selection),
+      ),
       sampleTime: time,
       items: selected.items.map((id) => {
         const n = index.get(id)!,
           source = n.sourceId ?? id,
-          info = ports.diagnostic?.(source),
+          info = ports.diagnostic?.(id) ?? ports.diagnostic?.(source),
           matrix = matrices.get(id)!.elements
         const instances = d.nodes.filter((n) => n.sourceId === source)
         const body = d.physics?.bodies.find((b) => b.targetId === id)
@@ -313,7 +302,8 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
           linkedCount: instances.length,
           local: frame.transforms.get(id),
           worldMatrix: matrix.map((x) => +x.toFixed(7)),
-          estimatedBounds: info ? worldBounds(matrix, info) : undefined,
+          estimatedBounds: dimensions(bounds?.solids.get(id) ?? bounds?.boxes.get(id)),
+          subtreeBounds: dimensions(bounds?.boxes.get(id)),
           localSize: info?.size,
           geometry: compact(effectiveGeometry(d, n)),
           material: n.material,
@@ -347,13 +337,16 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     if (frame && matrices) {
       const elements = matrices.get(id)!.elements
       const world = elements.map((x) => +x.toFixed(7))
-      const info = ports.diagnostic?.(sourceId ?? id)
       return {
         ...base,
         local: frame.transforms.get(id),
         worldMatrix: world,
         worldOrigin: world.slice(12, 15),
-        estimatedBounds: info ? worldBounds(elements, info) : undefined,
+        estimatedBounds: dimensions(bounds?.solids.get(id) ?? bounds?.boxes.get(id)),
+        subtreeBounds:
+          bounds?.solids.has(id) && d.nodes.some((n) => n.parentId === id)
+            ? dimensions(bounds.boxes.get(id))
+            : undefined,
       }
     }
     return base
@@ -374,7 +367,13 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
     pinCount: d.pins?.length ?? 0,
     physicsEnabled: !!d.physics?.enabled,
     bodyCount: d.physics?.bodies.length ?? 0,
-    ...(frame && { sampleTime: time, matrixLayout: '4x4 column-major, translation in mm' }),
+    ...(frame && {
+      sampleTime: time,
+      matrixLayout: '4x4 column-major, translation in mm',
+      estimatedBounds: dimensions(bounds?.combined(filter)),
+      sceneBounds: dimensions(bounds?.scene),
+      missingBounds: bounds?.unavailable,
+    }),
     nodes,
     total: p.total,
     nextOffset: p.nextOffset,
@@ -388,7 +387,7 @@ export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnos
   if (!geometry) return { ok: false, code: 'invalid', message: 'A group has no solid. Inspect a child ID.' }
   const scope = { id: node.id, sourceId: node.sourceId, units: 'mm in local space, before node transforms' }
   if (args.detail === 'summary') {
-    const info = ports.diagnostic?.(node.sourceId ?? node.id)
+    const info = ports.diagnostic?.(node.id) ?? ports.diagnostic?.(node.sourceId ?? node.id)
     return info
       ? { ...scope, diagnostics: topology(info) }
       : {

@@ -236,6 +236,7 @@ export class Studio {
       control: this.view.control,
       frame: this.view.frame,
       diagnostic: this.model.diagnostics,
+      viewState: this.view.viewState,
       capture: this.view.capture,
       evaluateGeometry: async (g, signal) => (await this.client.compile(g, signal)).diagnostics,
       activity: (event) => {

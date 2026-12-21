@@ -12,7 +12,9 @@ export class LightStage {
     new T.PlaneGeometry(1, 1),
     new T.ShadowMaterial({ opacity: 0.32, depthWrite: false }),
   )
-  private sky = new T.CanvasTexture(document.createElement('canvas'))
+  private sky = new T.CanvasTexture(
+    typeof document === 'undefined' ? new OffscreenCanvas(768, 768) : document.createElement('canvas'),
+  )
   private last = ''
   constructor(
     private scene: T.Scene,
@@ -59,11 +61,12 @@ export class LightStage {
   preview(level: number) {
     const shadow = this.key.shadow
     const size = [1024, 640, 384][level]
-    if (size === shadow.mapSize.x) return
+    if (size === shadow.mapSize.x) return false
     shadow.mapSize.set(size, size)
     shadow.map?.setSize(size, size)
     shadow.radius = 4 * (size / 1024)
     shadow.blurSamples = [8, 6, 4][level]
+    return true
   }
   update(light: Lighting, box: T.Box3) {
     const { center, radius } = box.getBoundingSphere(new T.Sphere())

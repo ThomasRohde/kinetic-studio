@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { importFields, materialFields } from '../surface/author'
 import { simulationFields } from '../simulation'
 import { applySound, inspectSound, renderSound, soundFields, soundQuery, renderFields } from './sound'
-import { evaluate } from '../core'
+import { captureScene } from './capture'
+import { captureSchema } from '../render/shots'
 import { cameraSchema, commandsSchema, idSchema, motionSchema, type SceneDocument } from '../core/schema'
 import { geometrySchema } from '../geometry/schema'
 import { guide, topics, geometryKinds } from './guide'
@@ -179,7 +180,26 @@ export function tools(ports: AgentPorts): Tool[] {
     run: (args: z.output<S>, signal: AbortSignal) => Result | Promise<Result>,
     summarize?: (args: z.output<S>) => string,
   ) {
-    const inputSchema = z.toJSONSchema(schema, { io: 'input', target: 'draft-7' })
+    const inputSchema = z.toJSONSchema(schema, {
+      io: 'input',
+      target: 'draft-7',
+      // Some providers only accept a single schema under "items". Publish
+      // homogeneous tuples as fixed-length arrays. Runtime Zod stays strict.
+      override: ({ jsonSchema: s }) => {
+        if (
+          !Array.isArray(s.items) ||
+          !s.items.length ||
+          s.minItems !== s.items.length ||
+          s.maxItems !== s.items.length
+        )
+          return
+        const first = s.items[0]
+        if (s.items.every((item) => JSON.stringify(item) === JSON.stringify(first))) {
+          s.items = first
+          delete s.additionalItems
+        }
+      },
+    })
     delete inputSchema.$schema
     catalog.push({
       name,
@@ -515,50 +535,12 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'scene_capture',
-    'Get a compact view summary. For hosts supporting image blocks, request inline:true for a viewport PNG. In text-only hosts inspect a browser screenshot instead.',
+    'Inspect without moving the editor. Set inline for PNG. Choose view or views, time or times, fit and projection. See studio_describe perception.',
     true,
-    z.strictObject({
-      inline: z.boolean().default(false),
-      width: z.int().min(128).max(1024).default(640),
-      time: z.number().min(0).optional().describe('Render this time without moving the playhead.'),
-    }),
-    async (args, signal) => {
-      const d = ports.preview?.() ?? get()
-      const time = args.time ?? ports.timeline?.().time ?? 0
-      if (time > d.timeline.duration)
-        return { ok: false, code: 'invalid', message: 'Capture within the timeline.' }
-      const sampledCamera = d.motions.some((m) => m.enabled && m.targetId === '$camera')
-        ? evaluate(d, time).camera
-        : undefined
-      const info = {
-        ok: true,
-        ...stamp(d),
-        camera: d.camera,
-        sampledCamera,
-        time,
-        objects: d.nodes.length,
-        selection: d.selection.slice(0, 30),
-      }
-      if (!ports.capture)
-        return { ...info, preview: false, tip: 'Viewport capture is unavailable. Use a host screenshot.' }
-      if (!args.inline)
-        return {
-          ...info,
-          preview: false,
-          tip: 'Use inline:true for PNG-capable clients or the browser screenshot tool.',
-        }
-      const url = await ports.capture(args.width, signal, args.time)
-      signal.throwIfAborted()
-      if (!url.startsWith('data:image/png;base64,') || url.length > 3_800_000)
-        return { ...info, preview: false, tip: 'Try a smaller width or take a host screenshot.' }
-      return {
-        content: [
-          { type: 'text', text: JSON.stringify({ ...info, preview: true }) },
-          { type: 'image', mimeType: 'image/png', data: url.slice(url.indexOf(',') + 1) },
-        ],
-      }
-    },
-    ({ inline }) => (inline ? 'Capture viewport image' : 'Inspect viewport'),
+    captureSchema,
+    (args, signal) => captureScene(ports, args, signal),
+    ({ inline, views, times }) =>
+      !inline ? 'Inspect viewpoint' : views || times ? 'Capture contact sheet' : 'Capture picture',
   )
   add(
     'scene_history',

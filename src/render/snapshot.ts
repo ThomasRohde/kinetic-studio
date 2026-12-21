@@ -1,0 +1,154 @@
+import * as T from 'three'
+import { invalid } from '../core/errors'
+import type { Assembly } from './assembly'
+import { textureSlots } from './surfaces/material'
+
+/** Iterate component-local meshes without touching matrixWorld on the
+ * editor's objects. Sculta scenes can carry their own transforms. */
+export function localMeshes(root: T.Object3D, visit: (mesh: T.Mesh, matrix: T.Matrix4) => void) {
+  function walk(o: T.Object3D, parent: T.Matrix4) {
+    if (!o.visible) return
+    const here = new T.Matrix4()
+    if (o.matrixAutoUpdate) here.compose(o.position, o.quaternion, o.scale)
+    else here.copy(o.matrix)
+    here.premultiply(parent)
+    if (o instanceof T.InstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        const local = new T.Matrix4()
+        o.getMatrixAt(i, local)
+        visit(o, local.premultiply(here))
+      }
+    } else if (o instanceof T.Mesh) visit(o, here)
+    for (const child of o.children) walk(child, here)
+  }
+  walk(root, new T.Matrix4())
+}
+function imageOf(t: T.Texture) {
+  if (!(t instanceof T.DataTexture)) throw Error('This texture cannot be rendered offscreen.')
+  const { data, width, height } = t.image
+  if (!data) throw Error('Missing capture texture data.')
+  return {
+    data,
+    width,
+    height,
+    colorSpace: t.colorSpace,
+    wrapS: t.wrapS,
+    wrapT: t.wrapT,
+    matrix: t.matrix.elements,
+  }
+}
+function finish(m: T.Material, texture: (t: T.Texture) => number) {
+  if (!(m instanceof T.MeshStandardMaterial)) throw Error('This surface cannot be rendered offscreen.')
+  const properties = {
+    name: m.name,
+    color: m.color.toArray(),
+    metalness: m.metalness,
+    roughness: m.roughness,
+    flatShading: m.flatShading,
+    vertexColors: m.vertexColors,
+    side: m.side,
+    transparent: m.transparent,
+    opacity: m.opacity,
+    alphaTest: m.alphaTest,
+    depthWrite: m.depthWrite,
+    depthTest: m.depthTest,
+    emissive: m.emissive.toArray(),
+    emissiveIntensity: m.emissiveIntensity,
+    normalScale: m.normalScale.toArray(),
+    aoMapIntensity: m.aoMapIntensity,
+    mapIntensity: m.userData.mapIntensity as number | undefined,
+    maps: textureSlots.flatMap((slot) => (m[slot] ? [{ slot, image: texture(m[slot]) }] : [])),
+  }
+  return {
+    ...properties,
+    physical:
+      m instanceof T.MeshPhysicalMaterial
+        ? {
+            ior: m.ior,
+            transmission: m.transmission,
+            clearcoat: m.clearcoat,
+            clearcoatRoughness: m.clearcoatRoughness,
+          }
+        : undefined,
+  }
+}
+type Attribute = { name: string; array: T.TypedArray; itemSize: number; normalized: boolean }
+function geometryOf(g: T.BufferGeometry) {
+  const attributes: Attribute[] = Object.entries(g.attributes).map(([name, value]) => {
+    const a = value instanceof T.InterleavedBufferAttribute ? value.clone() : value
+    return { name, array: a.array, itemSize: a.itemSize, normalized: a.normalized }
+  })
+  return { attributes, index: g.index?.array, groups: g.groups }
+}
+export interface Snapshot {
+  textures: ReturnType<typeof imageOf>[]
+  surfaces: ReturnType<typeof finish>[]
+  geometries: ReturnType<typeof geometryOf>[]
+  meshes: {
+    owner: string
+    local: number[]
+    cast: boolean
+    receive: boolean
+    geometry: number
+    surfaces: number[]
+    multiple: boolean
+  }[]
+  triangles: number
+}
+function catalog<T extends object, R>(rows: R[], record: (key: T) => R) {
+  const known = new Map<T, number>()
+  return (key: T) => {
+    const existing = known.get(key)
+    if (existing !== undefined) return existing
+    const i = rows.length
+    rows.push(record(key))
+    known.set(key, i)
+    return i
+  }
+}
+
+/** Structured clone copies each immutable typed buffer once into the worker.
+ * Never transfer a live mesh, sampler or renderer context. */
+export function snapshot(model: Assembly): Snapshot {
+  const result: Snapshot = { textures: [], surfaces: [], geometries: [], meshes: [], triangles: 0 }
+  const buffers = new Set<ArrayBufferLike>()
+  let bytes = 0
+  function charge(a?: ArrayBufferView) {
+    if (!a || buffers.has(a.buffer)) return
+    bytes += a.buffer.byteLength
+    buffers.add(a.buffer)
+    if (bytes > 192 * 1024 * 1024)
+      invalid('Visible mesh and image buffers exceed the 192 MiB capture budget. Hide some solids.')
+  }
+  const image = catalog(result.textures, (t: T.Texture) => {
+    const row = imageOf(t)
+    charge(row.data)
+    return row
+  })
+  const material = catalog(result.surfaces, (m: T.Material) => finish(m, image))
+  const geometry = catalog(result.geometries, (g: T.BufferGeometry) => {
+    const row = geometryOf(g)
+    charge(row.index)
+    for (const attr of row.attributes) charge(attr.array)
+    return row
+  })
+  model.root.traverseVisible((o) => {
+    const owner = o.userData.kineticId
+    const part = typeof owner === 'string' ? model.parts.get(owner) : undefined
+    if (!part?.solid) return
+    localMeshes(part.solid, (mesh, local) => {
+      if (result.meshes.length >= 24000) invalid('Capture at most 24,000 visible meshes. Hide distant parts.')
+      result.triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3
+      result.meshes.push({
+        owner,
+        local: local.elements,
+        cast: mesh.castShadow,
+        receive: mesh.receiveShadow,
+        geometry: geometry(mesh.geometry),
+        surfaces: [mesh.material].flat().map(material),
+        multiple: Array.isArray(mesh.material),
+      })
+    })
+  })
+  return result
+}

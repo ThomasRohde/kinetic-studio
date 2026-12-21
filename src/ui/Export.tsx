@@ -141,8 +141,7 @@ async function generate(
       }
     }
     case 'png': {
-      const uri = await s.view.capture(width, signal)
-      return { blob: await (await fetch(uri, { signal })).blob(), ext: 'png' }
+      return { blob: await s.view.still(width, signal), ext: 'png' }
     }
     case 'wav': {
       const { exportWav } = await import('../render/audio')

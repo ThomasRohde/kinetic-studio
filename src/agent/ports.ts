@@ -35,7 +35,11 @@ export interface AgentPorts {
   timeline?(): TimelineState
   control?(change: Partial<TimelineState>): void
   frame?(ids: string[]): void
-  capture?(width: number, signal: AbortSignal, time?: number): Promise<string>
+  viewState?(): import('../render/shots').ViewState
+  capture?(
+    plan: import('../render/shots').ShotPlan,
+    signal: AbortSignal,
+  ): Promise<string | { url: string; renderer: string }>
   prepareExport?(format: ExportFormat, signal: AbortSignal): void | Promise<void>
   diagnostic?(id: string): GeometryDiagnostics | null | undefined
   evaluateGeometry?(geometry: Geometry, signal: AbortSignal): Promise<GeometryDiagnostics>

@@ -143,6 +143,9 @@ export class Editing {
     canvas.addEventListener('pointerup', this.pointerUp)
     canvas.addEventListener('pointercancel', this.cancel)
   }
+  get manipulating() {
+    return !!this.drag
+  }
   get dragging() {
     return this.drag?.group ? undefined : this.drag?.node.id
   }

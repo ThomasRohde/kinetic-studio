@@ -2,15 +2,8 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Camera, Vec3 } from '../core'
 
-export const presets = {
-  Front: [0, -1, 0],
-  Right: [1, 0, 0],
-  Back: [0, 1, 0],
-  Left: [-1, 0, 0],
-  Top: [0, -0.00001, 1],
-  Bottom: [0, -0.00001, -1],
-  Isometric: [1, -1, 1],
-} as const
+import { presets, writeLens } from './lens'
+export { presets }
 
 export class Rig {
   readonly perspective = new T.PerspectiveCamera()
@@ -73,25 +66,8 @@ export class Rig {
     this.camera = cam
     this.controls.object = cam
     this.controls.target.fromArray(c.target)
-    cam.position.fromArray(c.position)
-    cam.zoom = 1
-    const distance = Math.max(0.001, cam.position.distanceTo(this.controls.target))
-    cam.near = distance / 5000
-    cam.far = Math.max(distance * 250, 500)
-    // Keep the field of view on the shorter dimension. A narrow embedded
-    // window or opening an inspector must not cut off the sides of a part.
-    const tangent = Math.tan((c.fov * Math.PI) / 360) / Math.min(aspect, 1)
-    if (cam instanceof T.PerspectiveCamera) {
-      cam.fov = (Math.atan(tangent) * 360) / Math.PI
-      cam.aspect = aspect
-    } else {
-      cam.top = distance * tangent
-      cam.left = -cam.top * aspect
-      cam.right = -cam.left
-      cam.bottom = -cam.top
-    }
-    cam.updateProjectionMatrix()
-    cam.lookAt(this.controls.target)
+    writeLens(cam, c, aspect)
+    cam.up.set(0, 0, 1)
     this.controls.update()
     this.writing = false
   }

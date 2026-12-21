@@ -5,7 +5,9 @@ import { Rig, type presets } from './rig'
 import type { Assembly } from './assembly'
 import { LightStage } from './lights'
 import { Editing } from './editing'
-import { PlaybackBudget, playbackAt, stillDimensions } from './preview'
+import { PlaybackBudget, playbackAt } from './preview'
+import { Photographer } from './capture'
+import { planShots, type ShotPlan } from './shots'
 import { collisionLines } from '../physics/debug'
 
 export class Viewport {
@@ -69,6 +71,7 @@ export class Viewport {
       this.onError(error)
     }
   }
+  private readonly photographer: Photographer
   readonly edit: Editing
   onError: (e: unknown) => void = console.error
   readonly scene = new T.Scene()
@@ -78,6 +81,11 @@ export class Viewport {
   private resize: ResizeObserver
   private dirty = true
   private lastDoc?: SceneDocument
+  private lastFrame?: ReturnType<typeof evaluate>
+  private lastTime = -1
+  private lastGeneration = -1
+  private wasEditing = false
+  private lastShading?: string
   private lastExplode?: number
   private last = performance.now()
   private budget = new PlaybackBudget()
@@ -103,6 +111,8 @@ export class Viewport {
     r.setPixelRatio(Math.min(2, window.devicePixelRatio))
     r.toneMapping = T.ACESFilmicToneMapping
     r.toneMappingExposure = 1.02
+    this.photographer = new Photographer(model)
+    r.shadowMap.autoUpdate = false
     this.scene.add(model.root)
     this.lights = new LightStage(this.scene, r)
     this.rig = new Rig(canvas, this.invalidate, (c) => {
@@ -190,22 +200,41 @@ export class Viewport {
       this.previewLevel = this.budget.sample(dt, this.time.playing, !document.hidden)
       const ratio = Math.min(2, window.devicePixelRatio) * [1, 0.75, 0.5][this.previewLevel]
       if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio)
-      this.lights.preview(this.previewLevel)
+      if (this.lights.preview(this.previewLevel)) this.renderer.shadowMap.needsUpdate = true
       this.draw()
     }
   }
   draw() {
     const doc = this.sample()
     if (doc.timeline.duration < this.time.time) this.control({ time: doc.timeline.duration })
-    const frame = evaluate(doc, this.time.time, this.time.explode)
-    this.model.pose(frame.transforms, this.edit.dragging)
+    const changed =
+      this.lastTime !== this.time.time ||
+      this.lastGeneration !== this.model.generation ||
+      this.lastDoc?.nodes !== doc.nodes ||
+      this.lastDoc?.motions !== doc.motions ||
+      this.lastDoc?.physics !== doc.physics ||
+      this.lastExplode !== this.time.explode
+    // Orbit gestures invalidate the lens, not the assembly or its shadow.
+    const dirty = changed || this.wasEditing || this.edit.manipulating
+    if (dirty || !this.lastFrame || (this.cameraPreview && this.lastDoc?.camera !== doc.camera))
+      this.lastFrame = evaluate(doc, this.time.time, this.time.explode)
+    const frame = this.lastFrame
+    if (dirty) this.model.pose(frame.transforms, this.edit.dragging)
+    this.lastTime = this.time.time
+    this.wasEditing = this.edit.manipulating
+    this.lastGeneration = this.model.generation
+    if (dirty || this.lastDoc?.lighting !== doc.lighting || this.lastShading !== this.edit.shading)
+      this.renderer.shadowMap.needsUpdate = true
+    this.lastShading = this.edit.shading
     this.collisions(doc, frame)
     if (
       this.lastDoc?.nodes !== doc.nodes ||
+      this.lastDoc?.motions !== doc.motions ||
+      this.lastDoc?.physics !== doc.physics ||
       this.lastDoc?.lighting !== doc.lighting ||
       this.lastExplode !== this.time.explode
     ) {
-      this.lights.update(doc.lighting, this.model.bounds())
+      this.lights.update(doc.lighting, this.model.stage(doc, this.time.explode))
       this.lastExplode = this.time.explode
     }
     if (this.lastDoc?.motions !== doc.motions) {
@@ -217,35 +246,33 @@ export class Viewport {
     this.edit.render()
     this.dirty = false
   }
-  capture = async (requested: number, signal: AbortSignal, time?: number) => {
-    signal.throwIfAborted()
-    this.draw()
-    const r = this.renderer
-    const dpr = r.getPixelRatio()
-    const { width, height } = stillDimensions(requested, this.width / this.height)
-    const wasClean = this.edit.clean
-    try {
-      this.lights.preview(0)
-      r.setPixelRatio(1)
-      r.setSize(width, height, false)
-      this.edit.clean = true
-      if (this.wires) this.wires.visible = false
-      if (time !== undefined) {
-        const sampled = evaluate(this.sample(), time, this.time.explode)
-        this.model.pose(sampled.transforms)
-        this.rig.write(sampled.camera, this.width / this.height, true)
-      }
-      this.edit.render()
-      return this.canvas.toDataURL('image/png')
-    } finally {
-      this.edit.clean = wasClean
-      this.lights.preview(this.previewLevel)
-      r.setPixelRatio(dpr)
-      this.resizeToCanvas()
-      this.draw()
+  viewState = () => {
+    const d = this.sample()
+    return {
+      aspect: this.width / this.height,
+      following:
+        this.cameraPreview &&
+        !this.rig.interacting &&
+        d.motions.some((m) => m.enabled && m.targetId === '$camera'),
+      camera: this.rig.interacting ? this.rig.read() : d.camera,
     }
   }
+  capture = (plan: ShotPlan, signal: AbortSignal) =>
+    this.photographer.take(plan, this.sample(), signal, true, this.time.explode)
+  still = async (width: number, signal: AbortSignal) => {
+    const d = this.sample()
+    const plan = planShots(
+      d,
+      { inline: true, width },
+      this.viewState(),
+      this.time,
+      this.model.diagnostics,
+      true,
+    )
+    return (await this.photographer.take(plan, d, signal, false, this.time.explode)).image
+  }
   dispose() {
+    this.photographer.dispose()
     this.renderer.setAnimationLoop(null)
     this.resize.disconnect()
     this.unsubscribe()

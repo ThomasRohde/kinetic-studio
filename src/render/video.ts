@@ -106,6 +106,7 @@ export async function video(
 
   const { basis, anchors, dispose } = cloneAssembly(view.model)
   const { explode } = view.timeline()
+  const stageBox = view.model.stage(doc, explode)
   let renderer: T.WebGLRenderer | undefined, camera: Rig | undefined, lights: LightStage | undefined
   let output: Output | undefined
   const cancel = () => {
@@ -211,7 +212,7 @@ export async function video(
       for (const [id, anchor] of anchors) assignPose(anchor, anchor.children[0], frame.transforms.get(id)!)
       camera.write(frame.camera, width / height)
       root.updateMatrixWorld(true)
-      if (!i) lights.update(doc.lighting, new T.Box3().setFromObject(root))
+      if (!i) lights.update(doc.lighting, stageBox)
       renderer.render(scene, camera.camera)
       await source.add(i / fps, end - i / fps)
       progress(start + ((0.98 - start) * (i + 1)) / frames, stage)

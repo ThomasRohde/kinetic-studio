@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { machined } from './finish'
+import { evaluate, worldMatrices } from '../core/motion'
+import { localMeshes } from './snapshot'
 import { effectiveGeometry, isImage, type SceneDocument, type Transform, type Vec3 } from '../core'
 import { geometryKey, type GeometryClient, type GeometryDiagnostics } from '../geometry'
 import { SurfacePool, type SurfaceBinding, type MappingInfo, type ReadImage } from './surfaces'
@@ -79,6 +81,42 @@ export class Assembly {
   private surfaces = new SurfacePool()
   private loader = new GLTFLoader()
   builds = 0
+  generation = 0
+  private home?: {
+    nodes: SceneDocument['nodes']
+    motions: SceneDocument['motions']
+    bake: unknown
+    explode?: number
+    box: T.Box3
+  }
+  // A fixed stage established at t=0 prevents a moving part from taking
+  // its floor with it. Shared by live, contact sheets and movie frames.
+  stage(d: SceneDocument, explode?: number) {
+    const old = this.home
+    const bake = d.physics?.enabled && d.physics.bake
+    if (
+      old &&
+      old.nodes === d.nodes &&
+      old.motions === d.motions &&
+      old.bake === bake &&
+      old.explode === explode
+    )
+      return old.box
+    const box = new T.Box3()
+    const matrices = worldMatrices(d, evaluate(d, 0, explode))
+    this.root.traverseVisible((o) => {
+      const id = o.userData.kineticId
+      const part = typeof id === 'string' ? this.parts.get(id) : undefined
+      if (!part?.solid) return
+      localMeshes(part.solid, (mesh, local) => {
+        const g = mesh.geometry
+        if (!g.boundingBox) g.computeBoundingBox()
+        box.union(g.boundingBox!.clone().applyMatrix4(local.premultiply(matrices.get(id)!)))
+      })
+    })
+    this.home = { nodes: d.nodes, motions: d.motions, bake, explode, box }
+    return box
+  }
   constructor(
     readonly client: GeometryClient,
     private readImage?: ReadImage,
@@ -151,6 +189,8 @@ export class Assembly {
         for (const [key, asset] of staged) this.assets.set(key, asset)
         staged.clear()
         this.reconcile(doc, byId, bindings)
+        this.generation++
+        this.home = undefined
         surfaces.adoptSamplers(this.surfaces)
         this.surfaces.dispose(surfaces)
         this.surfaces = surfaces
