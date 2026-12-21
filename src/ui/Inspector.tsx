@@ -1,3 +1,4 @@
+import { NodeChoice } from './NodeChoice'
 import {
   Camera,
   ChevronDown,
@@ -110,20 +111,13 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
         </div>
         <label className="pair">
           Parent
-          <select
-            aria-label="Parent"
+          <NodeChoice
+            label="Parent"
+            empty="Scene root"
             value={n.parentId ?? ''}
-            onChange={(e) => s.patch(n.id, { parentId: e.target.value || null }, 'Change parent')}
-          >
-            <option value="">Scene root</option>
-            {s.doc.nodes
-              .filter((o) => o.id !== n.id)
-              .map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-          </select>
+            accept={(o) => o.id !== n.id}
+            change={(value) => s.patch(n.id, { parentId: value || null }, 'Change parent')}
+          />
         </label>
         {s.doc.selection.length > 1 && (
           <small>Editing the last of {s.doc.selection.length} selected objects.</small>

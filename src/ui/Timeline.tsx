@@ -1,5 +1,5 @@
 import { resolvedMaterial } from '../core/materials'
-import { useMemo, useRef, useState, type PointerEvent } from 'react'
+import { memo, useMemo, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import {
   Play,
   Pause,
@@ -112,11 +112,9 @@ function Playhead() {
     </div>
   )
 }
-function Lane({ motion: m }: { motion: Motion }) {
-  const s = useStudio(),
-    doc = s.doc
+function Lane({ motion: m, duration, fps }: { motion: Motion; duration: number; fps: number }) {
+  const s = useStudio()
   const [moving, move] = useState<{ index: number; time: number }>()
-  const { duration, fps } = doc.timeline
   const start = m.kind === 'explode' ? (m.start ?? 0) : 0
   const end = m.kind === 'explode' ? (m.end ?? duration) : duration
   const begin = (e: PointerEvent<HTMLButtonElement>, i: number) => {
@@ -286,6 +284,7 @@ function SampleLane({ values, hz, duration }: { values: number[]; hz: number; du
     </div>
   )
 }
+const KeyLane = memo(Lane)
 function Ruler() {
   const s = useStudio(),
     { duration } = s.doc.timeline
@@ -310,13 +309,42 @@ export function Timeline({ collapse }: { collapse: () => void }) {
   const s = useStudio(),
     { motions: tracks, nodes } = s.doc
   const [only, filter] = useState(false)
-  const rows = tracks
-    .filter((m) => !only || s.doc.selection.includes(m.targetId))
-    .sort((a, b) => Number(a.kind === 'explode') - Number(b.kind === 'explode'))
-  const name = new Map(nodes.map((n) => [n.id, n.name]))
-  const colors = new Map(nodes.map((n) => [n.id, resolvedMaterial(s.doc, n)?.color]))
+  const { selection } = s.doc
+  const chosen = useMemo(() => new Set(selection), [selection])
+  const rows = useMemo(
+    () =>
+      tracks
+        .filter((m) => !only || chosen.has(m.targetId))
+        .sort((a, b) => Number(a.kind === 'explode') - Number(b.kind === 'explode')),
+    [tracks, only, chosen],
+  )
+  const name = useMemo(() => new Map(nodes.map((n) => [n.id, n.name])), [nodes])
   const recording = s.simulation.scene().physics?.bake
-  const recorded = recording?.tracks.filter((t) => !only || s.doc.selection.includes(t.targetId)) ?? []
+  const colors = useMemo(
+    () => new Map(recording ? nodes.map((n) => [n.id, resolvedMaterial(s.doc, n)?.color] as const) : []),
+    [nodes, recording, s.doc.materials, s],
+  )
+  const recorded = recording?.tracks.filter((t) => !only || chosen.has(t.targetId)) ?? []
+  // The sound strip, recorded bodies and tracks share a 28 px row pitch.
+  // Keep the ruler sticky and the playhead at the full height of the score.
+  const list = useRef<HTMLDivElement>(null)
+  const [offset, scroll] = useState(0),
+    [height, resize] = useState(220)
+  useLayoutEffect(() => {
+    const el = list.current!
+    const watch = new ResizeObserver(() => resize(el.clientHeight))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0
+    scroll(0)
+  }, [only, s.doc.id])
+  const count = rows.length + recorded.length
+  const windowed = count > 60
+  const top = offset - 27 - (s.doc.sound?.sources.length ? 28 : 0)
+  const first = windowed ? Math.max(0, Math.min(count - 1, Math.floor(top / 28) - 6)) : 0
+  const end = windowed ? Math.min(count, Math.ceil((top + height) / 28) + 6) : count
   const selected = s.selected
   const { loopRange, loop, duration } = s.doc.timeline
   return (
@@ -369,7 +397,13 @@ export function Timeline({ collapse }: { collapse: () => void }) {
           <IconButton icon={PanelBottomClose} label="Collapse timeline" onClick={collapse} />
         </div>
       </div>
-      <div className="tracks scroll">
+      <div
+        className="tracks scroll"
+        ref={list}
+        onScroll={(e) => {
+          if (windowed) scroll(e.currentTarget.scrollTop)
+        }}
+      >
         <div className="trackRows" style={{ minHeight: '100%' }}>
           <div className="trackHeader">
             <button aria-pressed={only} onClick={() => filter(!only)}>
@@ -379,8 +413,9 @@ export function Timeline({ collapse }: { collapse: () => void }) {
             <Ruler />
           </div>
           <SoundLane only={only} />
+          {first > 0 && <div aria-hidden style={{ height: first * 28 }} />}
           {recording &&
-            recorded.map((t) => (
+            recorded.slice(first, end).map((t) => (
               <div
                 key={'physics-' + t.targetId}
                 className={'trackRow physicsTrack' + (s.doc.selection.includes(t.targetId) ? ' current' : '')}
@@ -401,7 +436,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
                 <SampleLane values={t.values} hz={recording.hz} duration={s.doc.timeline.duration} />
               </div>
             ))}
-          {rows.map((m) => {
+          {rows.slice(Math.max(0, first - recorded.length), Math.max(0, end - recorded.length)).map((m) => {
             const Icon = motions[m.kind]
             return (
               <div
@@ -426,10 +461,11 @@ export function Timeline({ collapse }: { collapse: () => void }) {
                     onClick={() => s.motion({ ...m, enabled: !m.enabled })}
                   />
                 </div>
-                <Lane motion={m} />
+                <KeyLane motion={m} duration={duration} fps={s.doc.timeline.fps} />
               </div>
             )
           })}
+          {end < count && <div aria-hidden style={{ height: (count - end) * 28 }} />}
           {!rows.length && !recorded.length && !s.doc.sound?.sources.length && (
             <div className="empty tracksEmpty">
               {only ? 'No tracks on selection.' : 'Select a solid and add motion, or record camera keys.'}

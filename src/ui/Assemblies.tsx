@@ -1,3 +1,4 @@
+import { NodeChoice } from './NodeChoice'
 import { useState, useMemo } from 'react'
 import { ArrowUpRight, Boxes, Link2, Unlink, RotateCcw, FlipHorizontal2 } from 'lucide-react'
 import { assemblyOwner, masterOf } from '../core/assemblies'
@@ -183,24 +184,18 @@ function OverridePanel({
       {controls.map((m) => (
         <label key={m.id} className="pair">
           {humanize(m.kind)} driver
-          <select
+          <NodeChoice
+            label={humanize(m.kind) + ' driver'}
             value={o.drivers?.[m.id] ?? ''}
-            onChange={(e) => {
+            empty="From master"
+            accept={(n) => !n.id.startsWith(o.id + ':')}
+            change={(id) => {
               const drivers = { ...o.drivers }
-              if (!e.target.value) delete drivers[m.id]
-              else drivers[m.id] = e.target.value
+              if (!id) delete drivers[m.id]
+              else drivers[m.id] = id
               change({ drivers })
             }}
-          >
-            <option value="">From master</option>
-            {s.doc.nodes
-              .filter((n) => !n.id.startsWith(o.id + ':'))
-              .map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.name}
-                </option>
-              ))}
-          </select>
+          />
         </label>
       ))}
     </>

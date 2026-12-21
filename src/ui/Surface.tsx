@@ -1,3 +1,4 @@
+import { NodeChoice } from './NodeChoice'
 import { useEffect, useState } from 'react'
 import { BookOpen, ImagePlus, Link2, Unlink, Copy, Images, SlidersHorizontal } from 'lucide-react'
 import { paletteCounts } from '../surface/lab'
@@ -580,20 +581,13 @@ export function MultiFinish({ nodes: parts }: { nodes: SceneNode[] }) {
             </div>
           )}
           <div className="copyRow">
-            <select
-              aria-label="Material source"
+            <NodeChoice
+              label="Material source"
+              empty="Choose a source…"
               value={source ? copy : ''}
-              onChange={(e) => setCopy(e.target.value)}
-            >
-              <option value="">Choose a source…</option>
-              {doc.nodes
-                .filter((n) => (n.sourceId || n.geometry) && resolvedMaterial(doc, n))
-                .map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name}
-                  </option>
-                ))}
-            </select>
+              accept={(n) => !!((n.sourceId || n.geometry) && resolvedMaterial(doc, n))}
+              change={setCopy}
+            />
             <IconButton
               icon={Copy}
               label="Copy material"

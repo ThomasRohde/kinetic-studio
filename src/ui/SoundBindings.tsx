@@ -1,3 +1,4 @@
+import { NodeChoice } from './NodeChoice'
 import { Play, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import {
@@ -135,11 +136,12 @@ export function SoundBindings({
               <>
                 <label className="pair">
                   <span>Driven by</span>
-                  <select
-                    aria-label="Sound driver"
+                  <NodeChoice
+                    label="Sound driver"
+                    empty="This object"
                     value={b.driveId ?? ''}
-                    onChange={(e) => {
-                      const driveId = e.target.value || undefined
+                    change={(id) => {
+                      const driveId = id || undefined
                       update({
                         driveId,
                         ...(friction && b.otherId === (driveId ?? source.targetId)
@@ -147,32 +149,18 @@ export function SoundBindings({
                           : {}),
                       })
                     }}
-                  >
-                    <option value="">This object</option>
-                    {s.doc.nodes.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </label>
                 {friction && (
                   <label className="pair">
                     <span>Relative to</span>
-                    <select
-                      aria-label="Friction partner"
+                    <NodeChoice
+                      label="Friction partner"
+                      empty="Fixed"
                       value={b.otherId ?? ''}
-                      onChange={(e) => update({ otherId: e.target.value || undefined })}
-                    >
-                      <option value="">Fixed</option>
-                      {(b.driveId ? s.doc.nodes : other)
-                        .filter((n) => n.id !== b.driveId)
-                        .map((n) => (
-                          <option key={n.id} value={n.id}>
-                            {n.name}
-                          </option>
-                        ))}
-                    </select>
+                      change={(id) => update({ otherId: id || undefined })}
+                      accept={(n) => (b.driveId ? n.id !== b.driveId : !s.doc.selection.includes(n.id))}
+                    />
                   </label>
                 )}
                 <div className="pair">
@@ -209,18 +197,13 @@ export function SoundBindings({
             {(b.kind === 'collision' || b.kind === 'distance') && (
               <label className="pair">
                 <span>Partner</span>
-                <select
-                  aria-label="Sound partner"
+                <NodeChoice
+                  label="Sound partner"
                   value={b.otherId ?? ''}
-                  onChange={(e) => update({ otherId: e.target.value || undefined })}
-                >
-                  {b.kind === 'collision' && <option value="">Any contact</option>}
-                  {other.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.name}
-                    </option>
-                  ))}
-                </select>
+                  empty={b.kind === 'collision' ? 'Any contact' : undefined}
+                  change={(id) => update({ otherId: id || undefined })}
+                  accept={(n) => !s.doc.selection.includes(n.id)}
+                />
               </label>
             )}
             {b.kind === 'gear' && (

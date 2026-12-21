@@ -1,3 +1,4 @@
+import { NodeChoice } from './NodeChoice'
 import { Plus, ChevronDown, DiamondPlus, Trash2, KeyRound, Camera } from 'lucide-react'
 import { curves, type Motion, type MotionInput, type Axis, type KeysTrack, type PingPong } from '../core'
 import { uid, type Studio } from '../studio'
@@ -230,16 +231,13 @@ function MotionSettings({ track: m }: { track: Motion }) {
   const object = (key: 'sourceId' | 'carrierId', value?: string) => (
     <label className="pair">
       {key === 'carrierId' ? 'Carrier' : 'Driver'}
-      <select value={value ?? ''} onChange={(e) => set({ [key]: e.target.value || undefined })}>
-        {key === 'carrierId' && <option value="">Fixed axis</option>}
-        {s.doc.nodes
-          .filter((n) => n.id !== m.targetId)
-          .map((n) => (
-            <option key={n.id} value={n.id}>
-              {n.name}
-            </option>
-          ))}
-      </select>
+      <NodeChoice
+        label={key === 'carrierId' ? 'Carrier' : 'Driver'}
+        value={value ?? ''}
+        empty={key === 'carrierId' ? 'Fixed axis' : undefined}
+        change={(id) => set({ [key]: id || undefined })}
+        accept={(n) => n.id !== m.targetId}
+      />
     </label>
   )
   return (

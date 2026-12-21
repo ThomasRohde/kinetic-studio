@@ -1,0 +1,70 @@
+.nodeChoice {
+  justify-content: space-between;
+  flex: 1;
+  background: var(--base);
+  border: 1px solid var(--line);
+  padding: 4px 7px;
+  min-height: 28px;
+  min-width: 0;
+  color: var(--mid);
+}
+.nodeChoice span,
+.nodeResults button span,
+.nodeResults button small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.nodeChoice svg {
+  flex-shrink: 0;
+  width: 13px;
+}
+.nodePicker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.nodePicker > .row {
+  flex-shrink: 0;
+  gap: 6px;
+}
+.nodePicker input,
+.nodePicker > .row > span {
+  flex: 1;
+}
+.nodeResults {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+  height: min(430px, 54dvh);
+  min-height: 74px;
+  padding: 4px;
+}
+.nodeResults button {
+  min-height: 32px;
+  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 450;
+  padding-inline: 8px;
+  color: var(--mid);
+}
+.nodeResults button small {
+  color: var(--muted);
+  max-width: 44%;
+}
+.nodeResults button[aria-selected='true'] span {
+  color: var(--mint);
+}
+.nodeResults button.current {
+  background: #263a39;
+  box-shadow: inset 0 0 0 1px #43756b;
+}
+.nodeResults button:hover {
+  background: #353b45;
+  color: var(--text);
+}
