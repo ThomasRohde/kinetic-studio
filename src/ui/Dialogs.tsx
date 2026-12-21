@@ -24,6 +24,7 @@ import { shapes } from './icons'
 import { humanize, useStudio } from './state'
 import { SourceEditor } from './Geometry'
 import { ExportDialog } from './Export'
+import { ShotEditor } from './Shots'
 
 const repo = 'https://github.com/ThomasRohde/kinetic-studio'
 const localTime = (time: number) =>
@@ -534,6 +535,8 @@ export function Dialogs() {
       return <Tools />
     case 'export':
       return <ExportDialog />
+    case 'shots':
+      return <ShotEditor />
     case 'shortcuts':
       return (
         <Modal title="Keyboard shortcuts" onClose={() => s.show()}>

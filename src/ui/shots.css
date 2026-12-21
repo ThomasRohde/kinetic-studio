@@ -1,0 +1,635 @@
+dialog.wide:has(.shotEditor) {
+  width: min(1120px, 96vw);
+  max-height: 95dvh;
+  overflow: hidden;
+}
+.dialogBody:has(.shotEditor) {
+  padding: 0;
+  gap: 0;
+  max-height: calc(95dvh - 2px);
+  overflow: hidden;
+}
+.dialogBody:has(.shotEditor) > .dialogTitle {
+  margin: 0;
+  padding: 10px 14px 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.shotEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 334px;
+  grid-template-areas: 'error error' 'monitor settings' 'sequence sequence';
+  font-variant-numeric: tabular-nums;
+  background: var(--pane);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.shotEditor * {
+  min-width: 0;
+}
+.shotEditor .number input[type='text'] {
+  height: 100%;
+}
+.shotEditor .number small {
+  flex: none;
+}
+.shotTime .number .scrub {
+  color: var(--muted);
+  margin-right: 1px;
+  flex: none;
+}
+.shotBreak {
+  display: none;
+}
+.shotEditor select {
+  text-overflow: ellipsis;
+}
+.shotEditor .shotName input[type='text'] {
+  height: 29px;
+  font-weight: 600;
+}
+.shotError {
+  grid-area: error;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #452628;
+  color: #ffc0bd;
+  padding: 5px 15px;
+  overflow-wrap: anywhere;
+}
+.shotTools,
+.shotHeading,
+.shotName,
+.shotVector,
+.shotChoices,
+.shotTime {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shotSpacer,
+.shotNow {
+  flex: 1;
+}
+.shotNow {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 550;
+  padding: 0 6px;
+}
+.shotMonitor {
+  grid-area: monitor;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: clamp(340px, 50dvh, 490px);
+}
+.shotMonitor > .shotTools {
+  padding: 7px 12px;
+}
+.shotMonitor .shotTools {
+  gap: 3px;
+}
+.shotMonitor select {
+  width: 83px;
+  margin-right: 6px;
+}
+.shotMatte {
+  background: #0b0d11;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  border-block: 1px solid var(--edge);
+}
+.shotGate,
+.shotStill {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.shotGate {
+  max-height: 100cqh;
+}
+.shotGate.rotating,
+.shotGate.panning {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.shotGate.panning {
+  cursor: move;
+}
+.shotGate.rotating:active {
+  cursor: grabbing;
+}
+.shotGate canvas,
+.shotStill canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  object-fit: contain;
+}
+.shotEditor canvas[aria-busy='true'] {
+  opacity: 0.55;
+  transition: opacity 0.15s 0.22s;
+}
+.shotRendering,
+.shotSlate {
+  position: absolute;
+  pointer-events: none;
+  background: #10141acf;
+  color: var(--text);
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 3px 7px;
+}
+.shotRendering {
+  opacity: 0;
+}
+.shotGate canvas[aria-busy='true'] + .shotRendering {
+  transition: opacity 0.15s 0.22s;
+  opacity: 1;
+}
+.shotSlate {
+  left: 8px;
+  bottom: 8px;
+}
+.shotSlate:empty {
+  display: none;
+}
+.shotGate i,
+.shotGate i::after {
+  position: absolute;
+  pointer-events: none;
+}
+.shotSafe,
+.shotSafe::after {
+  inset: 5%;
+  border: 1px dashed #fff9;
+  box-shadow: 0 0 1px #0007;
+}
+.shotSafe::after {
+  content: '';
+  inset: 5.556%;
+}
+.shotThirds {
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      to right,
+      transparent 0 calc(100% / 3 - 1px),
+      #ffffff59 calc(100% / 3 - 1px) calc(100% / 3)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(100% / 3 - 1px),
+      #ffffff59 calc(100% / 3 - 1px) calc(100% / 3)
+    );
+}
+.shotThirds::after {
+  content: '';
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border: 1px solid #fff9;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.shotFailure {
+  position: relative;
+  max-width: min(100%, 360px);
+  background: #181b20f0;
+  color: var(--danger);
+  padding: 8px;
+  border-radius: 5px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.shotFailure button {
+  margin: 8px auto 0;
+}
+.shotTransport .number {
+  width: 88px;
+  margin: 0 5px;
+}
+.shotTransport .shotPlay {
+  background: var(--tile);
+  color: var(--mint);
+}
+.shotTransport > small {
+  white-space: nowrap;
+}
+.shotSettings {
+  grid-area: settings;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-left: 1px solid var(--line);
+  background: var(--bar);
+}
+.shotName b {
+  color: var(--mint);
+  padding-right: 3px;
+}
+.shotName small {
+  flex: none;
+  white-space: nowrap;
+}
+.shotName b,
+.shotName small {
+  font-size: 11px;
+}
+.shotHeading {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+  margin-top: 3px;
+  font-weight: 610;
+}
+.shotHeading small {
+  font-weight: 450;
+}
+.shotHeading button {
+  font-size: 11px;
+  height: 22px;
+  color: var(--mint);
+}
+.shotChoices {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--base);
+}
+.shotChoices button {
+  height: 25px;
+  flex: 1;
+}
+.shotChoices button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px #7cebd127;
+}
+.shotVector > small {
+  width: 25px;
+  flex: none;
+}
+.shotVector .vector {
+  flex: 1;
+}
+.shotTime > * {
+  flex: 1;
+}
+.shotTime select {
+  flex: 1.35;
+}
+.shotSettings .shotTools {
+  gap: 2px;
+}
+.shotSettings .shotTools button {
+  flex: none;
+  padding-inline: 6px;
+  font-size: 11px;
+}
+.shotIntro {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px 10px;
+}
+.shotIntro svg:first-child:not(button svg) {
+  color: var(--mint);
+  width: 24px;
+  height: 24px;
+}
+.shotIntro h3 {
+  margin: 14px 0 0;
+  letter-spacing: -0.3px;
+  font-size: 16px;
+}
+.shotIntro p {
+  margin: 6px 0 18px;
+  line-height: 1.6;
+  color: var(--mid);
+  max-width: 36ch;
+}
+
+.shotSequence {
+  grid-area: sequence;
+  padding: 12px 17px;
+  border-top: 1px solid var(--line);
+}
+.shotActions {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.shotActions strong {
+  font-weight: 620;
+  font-size: 13px;
+  margin-right: 5px;
+}
+.shotActions .primary {
+  margin-right: 2px;
+}
+.shotDivider {
+  height: 17px;
+  width: 1px;
+  background: var(--line);
+  margin: 0 6px;
+}
+.shotRuler {
+  padding: 8px 7px 0;
+  user-select: none;
+}
+.shotTicks {
+  display: flex;
+  justify-content: space-between;
+}
+.shotTicks small {
+  font-size: 10px;
+}
+.shotRuler input[type='range'] {
+  display: block;
+  width: calc(100% + 12px);
+  height: 14px;
+  padding: 0;
+  margin: 0 -6px;
+  cursor: ew-resize;
+  background: linear-gradient(var(--line), var(--line)) center / calc(100% - 12px) 2px no-repeat;
+  touch-action: none;
+}
+.shotRuler input[type='range']::-webkit-slider-thumb {
+  border-radius: 1px;
+  width: 12px;
+  height: 11px;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+}
+.shotRail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  background: repeating-linear-gradient(130deg, var(--base) 0 5px, #1b1e23 5px 7px);
+  color: var(--muted);
+  font-size: 11px;
+  border-radius: 4px;
+}
+.shotRail i {
+  position: absolute;
+  top: -5px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--mint);
+  pointer-events: none;
+  box-shadow: 0 0 2px #000a;
+}
+.shotRail button {
+  position: absolute;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #30353d;
+  box-shadow: inset 0 0 0 1px var(--base);
+}
+.shotRail button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--mint);
+  box-shadow: inset 0 0 0 1px #6ae4c486;
+}
+.shotRail button span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding: 0 10px;
+}
+.shotRail .shotTrim {
+  z-index: 1;
+  cursor: ew-resize;
+  touch-action: none;
+  height: calc(100% + 5px);
+  width: 14px;
+  background: var(--mint);
+  border: 1px solid var(--base);
+  box-shadow: none;
+  border-radius: 4px 1px 1px 4px;
+  transform: translateX(-84%);
+}
+.shotRail .shotTrim[data-edge='end'] {
+  transform: translateX(-16%);
+  border-radius: 1px 4px 4px 1px;
+}
+.shotRail .shotTrim:hover:not(:disabled),
+.shotRail .shotTrim:focus-visible {
+  background: #9dfde5;
+}
+.shotRail .shotTrim::after {
+  content: '';
+  height: 12px;
+  width: 2px;
+  border-radius: 1px;
+  background: #1f6050;
+}
+.shotStrip {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  padding: 12px 0 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.shotStrip button {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  flex: 0 0 135px;
+  height: 91px;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  background: var(--tile);
+  border-radius: 7px;
+  font-size: 11px;
+}
+.shotStrip button[aria-pressed='true'] {
+  border-color: var(--mint);
+  background: var(--selected);
+}
+.shotStrip button > span:last-child {
+  width: 129px;
+  padding: 1px 5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.shotStill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--base);
+  pointer-events: none;
+}
+.shotStill b,
+.shotStill small {
+  position: absolute;
+  font-weight: 510;
+  color: #eef6fa;
+  background: #0e151bcc;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 10px;
+}
+.shotStill b {
+  top: 3px;
+  left: 3px;
+}
+.shotStill small {
+  bottom: 3px;
+  right: 3px;
+}
+.shotHint {
+  display: block;
+  margin-top: 3px;
+}
+@media (max-height: 830px) {
+  .shotSettings {
+    gap: 6px;
+    padding: 10px 14px;
+  }
+  .shotHeading {
+    padding-top: 6px;
+    margin-top: 2px;
+  }
+  .shotSequence {
+    padding: 9px 16px;
+  }
+  .shotStrip button {
+    height: 77px;
+    flex-basis: 120px;
+  }
+  .shotStrip button > span:last-child {
+    width: 114px;
+  }
+  .shotHint {
+    display: none;
+  }
+}
+@media (max-width: 940px) {
+  .shotTransport > small {
+    display: none;
+  }
+  .shotActions > small {
+    display: none;
+  }
+}
+@media (max-width: 810px) {
+  .shotEditor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'error' 'monitor' 'sequence' 'settings';
+  }
+  .shotMonitor {
+    min-height: clamp(265px, calc(53vw + 88px), min(48dvh, 445px));
+  }
+  .shotPortrait {
+    min-height: min(65dvh, 510px);
+  }
+  .shotSettings {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .shotIntro {
+    padding: 0;
+    gap: 6px;
+  }
+  .shotIntro h3,
+  .shotIntro p {
+    margin: 0;
+    max-width: none;
+  }
+  .shotIntro > svg {
+    display: none;
+  }
+  .shotActions > strong,
+  .shotActions > .shotSpacer {
+    display: none;
+  }
+  .shotActions > button:nth-last-child(2) {
+    margin-left: auto;
+  }
+  .shotHint {
+    display: none;
+  }
+  .shotGate.rotating,
+  .shotGate.panning {
+    max-width: 100%;
+  }
+}
+@media (max-width: 580px) {
+  .shotSequence,
+  .shotSettings {
+    padding: 10px 12px;
+  }
+  .shotMonitor > .shotTools {
+    padding: 5px 8px;
+  }
+  .shotMonitor .shotTools {
+    gap: 0;
+  }
+  .shotMonitor .shotTransport {
+    flex-wrap: wrap;
+  }
+  .shotMonitor .shotTransport .shotTools {
+    margin-left: auto;
+  }
+  .shotMonitor .shotTransport button {
+    width: 27px;
+  }
+  .shotTransport .number {
+    width: 88px;
+    margin-inline: 2px;
+  }
+  .shotTransport .shotSpacer,
+  .shotDivider {
+    display: none;
+  }
+  .shotActions {
+    gap: 3px;
+  }
+  .shotActions button {
+    font-size: 11px;
+  }
+  .shotActions button:not(.icon) {
+    padding-inline: 6px;
+  }
+  .shotBreak {
+    display: block;
+    flex-basis: 100%;
+    height: 0;
+  }
+  .shotRail .shotTrim {
+    width: 17px;
+  }
+}
+@media (max-width: 440px) {
+  .shotActions button:not(.icon) svg {
+    display: none;
+  }
+  .shotTransport .number {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 400px) {
+  .shotMonitor .shotTransport button {
+    width: 26px;
+  }
+}
+@media (max-width: 379px) {
+  .shotTransport > button:first-child {
+    display: none;
+  }
+}

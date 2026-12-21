@@ -29,6 +29,7 @@ import {
   SquareDashedMousePointer,
   MapPin,
   SwatchBook,
+  Clapperboard,
 } from 'lucide-react'
 import { useStudio } from './state'
 import { IconButton, Menu, TextField } from './controls'
@@ -83,6 +84,7 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
             { name: 'Open project…', icon: FolderOpen, key: 'Ctrl O', click: () => s.show('library') },
             { name: 'Import project file…', icon: FileUp, click: () => input.current?.click() },
             { name: 'Materials & images…', icon: SwatchBook, key: 'M', click: () => s.surfaces() },
+            { name: 'Shot editor…', icon: Clapperboard, click: () => s.show('shots') },
             { name: 'Examples', icon: Box, click: () => s.show('examples') },
             { name: 'Save', icon: Save, key: 'Ctrl S', separator: true, click: save },
             { name: 'Save as…', icon: Files, key: 'Ctrl Shift S', click: () => s.show('saveAs') },

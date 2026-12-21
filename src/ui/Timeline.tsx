@@ -16,6 +16,7 @@ import {
   Camera,
   Eye,
   EyeOff,
+  Clapperboard,
 } from 'lucide-react'
 import { usePlayback, useStudio, short, humanize } from './state'
 import { IconButton, Menu, NumberField } from './controls'
@@ -327,6 +328,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
         </strong>
         <Transport />
         <div className="timelineEnd">
+          <IconButton icon={Clapperboard} label="Shot editor" onClick={()=>s.show('shots')}/>
           <Menu
             right
             className="addKey"
