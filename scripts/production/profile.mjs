@@ -1,6 +1,6 @@
 /** Measured from the outside, in a disposable Chrome process. No imports
  * from Studio. Use the same script and inputs for 2.2 and 2.3.
- * node scripts/production/profile.mjs [replay] [import] [profile]
+ * node scripts/production/profile.mjs [replay] [import] [profile] [cycle]
  * profile enables CPU sampling for diagnosis, separately from timing. */
 import { chromium } from '@playwright/test'
 import { strict as assert } from 'node:assert'
@@ -26,7 +26,7 @@ await mkdir(directory, { recursive: true })
 const viewport = { width: 1680, height: 990 }
 const browser = await chromium.launch({
   channel: process.env.STUDIO_CHROME ?? 'chrome',
-  args: ['--enable-features=WebMCP', '--enable-unsafe-swiftshader'],
+  args: ['--enable-features=WebMCP', '--enable-unsafe-swiftshader', '--mute-audio'],
 })
 const record = {
   url,
@@ -236,15 +236,16 @@ async function replay() {
 }
 try {
   if (history) await replay()
-  if (!history || modes.includes('import')) await exercise()
+  if ((!history && !modes.includes('cycle')) || modes.includes('import')) await exercise()
+  if (modes.includes('cycle')) await exercise(true)
   assert.deepEqual(record.errors, [])
 } finally {
   await save()
   await browser.close()
 }
-async function exercise() {
+async function exercise(cycle = false) {
   const { call, page, start, stop, metrics, about, saveState } = await open()
-  const run = (record.import = { start: await metrics(), ms: {} })
+  const run = (record[cycle ? 'cycle' : 'import'] = { start: await metrics(), ms: {} })
   const shot = (name) => page.screenshot({ path: join(directory, name + '.jpg'), quality: 92 })
   const chooser = page.waitForEvent('filechooser')
   await choose(page, 'File and projects', 'Import project file')
@@ -259,6 +260,59 @@ async function exercise() {
   run.initial = await about()
   console.log('Opened', run.ms.open, 'ms', run.loaded.dom, 'elements')
   await save()
+  if (cycle) {
+    // The sound is activated with Studio's button in an isolated muted
+    // browser. Measure the actual transport, including the final stop.
+    await button(page, 'Enable sound').click()
+    await button(page, 'Mute sound').waitFor()
+    await button(page, 'Play (Space)').click()
+    await button(page, 'Pause (Space)').waitFor()
+    const trace = await page.evaluate(async () => {
+      const box = document.querySelector('[aria-label="Playhead seconds"]')
+      const readings = []
+      let start = await new Promise(requestAnimationFrame),
+        last = start
+      while (last - start < 105000) {
+        const now = await new Promise(requestAnimationFrame)
+        const time = Number(box.value)
+        readings.push([time, now - last])
+        if (time === 78 && document.querySelector('[aria-label="Play (Space)"]')) break
+        last = now
+      }
+      return readings
+    })
+    await writeFile(join(directory, 'cycle.json'), JSON.stringify(trace))
+    const active = trace.findIndex(([time]) => time > 0)
+    assert.ok(active >= 0, 'Transport never moved after enabling the soundtrack')
+    run.prepareMs = round(trace.slice(0, active).reduce((sum, x) => sum + x[1], 0))
+    const moving = trace.slice(active)
+    const values = moving.map((v) => round(v[1]))
+    const { values: _, ...frame } = summary(values)
+    run.frames = frame
+    run.fps = round((1000 * frame.count) / frame.sum)
+    run.first = trace[0][0]
+    run.last = trace.at(-1)[0]
+    run.maxPlayheadJump = Math.max(...trace.map(([t], i) => (i ? t - trace[i - 1][0] : 0)))
+    run.reversals = trace.filter(([t], i) => i && t < trace[i - 1][0]).length
+    run.windows = Array.from({ length: 13 }, (_, i) => {
+      const bins = moving.filter(([t]) => t >= i * 6 && (i === 12 || t < (i + 1) * 6)).map((x) => round(x[1]))
+      const { sum, count, p95, max } = summary(bins)
+      return { from: i * 6, fps: round((1000 * count) / sum), p95, max }
+    })
+    run.end = await metrics()
+    run.sound = await button(page, 'Open sound mixer').getAttribute('title')
+    console.log(run.prepareMs, run.fps, run.frames, run.first, run.last, run.reversals, run.sound)
+    await save()
+    assert.ok(run.first < 1)
+    assert.equal(run.last, 78)
+    assert.equal(run.reversals, 0)
+    assert.ok(frame.sum > 76000 && frame.sum < 80000)
+    assert.deepEqual(stamp(await call('studio_describe')), current)
+    assert.equal(run.sound, 'Sound mixer')
+    await button(page, 'Mute sound').click()
+    await page.context().close()
+    return
+  }
   const edit = async (commands) => (current = stamp(await call('scene_apply', { ...current, commands })))
   const motion = async (playing) => call('timeline_control', { ...current, playing, time: playing ? 41 : 0 })
   const timed = async (label, count, test) => {

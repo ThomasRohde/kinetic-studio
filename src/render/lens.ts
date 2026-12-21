@@ -48,14 +48,17 @@ export function writeLens(cam: PerspectiveCamera | OrthographicCamera, c: Camera
 /** Reclaim perspective depth resolution on small trim. Tighten the historical
  * near plane only in empty space. Project the closest box corner analytically
  * for each current mesh, including rotated and sheared parent frames. */
-export function focusDepth(camera: PerspectiveCamera | OrthographicCamera, root: Object3D, distance: number) {
+export function focusDepth(
+  camera: PerspectiveCamera | OrthographicCamera,
+  root: Object3D | readonly Mesh[],
+  distance: number,
+) {
   if (!(camera instanceof PerspectiveCamera)) return
   const forward = camera.getWorldDirection(new Vector3())
   const eye = forward.dot(camera.position)
   const minimum = Math.max(0.001, distance) / 5000
   let near = Math.min(distance / 100, camera.far / 2)
-  root.traverseVisible((o) => {
-    if (near <= minimum || !(o instanceof Mesh)) return
+  function project(o: Mesh) {
     const geometry = o instanceof InstancedMesh ? o : o.geometry
     if (!geometry.boundingBox) geometry.computeBoundingBox()
     const { min, max } = geometry.boundingBox!
@@ -73,7 +76,16 @@ export function focusDepth(camera: PerspectiveCamera | OrthographicCamera, root:
       b * (b >= 0 ? min.y : max.y) +
       c * (c >= 0 ? min.z : max.z)
     near = Math.min(near, depth * 0.5)
-  })
+  }
+  if ('traverseVisible' in root)
+    root.traverseVisible((o) => {
+      if (near > minimum && o instanceof Mesh) project(o)
+    })
+  else
+    for (const mesh of root) {
+      if (near <= minimum) break
+      project(mesh)
+    }
   near = Math.max(minimum, near)
   if (near !== camera.near) {
     camera.near = near

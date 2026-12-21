@@ -24,20 +24,29 @@ export class PreviewBatches {
   private generation = -1
   private groups: { sources: T.Mesh[]; draw: T.InstancedMesh }[] = []
   private layer = new T.Group()
+  private singles?: T.Group
 
   private rebuild(model: T.Group, generation: number) {
     this.dispose()
     this.generation = generation
     const bySurface = new Map<string, T.Mesh[]>()
+    const meshes: T.Mesh[] = []
+    let ordinary = true
     model.traverseVisible((o) => {
+      if (!(o instanceof T.Mesh)) {
+        if (o instanceof T.Line || o instanceof T.Points || o instanceof T.Sprite) ordinary = false
+        return
+      }
       if (
-        !(o instanceof T.Mesh) ||
         o.children.length ||
         o instanceof T.InstancedMesh ||
         o instanceof T.SkinnedMesh ||
         o.morphTargetInfluences
-      )
+      ) {
+        ordinary = false
         return
+      }
+      meshes.push(o)
       const m = o.material
       if (
         !(m instanceof T.MeshStandardMaterial) ||
@@ -50,9 +59,9 @@ export class PreviewBatches {
       if (sources) sources.push(o)
       else bySurface.set(key, [o])
     })
-    const groups = [...bySurface.values()].filter((s) => s.length >= 3)
+    let groups = [...bySurface.values()].filter((s) => s.length >= 3)
     // Avoid extra GPU programs and buffers for just a handful of fasteners.
-    if (groups.reduce((saved, s) => saved + s.length - 1, 0) < 24) return
+    if (groups.reduce((saved, s) => saved + s.length - 1, 0) < 24) groups = []
     for (const sources of groups) {
       const first = sources[0]
       const draw = new T.InstancedMesh(first.geometry, first.material, sources.length)
@@ -62,11 +71,31 @@ export class PreviewBatches {
       this.layer.add(draw)
       this.groups.push({ sources, draw })
     }
+    if (ordinary && meshes.length >= 256) {
+      // Pose has already written the owner and imported mesh matrices. Reuse
+      // those exact world transforms in all live light and shadow passes.
+      // Drawing proxies own neither materials nor buffers.
+      const batched = new Set(groups.flat())
+      this.singles = new T.Group()
+      for (const source of meshes) {
+        if (batched.has(source)) continue
+        const mesh = new T.Mesh(source.geometry, source.material)
+        mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false
+        mesh.matrixWorld = source.matrixWorld
+        mesh.castShadow = source.castShadow
+        mesh.receiveShadow = source.receiveShadow
+        mesh.renderOrder = source.renderOrder
+        mesh.layers.mask = source.layers.mask
+        mesh.frustumCulled = source.frustumCulled
+        this.singles.add(mesh)
+      }
+    }
   }
 
   paint(scene: T.Scene, root: T.Group, generation: number, render: () => void) {
     if (generation !== this.generation) this.rebuild(root, generation)
-    if (!this.groups.length) return render()
+    if (!this.groups.length && !this.singles) return render()
+    let slot = -1
     try {
       for (const { sources, draw } of this.groups) {
         draw.visible = sources.every((s) => compatible(s.matrixWorld))
@@ -79,10 +108,21 @@ export class PreviewBatches {
         draw.instanceMatrix.needsUpdate = true
         draw.boundingSphere = null
       }
+      if (this.singles && root.parent === scene && this.groups.every((g) => g.draw.visible)) {
+        slot = scene.children.indexOf(root)
+        scene.remove(root)
+        scene.add(this.singles)
+      }
       scene.add(this.layer)
       render()
     } finally {
       this.layer.removeFromParent()
+      if (slot >= 0) {
+        this.singles!.removeFromParent()
+        scene.add(root)
+        scene.children.pop()
+        scene.children.splice(slot, 0, root)
+      }
       for (const { sources, draw } of this.groups)
         if (draw.visible) for (const source of sources) source.visible = true
     }
@@ -90,6 +130,7 @@ export class PreviewBatches {
   dispose() {
     for (const { draw } of this.groups) draw.dispose()
     this.layer.clear()
+    this.singles = undefined
     this.groups = []
     this.generation = -1
   }

@@ -413,7 +413,7 @@ export class Editing {
   render() {
     this.sync()
     const { scene, renderer, model, rig } = this.view
-    focusDepth(rig.camera, model.root, rig.camera.position.distanceTo(rig.controls.target))
+    focusDepth(rig.camera, model.visibleMeshes, rig.camera.position.distanceTo(rig.controls.target))
     if (this.shading !== 'studio') {
       model.root.traverseVisible((o) => {
         if (o instanceof T.Mesh) {

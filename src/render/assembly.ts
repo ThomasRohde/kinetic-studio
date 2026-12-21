@@ -14,12 +14,32 @@ import {
   effectiveGeometry,
   isImage,
   type SceneDocument,
+  type SceneNode,
   type Transform,
-  type Vec3,
 } from '../core'
 import { geometryKey, type GeometryClient, type GeometryDiagnostics } from '../geometry'
 import { SurfacePool, type SurfaceBinding, type MappingInfo, type ReadImage } from './surfaces'
 
+// A worker snapshot stores owner IDs and *local* triangles. Placement is
+// evaluated separately for every view, time sample and production frame.
+function sameBinding(a: SceneNode, b: SceneNode) {
+  return (
+    a.id === b.id &&
+    a.parentId === b.parentId &&
+    a.visible === b.visible &&
+    a.geometry === b.geometry &&
+    a.sourceId === b.sourceId &&
+    a.mirror === b.mirror &&
+    a.material === b.material &&
+    a.materialId === b.materialId &&
+    a.inheritMaterial === b.inheritMaterial &&
+    a.regions === b.regions &&
+    a.shading === b.shading
+  )
+}
+function sameItems(a?: readonly unknown[], b?: readonly unknown[]) {
+  return a === b || (a?.length === b?.length && !!a && !!b && a.every((v, i) => v === b[i]))
+}
 type Asset = { model: T.Group; diagnostics: GeometryDiagnostics }
 interface Part {
   anchor: T.Group
@@ -75,7 +95,11 @@ export function millimetres(
 export function assignPose(anchor: T.Object3D, origin: T.Object3D, t: Transform) {
   anchor.position.fromArray(t.position).add(origin.position.fromArray(t.pivot))
   origin.position.negate()
-  anchor.rotation.set(...(t.rotation.map(T.MathUtils.degToRad) as Vec3), 'XYZ')
+  const x = t.rotation[0] * T.MathUtils.DEG2RAD,
+    y = t.rotation[1] * T.MathUtils.DEG2RAD,
+    z = t.rotation[2] * T.MathUtils.DEG2RAD
+  const r = anchor.rotation
+  if (x !== r.x || y !== r.y || z !== r.z || r.order !== 'XYZ') r.set(x, y, z, 'XYZ')
   anchor.scale.fromArray(t.scale)
 }
 
@@ -103,6 +127,11 @@ function surface(part: Part, binding: SurfaceBinding | undefined) {
 export class Assembly {
   readonly root = new T.Group()
   readonly parts = new Map<string, Part>()
+  private readonly visible: T.Mesh[] = []
+  private readonly order: T.Object3D[] = []
+  get visibleMeshes(): readonly T.Mesh[] {
+    return this.visible
+  }
   private assets = new Map<string, Asset>()
   private surfaces = new SurfacePool()
   private loader = new GLTFLoader()
@@ -170,9 +199,8 @@ export class Assembly {
   }
   get triangles() {
     let count = 0
-    this.root.traverseVisible((o) => {
-      if (o instanceof T.Mesh) count += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
-    })
+    for (const o of this.visible)
+      count += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
     return count
   }
 
@@ -185,6 +213,39 @@ export class Assembly {
     const last = this.installed
     if (last && last.nodes === doc.nodes && last.materials === doc.materials && last.assets === doc.assets)
       return { commit() {}, cleanup() {} }
+    if (
+      last &&
+      last.nodes.length === doc.nodes.length &&
+      sameItems(last.materials, doc.materials) &&
+      sameItems(last.assets, doc.assets)
+    ) {
+      const renamed: SceneNode[] = []
+      let moved = false
+      if (
+        doc.nodes.every((node, i) => {
+          const old = last.nodes[i]
+          if (old === node) return true
+          if (!sameBinding(node, old)) return false
+          if (old.name !== node.name) renamed.push(node)
+          if (
+            old.position !== node.position ||
+            old.pivot !== node.pivot ||
+            old.rotation !== node.rotation ||
+            old.scale !== node.scale
+          )
+            moved = true
+          return true
+        })
+      )
+        return {
+          cleanup() {},
+          commit: () => {
+            for (const node of renamed) this.parts.get(node.id)!.anchor.name = node.name
+            if (!moved && this.home?.nodes === last.nodes) this.home.nodes = doc.nodes
+            this.installed = { nodes: doc.nodes, materials: doc.materials, assets: doc.assets }
+          },
+        }
+    }
     const staged = new Map<string, Asset>()
     const surfaces = new SurfacePool(doc.assets?.filter(isImage), this.readImage)
     const bindings = new Map<string, SurfaceBinding>()
@@ -313,14 +374,35 @@ export class Assembly {
       const p = this.parts.get(n.id)!
       if (!p.anchor.parent) (n.parentId ? this.parts.get(n.parentId)!.origin : this.root).add(p.anchor)
     }
+    this.visible.length = this.order.length = 0
+    this.root.traverseVisible((o) => {
+      if (o instanceof T.Mesh) this.visible.push(o)
+    })
+    if (doc.nodes.length >= 256) {
+      // Imported mesh-local transforms are fixed for the lifetime of a
+      // binding. Keep a parent-first sequence including hidden branches.
+      this.root.traverse((o) => {
+        if (o.matrixAutoUpdate) o.updateMatrix()
+        if (o !== this.root) this.order.push(o)
+      })
+    }
   }
 
   pose(transforms: Map<string, Transform>, skip?: string) {
     for (const [id, t] of transforms) {
       const p = this.parts.get(id)
       if (p && id !== skip) assignPose(p.anchor, p.origin, t)
+      if (p && this.order.length) {
+        p.anchor.updateMatrix()
+        p.origin.updateMatrix()
+      }
     }
-    this.root.updateMatrixWorld(true)
+    if (!this.order.length) return this.root.updateMatrixWorld(true)
+    this.root.updateWorldMatrix(false, false)
+    for (const o of this.order) {
+      if (o.matrixWorldAutoUpdate) o.matrixWorld.multiplyMatrices(o.parent!.matrixWorld, o.matrix)
+      o.matrixWorldNeedsUpdate = false
+    }
   }
   objects(ids: string[]) {
     return ids.flatMap((id) => this.parts.get(id)?.anchor ?? [])
@@ -337,6 +419,7 @@ export class Assembly {
   }
   dispose() {
     this.installed = undefined
+    this.visible.length = this.order.length = 0
     this.surfaces.dispose()
     for (const asset of this.assets.values()) disposeAsset(asset)
     this.assets.clear()

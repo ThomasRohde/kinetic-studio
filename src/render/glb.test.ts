@@ -120,6 +120,78 @@ it('keeps installed geometry and surface bindings across camera, score and light
   }
 })
 
+it('retains the local snapshot across renames and placements, refreshing the stage only when moved', async () => {
+  const model = await build()
+  try {
+    const first = model.generation,
+      before = model.stage(doc),
+      part = model.parts.get('a')!
+    const next = applyCommands(doc, [{ op: 'update', id: 'a', patch: { name: 'New label' } }])
+    const staged = await model.prepare(next, signal)
+    expect(part.anchor.name).not.toBe('New label')
+    staged.cleanup()
+    expect(part.anchor.name).not.toBe('New label')
+    ;(await model.prepare(next, signal)).commit()
+    expect(part.anchor.name).toBe('New label')
+    expect(model.stage(next)).toBe(before)
+    const placed = applyCommands(next, [{ op: 'update', id: 'shaft', patch: { position: [810, 4, 0] } }])
+    ;(await model.prepare(placed, signal)).commit()
+    model.pose(evaluate(placed, 0).transforms)
+    expect(model.generation).toBe(first)
+    expect(model.stage(placed).max.x).toBeGreaterThan(before.max.x + 300)
+    const hidden = applyCommands(placed, [{ op: 'update', id: 'shaft', patch: { visible: false } }])
+    ;(await model.prepare(hidden, signal)).commit()
+    expect(model.generation).toBe(first + 1)
+  } finally {
+    model.dispose()
+  }
+})
+
+it('matches a full hierarchy update on every matrix of a large rig after seeks, hiding and a reparent', async () => {
+  const project = applyCommands(
+    doc,
+    Array.from({ length: 300 }, (_, i) => ({
+      op: 'create',
+      node: {
+        id: 'pin' + i,
+        name: 'Pin ' + i,
+        parentId: i % 7 ? 'a' : 'child',
+        sourceId: 'a',
+        position: [i, 0, 45],
+        rotation: [i * 2, 1.3, -4.5],
+        pivot: [2, 5, -4],
+        scale: [1, 1.3, 0.7],
+      },
+    })),
+  )
+  const model = await build(project)
+  const compare = (d: SceneDocument, t: number, skip?: string) => {
+    model.pose(evaluate(d, t).transforms, skip)
+    const poses = new Map<T.Object3D, T.Matrix4>()
+    model.root.traverse((o) => poses.set(o, o.matrixWorld.clone()))
+    model.root.updateMatrixWorld(true)
+    expect([...poses].filter(([o, m]) => !m.equals(o.matrixWorld)).map(([o]) => o.id)).toEqual([])
+    const now: T.Mesh[] = []
+    model.root.traverseVisible((o) => {
+      if (o instanceof T.Mesh) now.push(o)
+    })
+    expect(model.visibleMeshes.map((o) => o.id)).toEqual(now.map((o) => o.id))
+  }
+  try {
+    for (const t of [0.45, 0, 1.125, 0.246]) compare(project, t)
+    model.parts.get('shaft')!.anchor.rotation.set(0.7, 0.3, 0.2)
+    compare(project, 0.5, 'shaft')
+    const next = applyCommands(project, [
+      { op: 'update', id: 'pin9', patch: { parentId: 'b' } },
+      { op: 'update', id: 'hidden', patch: { visible: true } },
+    ])
+    ;(await model.prepare(next, signal)).commit()
+    compare(next, 0.4)
+  } finally {
+    model.dispose()
+  }
+})
+
 function assertPose(root: T.Object3D, time: number, explode?: number) {
   root.updateMatrixWorld(true)
   const expected = evaluate(doc, time, explode)

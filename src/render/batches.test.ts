@@ -110,6 +110,62 @@ it('preserves ordinary rendering for sheared poses and restores identity after a
   pass.dispose()
 })
 
+it('draws large rigid selections at the exact resolved world pose, falling back atomically on shear', () => {
+  const { scene, pass, root, parts, paint } = layout()
+  const overlay = new T.Group()
+  scene.add(overlay)
+  const group = new T.Group()
+  root.add(group)
+  const material = new T.MeshPhysicalMaterial({ transmission: 0.9 })
+  const glass = Array.from({ length: 240 }, (_, i) => {
+    const pane = new T.Mesh(parts[0].geometry, material)
+    pane.position.x = i
+    group.add(pane)
+    return pane
+  })
+  group.position.set(6, 7, 9)
+  group.scale.set(2, 1, 1)
+  root.updateMatrixWorld(true)
+  let retained: T.Object3D | undefined
+  const verify = () => {
+    scene.updateMatrixWorld(true)
+    expect(scene.children).not.toContain(root)
+    let i = 0
+    scene.traverseVisible((o) => {
+      if (!(o instanceof T.Mesh) || o instanceof T.InstancedMesh) return
+      expect(o.material).toBe(material)
+      expect(o.matrixWorld.equals(glass[i].matrixWorld)).toBe(true)
+      expect(o).not.toBe(glass[i])
+      if (i === 0) {
+        if (retained) expect(o).toBe(retained)
+        retained = o
+      }
+      i++
+    })
+    expect(i).toBe(glass.length)
+  }
+  paint(verify)
+  group.rotation.set(0.7, 0.4, 0.3)
+  root.updateMatrixWorld(true)
+  expect(() =>
+    paint(() => {
+      verify()
+      throw Error('interrupt')
+    }),
+  ).toThrow('interrupt')
+  expect(scene.children).toEqual([root, overlay])
+  expect(root.parent).toBe(scene)
+  group.add(parts[4])
+  parts[4].rotation.z = 0.21
+  root.updateMatrixWorld(true)
+  paint((draw) => {
+    expect(scene.children).toContain(root)
+    expect(draw).toBeUndefined()
+    expect(parts[4].visible).toBe(true)
+  })
+  pass.dispose()
+})
+
 it('can reuse an identical immutable finish without linking the underlying documents', async () => {
   const active = new SurfacePool(),
     next = new SurfacePool()
