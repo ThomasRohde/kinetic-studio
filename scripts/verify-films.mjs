@@ -1,4 +1,4 @@
-// Development-only audit. The project supplies contact ticks, the studio WAV
+// Development-only audit. The project supplies event times, the studio WAV
 // supplies the reference waveform, and ffprobe / FFmpeg decode the movie.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -17,13 +17,14 @@ const { values } = parseArgs({
     fps: { type: 'string', default: '60' },
     size: { type: 'string' },
     strikes: { type: 'string' },
+    driven: { type: 'boolean' },
     json: { type: 'string' },
     help: { type: 'boolean' },
   },
 })
 if (values.help || !values.project || !values.wav || !values.movie) {
   console.log(
-    'node scripts/verify-films.mjs --project scene.kinetic --wav mix.wav --movie movie.mp4 [--fps 60] [--size 1920x1080] [--strikes strikes.json] [--json report.json]',
+    'node scripts/verify-films.mjs --project scene.kinetic --wav mix.wav --movie movie.mp4 [--fps 60] [--size 1920x1080] [--strikes strikes.json | --driven] [--json report.json]',
   )
   process.exit(values.help ? 0 : 1)
 }
@@ -67,13 +68,39 @@ async function readProject() {
     },
   })
   const bake = doc.physics?.bake
-  assert(doc.physics?.enabled && bake?.acoustic, 'A baked physical contact recording is required.')
-  assert(!bake.acoustic.overflow, 'The contact recording overflowed.')
   const {
     module: { planSound },
   } = await runnerImport(path.resolve('src/sound/events.ts'))
   const score = planSound(doc)
   assert(!score.dropped, 'The sound planner dropped events.')
+  if (values.driven) {
+    // At 48 kHz the trigger clock is the rounded sample index. Overlapping
+    // sounds share a mix, so check correlation of the rendered stereo mix
+    // around each instant, not whether a separate attack can be isolated.
+    assert(!values.strikes && !doc.physics?.enabled, 'Use --driven only for unbaked mechanical films.')
+    const groups = new Map()
+    for (const hit of score.hits) {
+      const tick = Math.round(hit.time * rate)
+      if (!groups.has(tick)) groups.set(tick, { tick, sources: [] })
+      for (const strike of hit.strikes) groups.get(tick).sources.push(strike.sourceId)
+    }
+    assert(groups.size >= 3, 'Expected at least three distinct trigger times.')
+    return {
+      project: {
+        name: doc.name,
+        sha256: sha(binary),
+        duration: doc.timeline.duration,
+        authoredFps: doc.timeline.fps,
+        triggerRate: rate,
+        events: score.hits.length,
+        streams: score.streams.length,
+        distinctTimes: groups.size,
+      },
+      groups: [...groups.values()].sort((a, b) => a.tick - b.tick),
+    }
+  }
+  assert(doc.physics?.enabled && bake?.acoustic, 'A baked physical contact recording is required.')
+  assert(!bake.acoustic.overflow, 'The contact recording overflowed.')
   const impacts = score.hits.filter((hit) => hit.kind === 'impact')
   const musical = impacts.filter((hit) => hit.strikes.some((v) => v.pitched))
   const { pairs, values: rows } = bake.acoustic
@@ -332,7 +359,7 @@ async function main() {
   const { movie: metadata, decoded } = probe(project.duration, samples)
   const signal = levels(wav, decoded, bits)
   const rows = groups.map(({ tick, sources }) => {
-    const time = tick / project.physicsHz,
+    const time = tick / (project.physicsHz ?? project.triggerRate),
       n = Math.round(time * rate)
     const left = match(wav, decoded, n, 0),
       right = match(wav, decoded, n, 1)
@@ -342,7 +369,7 @@ async function main() {
     check(
       [left, right].every((c) => c.correlation >= 0.85 && Math.abs(c.lag) <= 48) &&
         Math.abs(left.lag - right.lag) <= 48,
-      'Movie differs from reference at physical tick ' + tick,
+      'Movie differs from reference at tick ' + tick,
     )
     return {
       tick,
@@ -401,8 +428,9 @@ async function main() {
     metadata.tailSamples + ' padding samples',
   )
   console.log(
-    project.impacts + ' impacts ·',
-    project.notes + ' musical strikes ·',
+    values.driven
+      ? project.events + ' events · ' + project.streams + ' streams ·'
+      : project.impacts + ' impacts · ' + project.notes + ' musical strikes ·',
     rows.length + ' checked instants',
   )
   console.log('Signal', JSON.stringify(signal))

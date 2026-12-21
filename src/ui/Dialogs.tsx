@@ -15,7 +15,7 @@ import {
   SquareDashed,
 } from 'lucide-react'
 import { createDocument } from '../core'
-import { gallery } from '../examples'
+import { gallery, packaged } from '../examples'
 import { type Summary } from '../projects/library'
 import { type Studio, errorMessage } from '../studio'
 import { IconButton, Modal } from './controls'
@@ -220,14 +220,17 @@ function Examples() {
       )}
       {error && <pre role="alert">{error}</pre>}
       <div className="actions">
-        <a target="_blank" rel="noreferrer" href={import.meta.env.BASE_URL + 'examples/aria.mp4'}>
-          <Film />
-          Watch Aria · 24 s
-        </a>
-        <a target="_blank" rel="noreferrer" href={import.meta.env.BASE_URL + 'examples/cascade.mp4'}>
-          <Film />
-          Watch Cascade · 15 s
-        </a>
+        {packaged.map(({ id, name, filmSeconds }) => (
+          <a
+            key={id}
+            target="_blank"
+            rel="noreferrer"
+            href={import.meta.env.BASE_URL + 'examples/' + id + '.mp4'}
+          >
+            <Film />
+            Watch {name} · {filmSeconds} s
+          </a>
+        ))}
         <button className="secondary" onClick={() => s.show('new')}>
           <SquareDashed />
           Start blank

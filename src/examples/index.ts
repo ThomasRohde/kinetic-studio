@@ -10,11 +10,20 @@ export const examples = [
 ]
 export const packaged = [
   {
+    id: 'metamorphosis',
+    name: 'Metamorphosis',
+    description: 'Kestrel · Transforming rover',
+    file: 'metamorphosis.kinetic',
+    framingAspect: 1,
+    filmSeconds: 22,
+  },
+  {
     id: 'aria',
     name: 'Aria',
     description: 'Music box · 15 tuned bars',
     file: 'aria.kinetic',
     framingAspect: 1.43,
+    filmSeconds: 24,
   },
   {
     id: 'cascade',
@@ -22,6 +31,7 @@ export const packaged = [
     description: 'Marble lift · Rigid bodies',
     file: 'cascade.kinetic',
     framingAspect: 1.32,
+    filmSeconds: 15,
   },
 ]
 export const gallery = [...packaged, ...examples]

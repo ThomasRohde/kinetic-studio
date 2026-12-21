@@ -16,7 +16,7 @@ test('Cascade • gallery, gate contacts, human simulation tools, reruns and exp
   const { call, inspect, stamp, shot, row } = driver(host)
   await button(page.locator('footer'), 'Examples').click()
   const modal = page.getByRole('dialog')
-  await expect(modal.locator('.examples img')).toHaveCount(5)
+  await expect(modal.locator('.examples img')).toHaveCount(6)
   await expect
     .poll(() =>
       modal.locator('.examples img').evaluateAll((imgs) => imgs.every((x) => x.complete && x.naturalWidth)),
