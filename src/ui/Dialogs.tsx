@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { createDocument } from '../core'
 import { impact } from '../core/impact'
-import { gallery, packaged } from '../examples'
+import { films, gallery } from '../examples'
 import { type Summary } from '../projects/library'
 import { type Studio, errorMessage } from '../studio'
 import { IconButton, Modal } from './controls'
@@ -227,7 +227,7 @@ function Examples() {
       )}
       {error && <pre role="alert">{error}</pre>}
       <div className="actions">
-        {packaged.map(({ id, name, filmSeconds }) => (
+        {films.map(({ id, name, filmSeconds }) => (
           <a
             key={id}
             target="_blank"

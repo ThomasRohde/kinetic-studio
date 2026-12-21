@@ -202,6 +202,7 @@ describe('FOUNDRY · PX-8', () => {
     expect(score.warnings).toEqual([])
     expect(score.dropped).toBe(0)
     expect(score.streams).toContainEqual(expect.objectContaining({ kind: 'friction', sourceId: 'barrel' }))
+    expect(score.streams).toContainEqual(expect.objectContaining({ kind: 'friction', sourceId: 'needle' }))
     const hits = (id: string) => score.hits.filter((h) => h.strikes.some((s) => s.sourceId === id))
     expect(hits('barrel').length).toBeGreaterThan(20)
     expect(hits('selector').length).toBeGreaterThanOrEqual(5)

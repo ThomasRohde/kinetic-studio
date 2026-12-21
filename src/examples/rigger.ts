@@ -1,4 +1,4 @@
-import type { Axis, Command, Material, NodeInput, Vec3 } from '../core'
+import type { Axis, Camera, Command, Material, NodeInput, Vec3 } from '../core'
 import type { Geometry } from '../geometry/schema'
 import type { ConstraintInput } from '../mechanics/schema'
 
@@ -282,10 +282,17 @@ export function rigger() {
   const yAxis: Vec3 = [0, 1, 0],
     zAxis: Vec3 = [0, 0, 1]
 
+  const lens = (position: Vec3, target: Vec3, fov = 30): Camera => ({
+    position,
+    target,
+    projection: 'perspective',
+    fov,
+  })
+  const bench = lens([397, -645, 286], [113, 0, 132])
   batch('Bolt the robot to the service bed')
   commands.push(
     { op: 'rename', name: 'RIGGER 07 · Valve service' },
-    { op: 'camera', patch: { position: [397, -645, 286], target: [113, 0, 132], fov: 30 } },
+    { op: 'camera', patch: bench },
     {
       op: 'lighting',
       patch: {
@@ -297,6 +304,13 @@ export function rigger() {
         background: '#253040',
         azimuth: 35,
         shadows: true,
+        rendering: {
+          quality: 'high',
+          toneMapping: 'aces',
+          occlusion: 0.49,
+          contactShadows: 0.53,
+          radiusMm: 14,
+        },
       },
     },
     { op: 'timeline', patch: { duration: 14, fps: 30, loop: true } },
@@ -900,7 +914,7 @@ export function rigger() {
       patch: {
         preset: 'steel',
         note: 114,
-        gain: -8,
+        gain: -2,
         roughness: 0.48,
         bindings: [
           { kind: 'motor', axis: 'y', driveId: 'drum', reference: 250 },
@@ -923,7 +937,7 @@ export function rigger() {
       patch: {
         preset: 'aluminum',
         note: 220,
-        gain: -11,
+        gain: 1,
         roughness: 0.27,
         bindings: [
           {
@@ -943,7 +957,7 @@ export function rigger() {
       patch: {
         preset: 'steel',
         note: 153,
-        gain: -12,
+        gain: -5,
         bindings: [{ kind: 'motor', driveId: 'elbow', axis: 'y', reference: 23 }],
       },
     },
@@ -952,7 +966,7 @@ export function rigger() {
       ids: ['driveBar'],
       patch: {
         preset: 'castIron',
-        gain: -6,
+        gain: 3,
         decay: 0.15,
         note: 'B2',
         hardness: 0.82,
@@ -977,7 +991,7 @@ export function rigger() {
       patch: {
         preset: 'steel',
         note: 95,
-        gain: -10,
+        gain: -5,
         roughness: 0.56,
         bindings: [
           { kind: 'motor', axis: 'z', driveId: 'valve', reference: 175 },
@@ -985,7 +999,55 @@ export function rigger() {
         ],
       },
     },
-    { op: 'mix', patch: { gain: 6.5, room: 0.24, spatial: 0.82 } },
+    { op: 'mix', patch: { gain: 11.5, room: 0.24, spatial: 0.82 } },
   )
+  const takes: [string, string, number, number, Camera, Camera][] = [
+    ['overview', '01 · Pick up', 0, 2.7, bench, lens([298, -656, 263], [107, 0, 131], 31)],
+    [
+      'reeve',
+      '02 · Across the sheaves',
+      2.7,
+      4.32,
+      lens([-25, -425, 256], [155, -23, 222], 33),
+      lens([161, -415, 222], [160, -23, 211], 35),
+    ],
+    [
+      'lock',
+      '03 · Register the flats',
+      4.32,
+      5.86,
+      lens([355, -302, 91], [238, 0, 75], 27),
+      lens([302, -283, 80], [238, 0, 65], 26),
+    ],
+    [
+      'turn',
+      '04 · One turn',
+      5.86,
+      8.7,
+      lens([466, -189, 195], [238, 0, 61], 29),
+      lens([398, -255, 173], [238, 0, 67], 29),
+    ],
+    [
+      'recover',
+      '05 · Wind the return',
+      8.7,
+      10.72,
+      lens([-119, -262, 113], [0, -25, 82], 31),
+      lens([-56, -276, 104], [0, -25, 89], 33),
+    ],
+    ['rest', '06 · Stand by', 10.72, 14, lens([85, -686, 240], [115, 0, 131], 32), bench],
+  ]
+  for (const [id, name, start, end, from, to] of takes)
+    commands.push(
+      { op: 'shot', shot: { id, name, start, end, from, to, transition: 'smooth' } },
+      { op: 'bookmark', bookmark: { id, name, camera: from } },
+    )
+  for (const [id, name, ids] of [
+    ['routing', 'Cable route', ['fall', 'drum', 'nose', 'knuckle', 'heel']],
+    ['torqueTool', 'Drive and spindle', ['sled', 'valve']],
+    ['engagement', 'Contact faces', ['jaw', 'rightJaw', 'key']],
+    ['armSolve', 'Arm and goal', ['boom', 'elbow', 'wrist', 'task']],
+  ] as [string, string, string[]][])
+    commands.push({ op: 'selectionSet', set: { id, name, ids } })
   return batches
 }

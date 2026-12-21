@@ -1,7 +1,8 @@
 // Run against an isolated production preview. All modifications are confined
 // to the disposable browser context. Pass --film for the full 600-frame movie.
 import { chromium, expect } from '@playwright/test'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { fromStudio } from './delivery.mjs'
 import { resolve } from 'node:path'
 import { button, choose, go } from '../../tests/browser/ui.mjs'
 
@@ -53,41 +54,7 @@ async function verify(ridges, color) {
   expect(aged.material.mapping.reliefMask).toBe(true)
   return stamp(lamp)
 }
-async function deliver(format, options = {}) {
-  const target = stamp(await call('scene_inspect'))
-  const task = (action, params) => call('project_export', { ...target, action, ...params })
-  const plan = await task('estimate', { format, options })
-  expect(plan.estimate.feasible).toBe(true)
-  const { jobId } = await task('start', { format, options })
-  let last
-  await expect
-    .poll(
-      async () => {
-        last = await task('status', { jobId })
-        return last.status
-      },
-      { timeout: format === 'video' ? 600000 : 90000, intervals: [250, 500, 1000, 2000] },
-    )
-    .toMatch(/^(complete|partial|cancelled|failed)$/)
-  expect(last.status, JSON.stringify(last.error)).toBe('complete')
-  await task('review', { jobId })
-  const dialog = page.getByRole('dialog', { name: 'Export' })
-  const download = page.waitForEvent('download')
-  await button(dialog, 'Download').click()
-  const file = await download
-  const path = resolve(out, file.suggestedFilename())
-  await file.saveAs(path)
-  report.outputs[format] = {
-    name: file.suggestedFilename(),
-    bytes: (await stat(path)).size,
-    elapsedMs: last.elapsedMs,
-  }
-  console.log(format, report.outputs[format])
-  await button(dialog, 'Release').click()
-  await expect(button(dialog, 'Release')).toHaveCount(0)
-  await button(dialog, 'Done').click()
-  return path
-}
+const deliver = (...args) => fromStudio(page, call, out, report)(...args)
 try {
   page = await fresh('./?example=foundry')
   const start = await call('scene_inspect')
@@ -96,7 +63,8 @@ try {
   report.validation = await call('scene_validate')
   expect(report.validation).toMatchObject({ valid: true, solids: 58, warnings: 0 })
   report.sound = await call('sound_render', { ...stamp(start), duration: 20 })
-  expect(report.sound.activeChannels).toBe(3)
+  expect(report.sound.activeChannels).toBe(4)
+  expect(report.sound.limited).toBe(0)
   expect(report.sound.peak).toBeGreaterThan(0.1)
   expect(report.sound.peak).toBeLessThan(1)
   await verify(56, 'amber')
@@ -142,8 +110,10 @@ try {
   expect(scene.extensionsUsed).toEqual(
     expect.arrayContaining(['KHR_materials_transmission', 'KHR_materials_clearcoat']),
   )
-  if (process.argv.includes('--film'))
+  if (process.argv.includes('--film')) {
+    await deliver('wav')
     await deliver('video', { width: 1280, height: 960, fps: 30, quality: 'high', includeSound: true })
+  }
   const project = await deliver('project')
   expect(stamp(await call('scene_inspect'))).toEqual(restored)
   await page.close()

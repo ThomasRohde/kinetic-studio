@@ -26,6 +26,12 @@ describe('RIGGER 07', () => {
     expect(doc.assemblies?.length).toBeGreaterThanOrEqual(3)
     expect(doc.occurrences?.length).toBeGreaterThanOrEqual(18)
     expect(doc.sound?.sources.length).toBeGreaterThanOrEqual(5)
+    expect(doc.shots).toHaveLength(6)
+    for (const shot of doc.shots!) {
+      expect(evaluate(copy, shot.start).camera).toEqual(doc.bookmarks?.find((b) => b.id === shot.id)?.camera)
+    }
+    expect(evaluate(copy, 14).camera).toEqual(evaluate(copy, 0).camera)
+    expect(doc.selectionSets?.find((s) => s.id === 'routing')?.ids).toContain('drum')
     let residual = 0,
       contactError = 0
     const lift: number[] = [],

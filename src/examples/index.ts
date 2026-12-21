@@ -5,10 +5,12 @@ import { wave } from './wave'
 import { rigger } from './rigger'
 import { foundry } from './foundry'
 
-export const examples = [
+const studies = [
   { id: 'atlas', name: 'Atlas', description: 'Planetary drive · 4:1 reduction', build: planetary },
   { id: 'meridian', name: 'Meridian', description: 'Astronomical orrery', build: orrery },
   { id: 'tidal', name: 'Tidal', description: 'Kinetic wave sculpture', build: wave },
+]
+const machines = [
   { id: 'rigger', name: 'RIGGER', description: 'Valve service · IK, hoist and torque', build: rigger },
   {
     id: 'foundry',
@@ -17,7 +19,14 @@ export const examples = [
     build: foundry,
   },
 ]
-export const packaged = [
+const fieldUnit = {
+  id: 'field-unit',
+  name: 'FIELD UNIT',
+  description: 'Sounding ice · Articulated survey robot',
+  file: 'field-unit.kinetic',
+  framingAspect: 1,
+}
+export const films = [
   {
     id: 'metamorphosis',
     name: 'Metamorphosis',
@@ -43,7 +52,9 @@ export const packaged = [
     filmSeconds: 15,
   },
 ]
-export const gallery = [...packaged, ...examples]
+export const examples = [...studies, ...machines]
+export const packaged = [...films, fieldUnit]
+export const gallery = [fieldUnit, ...machines, ...films, ...studies]
 
 export function example(id: string) {
   const recipe = examples.find((e) => e.id === id) ?? examples[0]

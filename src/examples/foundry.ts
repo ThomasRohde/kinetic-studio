@@ -1169,7 +1169,7 @@ export function foundry(): Batch[] {
       ids: ['barrel'],
       patch: {
         preset: 'steel',
-        gain: -9,
+        gain: -1,
         note: 697,
         hardness: 0.87,
         decay: 0.045,
@@ -1182,7 +1182,7 @@ export function foundry(): Batch[] {
             property: 'rotation',
             axis: 'z',
             reference: 37,
-            gain: -13,
+            gain: -8,
             pressure: 0.57,
           },
         ],
@@ -1193,7 +1193,7 @@ export function foundry(): Batch[] {
       ids: ['selector'],
       patch: {
         preset: 'brass',
-        gain: -9,
+        gain: -2,
         note: 930,
         decay: 0.073,
         bindings: [{ kind: 'tick', property: 'rotation', axis: 'z', interval: 15 }],
@@ -1204,13 +1204,35 @@ export function foundry(): Batch[] {
       ids: ['trigger'],
       patch: {
         preset: 'castIron',
-        gain: -3,
+        gain: 3,
         note: 512,
         decay: 0.049,
         bindings: [{ kind: 'cross', property: 'position', axis: 'z', phase: 3.6 }],
       },
     },
-    { op: 'mix', patch: { room: 0.14, spatial: 0.55, gain: 10 } },
+    {
+      op: 'sound',
+      ids: ['needle'],
+      patch: {
+        preset: 'brass',
+        note: 460,
+        gain: -3,
+        decay: 0.042,
+        bindings: [
+          {
+            kind: 'friction',
+            material: 'nylon',
+            property: 'rotation',
+            axis: 'z',
+            reference: 78,
+            pressure: 0.42,
+            gain: -3,
+          },
+          { kind: 'turn', axis: 'z', property: 'rotation', gain: -12 },
+        ],
+      },
+    },
+    { op: 'mix', patch: { room: 0.14, spatial: 0.55, gain: 11 } },
   )
   return batches
 }

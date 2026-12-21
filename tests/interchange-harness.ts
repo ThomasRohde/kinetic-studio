@@ -275,4 +275,21 @@ async function inspect(study: string, time: number) {
   return { draws: render.calls, triangles: render.triangles }
 }
 
-Object.assign(window, { fieldStudy: { open, host, measure, worker, inspect, save } })
+async function reviewed() {
+  const { comparePoses } = await import('./production-poses')
+  if (!current?.rig) throw Error('First open a Studio GLB')
+  return comparePoses(await selectedFile().text(), current.rig)
+}
+
+async function monitor(time: number) {
+  const { followCamera } = await import('../runtime/motion')
+  const rig = current?.rig
+  if (!rig) throw Error('Open a GLB before sampling film poses')
+  draw(time)
+  const lens = new T.PerspectiveCamera()
+  if (!followCamera(lens, rig.camera, rig.model.timing, time)) throw Error('Missing perspective camera')
+  view.draw(rig, undefined, 0.5, lens, lens.aspect)
+  await frame()
+  await frame()
+}
+Object.assign(window, { fieldStudy: { open, host, measure, worker, inspect, save, reviewed, monitor } })
