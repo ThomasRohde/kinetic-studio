@@ -11,18 +11,18 @@ const studies = [
   { id: 'tidal', name: 'Tidal', description: 'Kinetic wave sculpture', build: wave },
 ]
 const machines = [
-  { id: 'rigger', name: 'RIGGER', description: 'Valve service · IK, hoist and torque', build: rigger },
+  { id: 'rigger', name: 'RIGGER', description: 'IK arm, hoist & winch', build: rigger },
   {
     id: 'foundry',
     name: 'FOUNDRY',
-    description: 'PX–8 optical pyrometer · Surface laboratory',
+    description: 'PX–8 optical pyrometer',
     build: foundry,
   },
 ]
 const fieldUnit = {
   id: 'field-unit',
   name: 'FIELD UNIT',
-  description: 'Sounding ice · Articulated survey robot',
+  description: 'Articulated ice surveyor',
   file: 'field-unit.kinetic',
   framingAspect: 1,
 }

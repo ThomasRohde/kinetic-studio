@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { driver } from '../host/phase2.mjs'
-import { choose, button, go, download } from './ui.mjs'
+import { choose, button, go, download, openGallery } from './ui.mjs'
 
 test('Cascade • gallery, gate contacts, human simulation tools, reruns and exports', async ({
   page,
@@ -14,14 +14,7 @@ test('Cascade • gallery, gate contacts, human simulation tools, reruns and exp
   await go(page)
   const host = { page, callTool: (n, a) => page.webmcp.callTool(n, a), out: info.outputPath('studio') }
   const { call, inspect, stamp, shot, row } = driver(host)
-  await button(page.locator('footer'), 'Examples').click()
-  const modal = page.getByRole('dialog')
-  await expect(modal.locator('.examples img')).toHaveCount(6)
-  await expect
-    .poll(() =>
-      modal.locator('.examples img').evaluateAll((imgs) => imgs.every((x) => x.complete && x.naturalWidth)),
-    )
-    .toBe(true)
+  const modal = await openGallery(page)
   await shot('05-gallery')
   await modal.getByRole('button', { name: /^Cascade/ }).click()
   await expect(modal).toHaveCount(0, { timeout: 45000 })

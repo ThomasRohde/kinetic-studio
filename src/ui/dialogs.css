@@ -193,37 +193,47 @@ dialog::backdrop {
   border-color: #6ae4c47f;
 }
 dialog.wide:has(.examples) {
-  width: min(840px, 94vw);
+  width: min(94vw, clamp(586px, 123dvh - 417px, 840px));
+}
+dialog:has(.examples) .dialogBody {
+  gap: 12px;
+}
+.examples {
+  overflow: auto;
+  grid-auto-rows: max-content;
+  overscroll-behavior: contain;
+  padding: 3px;
+  margin: -3px;
 }
 dialog:has(.examples) .actions {
   flex-wrap: wrap;
+  margin-top: 0;
+  padding-top: 10px;
 }
-@media (min-width: 1080px) and (max-height: 720px) {
-  dialog.wide:has(.examples) {
-    width: min(1120px, 94vw);
-  }
-  .examples {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+dialog:has(.examples) .actions a {
+  font-size: 11px;
 }
 .examples button {
   align-items: flex-start;
   text-align: left;
   overflow: hidden;
-  padding: 0 0 13px;
+  justify-content: flex-start;
+  padding: 0 0 10px;
+  gap: 3px;
 }
 .examples button img {
+  flex: none;
   width: 100%;
   aspect-ratio: 1.35;
   object-fit: cover;
   background: #343f50;
 }
 .examples button strong {
-  padding: 8px 13px 0;
-  font-size: 15px;
+  padding: 5px 11px 0;
+  font-size: 14px;
 }
 .examples button span {
-  padding: 0 13px;
+  padding: 0 11px;
   font-size: 11px;
   color: var(--mid);
   text-align: left;
@@ -258,24 +268,44 @@ textarea.code {
     monospace;
   background: #101419;
 }
-@media (max-width: 619px) {
-  .examples {
-    grid-template-columns: 1fr;
+@media (max-width: 619px), (min-width: 900px) and (max-height: 789px) {
+  dialog.wide:has(.examples) {
+    width: min(1120px, 94vw);
   }
   .examples button {
-    max-height: 188px;
     display: grid;
-    grid-template-columns: 43% 1fr;
+    grid-template-columns: 46% minmax(0, 1fr);
+    grid-template-rows: 1fr 1fr;
     padding: 0;
     gap: 0;
   }
   .examples button img {
     grid-row: span 2;
+    height: 100%;
+    min-height: 88px;
   }
   .examples button strong {
+    padding-top: 0;
+    padding-bottom: 4px;
     align-self: end;
   }
   .examples button span {
     align-self: start;
+  }
+}
+@media (max-width: 619px) {
+  .examples {
+    grid-template-columns: 1fr;
+  }
+  dialog:has(.examples) .dialogBody {
+    padding: 15px;
+    gap: 10px;
+  }
+  dialog:has(.examples) .actions {
+    justify-content: space-between;
+    gap: 10px;
+  }
+  dialog:has(.examples) .actions a {
+    margin: 0;
   }
 }

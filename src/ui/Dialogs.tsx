@@ -212,7 +212,7 @@ function Examples() {
   }
   return (
     <Modal title="Examples" wide onClose={() => s.show()}>
-      <p>Open a fresh, editable project. Each model is built locally from Sculta solids.</p>
+      <p>Choose a project to open a fresh, editable copy in this browser.</p>
       <div className="examples">
         {gallery.map((e) => (
           <button key={e.id} disabled={s.loading || !!request} onClick={() => start(e.id)}>
@@ -238,7 +238,7 @@ function Examples() {
             Watch {name} · {filmSeconds} s
           </a>
         ))}
-        <button className="secondary" onClick={() => s.show('new')}>
+        <button className="secondary" disabled={s.loading || !!request} onClick={() => s.show('new')}>
           <SquareDashed />
           Start blank
         </button>

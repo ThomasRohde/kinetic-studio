@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { button, go } from './ui.mjs'
+import { button, go, openGallery } from './ui.mjs'
 
 test.use({
   launchOptions: { args: ['--mute-audio', '--enable-unsafe-swiftshader', '--enable-features=WebMCP'] },
@@ -17,14 +17,7 @@ test('Metamorphosis • open a fresh copy, inspect the return, change linked lam
   await go(page)
   const call = (name, args = {}) => page.webmcp.callTool(name, args)
   const inspect = (detail, args = {}) => call('scene_inspect', { detail, ...args })
-  await button(page.locator('footer'), 'Examples').click()
-  const modal = page.getByRole('dialog')
-  await expect(modal.locator('.examples img')).toHaveCount(6)
-  await expect
-    .poll(() =>
-      modal.locator('.examples img').evaluateAll((imgs) => imgs.every((x) => x.complete && x.naturalWidth)),
-    )
-    .toBe(true)
+  const modal = await openGallery(page)
   await expect(modal.getByRole('link', { name: /Metamorphosis/ })).toHaveAttribute(
     'href',
     /examples\/metamorphosis\.mp4$/,

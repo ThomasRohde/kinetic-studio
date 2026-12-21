@@ -8,6 +8,29 @@ export async function go(page, url = './?new=1') {
   await expect(page.locator('.loading')).toHaveCount(0, { timeout: 45000 })
   await expect(page.locator('.saveState.saved')).toBeVisible({ timeout: 20000 })
 }
+export async function openGallery(page) {
+  await button(page.locator('footer'), 'Examples').click()
+  const modal = page.getByRole('dialog')
+  await expect(modal.locator('.examples img')).toHaveCount(9)
+  for (const title of [
+    'FIELD UNIT',
+    'RIGGER',
+    'FOUNDRY',
+    'Metamorphosis',
+    'Aria',
+    'Cascade',
+    'Atlas',
+    'Meridian',
+    'Tidal',
+  ])
+    await expect(modal.getByRole('button', { name: new RegExp('^' + title) })).toHaveCount(1)
+  await expect
+    .poll(() =>
+      modal.locator('.examples img').evaluateAll((imgs) => imgs.every((x) => x.complete && x.naturalWidth)),
+    )
+    .toBe(true)
+  return modal
+}
 export async function choose(page, trigger, item) {
   await button(page, trigger).click()
   await page.getByRole('menuitem', { name: item }).first().click()
