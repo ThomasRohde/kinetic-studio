@@ -177,56 +177,44 @@ export function* keyTimes(m: KeysTrack) {
   }
 }
 
-/** glTF interpolates the shortest arc between quaternions. Refine fast
- * unwrapped Euler intervals so the intended revolutions survive baking.
- * The caller counts each new sample against its global export budget. */
-export function rotationSamples(m: KeysTrack, add: (t: number) => void, duration: number) {
-  if (m.property !== 'rotation') return
-  for (let i = 1; i < m.keys.length; i++) {
-    const a = m.keys[i - 1],
-      b = m.keys[i]
-    if (a.time >= duration) break
-    if (a.interpolation === 'step') continue
-    const delta =
-      typeof a.value === 'number'
-        ? Math.abs((b.value as number) - a.value)
-        : a.value.reduce((sum, n, j) => sum + Math.abs((b.value as Vec3)[j] - n), 0)
-    if (!delta) continue
-    const split = (u: number, v: number, depth = 0) => {
-      if (delta * Math.abs(easing(a, u) - easing(a, v)) <= 90) return
-      const start = a.time + (b.time - a.time) * u,
-        end = a.time + (b.time - a.time) * v,
-        mid = (start + end) / 2
-      if (start >= duration) return
-      if (depth >= 32 || Math.fround(mid) === Math.fround(start) || Math.fround(mid) === Math.fround(end))
-        invalid('Rotation changes too quickly for GLB time precision. Lengthen the interval.')
-      add(mid)
-      if (m.pingPong) add(returnTime(mid, m.pingPong))
-      split(u, (u + v) / 2, depth + 1)
-      split((u + v) / 2, v, depth + 1)
-    }
-    const knots = [0, 1]
-    extrema(a, (u) => knots.push(u))
-    knots.sort((a, b) => a - b)
-    for (let j = 1; j < knots.length; j++) split(knots[j - 1], knots[j])
+function segment(keys: readonly Keyframe[], time: number) {
+  let low = 0,
+    high = keys.length - 1
+  while (high - low > 1) {
+    const mid = (low + high) >>> 1
+    if (keys[mid].time <= time) low = mid
+    else high = mid
   }
+  return low
+}
+
+/** Travel between adjacent sample times within one monotone easing segment.
+ * keyTimes supplies all forward and return knots and internal extrema. A
+ * step changes pose instantly, so its angular jump needs no subdivisions. */
+export function rotationTravel(out: Vec3, m: KeysTrack, start: number, end: number) {
+  const x = keyTime(m, start),
+    y = keyTime(m, end)
+  const i = segment(m.keys, Math.min(x, y))
+  const a = m.keys[i],
+    b = m.keys[i + 1]
+  const u =
+    !b || a.interpolation === 'step' || x === y
+      ? 0
+      : Math.abs(easing(a, (x - a.time) / (b.time - a.time)) - easing(a, (y - a.time) / (b.time - a.time)))
+  if (typeof a.value === 'number')
+    out[axisIndex[m.axis!]] = u ? Math.abs((b.value as number) - a.value) * u : 0
+  else for (let j = 0; j < 3; j++) out[j] = u ? Math.abs((b.value as Vec3)[j] - a.value[j]) * u : 0
 }
 
 /** Binary search plus an absolute sample. Rotation remains unwrapped XYZ,
  * so [0,0,1080] means three turns even when endpoint poses coincide. */
 export function sampleKeys(keys: readonly Keyframe[], time: number) {
   if (!keys.length) invalid('A keyframe track needs at least one key.')
-  let low = 0,
-    high = keys.length - 1
   if (time <= keys[0].time) return keys[0].value
-  if (time >= keys[high].time) return keys[high].value
-  while (high - low > 1) {
-    const mid = (low + high) >>> 1
-    if (keys[mid].time <= time) low = mid
-    else high = mid
-  }
-  const a = keys[low],
-    b = keys[high]
+  if (time >= keys[keys.length - 1].time) return keys[keys.length - 1].value
+  const i = segment(keys, time)
+  const a = keys[i],
+    b = keys[i + 1]
   const u = easing(a, (time - a.time) / (b.time - a.time))
   if (typeof a.value === 'number') return a.value + ((b.value as number) - a.value) * u
   return a.value.map((x, i) => x + ((b.value as Vec3)[i] - x) * u) as Vec3

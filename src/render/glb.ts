@@ -4,7 +4,7 @@ import { assignPose, type Assembly } from './assembly'
 import { embedSurfaces } from './surfaces/export'
 import { textureSlots } from './surfaces/material'
 import { textureView } from './surfaces/images'
-import { keyTimes, returnTime, rotationSamples } from '../core/keys'
+import { sampleTimes } from './glbSampling'
 
 export interface GlbOptions {
   time: number
@@ -13,8 +13,6 @@ export interface GlbOptions {
   signal: AbortSignal
 }
 
-const MAX_SAMPLES = 36_001
-const MAX_NODE_SAMPLES = 2_000_000
 const MAX_GEOMETRY_BYTES = 160 * 1024 * 1024
 
 // Keep existing local matrices, including instanced GLB translations, intact.
@@ -138,42 +136,6 @@ function uniqueNames(root: T.Scene) {
   })
 }
 
-function sampleTimes(doc: SceneDocument) {
-  const { duration, fps } = doc.timeline
-  const count = Math.ceil(duration * fps) + 1
-  if (count > MAX_SAMPLES || count * doc.nodes.length > MAX_NODE_SAMPLES) {
-    throw Error(
-      'GLB animation exceeds 36,001 samples or 2 million node samples. Reduce duration or fps, or export the current pose.',
-    )
-  }
-  // Distinct double precision times can collapse in a float32 glTF track.
-  // Preserve exact knot values and both sides of step jumps, even on returns.
-  const times = new Map<number, number>()
-  const add = (t: number) => {
-    if (t < 0 || t > duration) return
-    times.set(Math.fround(t), t)
-    if (times.size > MAX_SAMPLES || times.size * doc.nodes.length > MAX_NODE_SAMPLES)
-      throw Error('GLB animation exceeds the sample budget. Reduce fps, keys or duration.')
-  }
-  for (let i = 0; i < count; i++) add(Math.min(duration, i / fps))
-  for (const m of doc.motions)
-    if (m.enabled && m.kind === 'keys') {
-      for (const t of keyTimes(m)) add(t)
-      rotationSamples(m, add, duration)
-      for (let i = 1; i < m.keys.length; i++) {
-        if (m.keys[i - 1].interpolation !== 'step') continue
-        const t = m.keys[i].time
-        add(t - Math.max(1e-6, t * 2 ** -22))
-        if (m.pingPong) {
-          const reverse = returnTime(t, m.pingPong)
-          add(reverse + Math.max(1e-6, reverse * 2 ** -22))
-        }
-      }
-    }
-  add(duration)
-  return [...times.values()].sort((a, b) => a - b)
-}
-
 class Samples {
   readonly position: Float32Array
   readonly rotation: Float32Array
@@ -219,8 +181,7 @@ class Samples {
 export async function exportGlb(doc: SceneDocument, model: Assembly, options: GlbOptions): Promise<Blob> {
   const { animated, signal, explode } = options
   signal.throwIfAborted()
-  const times = animated ? sampleTimes(doc) : [options.time]
-  const first = evaluate(doc, times[0], explode)
+  const first = evaluate(doc, animated ? 0 : options.time, explode)
   const { basis, anchors, bytes: geometryBytes } = cloneAssembly(model)
   const scene = new T.Scene()
   const camera = makeCamera(first.camera)
@@ -239,6 +200,7 @@ export async function exportGlb(doc: SceneDocument, model: Assembly, options: Gl
   pose(first)
   const animations: T.AnimationClip[] = []
   if (animated) {
+    const times = await sampleTimes(doc, signal)
     const sampled = new Set(doc.motions.filter((m) => m.enabled).map((m) => m.targetId))
     if (doc.physics?.enabled) for (const track of doc.physics.bake?.tracks ?? []) sampled.add(track.targetId)
     const targets: Samples[] = []

@@ -291,6 +291,65 @@ describe('Local reflection and shared PBR', () => {
 })
 
 describe('GLB portability', () => {
+  it('samples the combined rotation of an unparented planet, its carrier and an additive drive', async () => {
+    const project = applyCommands(createDocument(), [
+      { op: 'timeline', patch: { fps: 5, duration: 1 } },
+      {
+        op: 'create',
+        node: { id: 'sun', name: 'Sun', geometry: { kind: 'box', width: 3, depth: 2, height: 1 } },
+      },
+      { op: 'create', node: { id: 'carrier', name: 'Carrier', sourceId: 'sun', position: [0, 0, -2] } },
+      { op: 'create', node: { id: 'planet', name: 'Planet', sourceId: 'sun', position: [5, 0, 0] } },
+      { op: 'motion', motion: { id: 'turn', kind: 'spin', targetId: 'carrier', speed: 360 } },
+      {
+        op: 'motion',
+        motion: {
+          id: 'mesh',
+          kind: 'gear',
+          targetId: 'planet',
+          carrierId: 'carrier',
+          sourceId: 'sun',
+          sourceTeeth: 48,
+          teeth: 12,
+        },
+      },
+      { op: 'motion', motion: { id: 'trim', kind: 'spin', targetId: 'planet', speed: 1800 } },
+      { op: 'motion', motion: { id: 'reverse', kind: 'spin', targetId: 'sun', speed: -360 } },
+      {
+        op: 'motion',
+        motion: {
+          id: 'zero',
+          kind: 'keys',
+          targetId: 'sun',
+          property: 'rotation',
+          axis: 'z',
+          keys: [
+            { time: 0, value: 0, interpolation: 'step' },
+            { time: 0.537, value: 220 },
+          ],
+        },
+      },
+    ])
+    const model = await build(project)
+    try {
+      const blob = await exportGlb(project, model, { time: 0, animated: true, signal })
+      const parsed = await new GLTFLoader().parseAsync(await blob.arrayBuffer(), '')
+      const mixer = new T.AnimationMixer(parsed.scene)
+      mixer.clipAction(parsed.animations[0]).play()
+      const planet = parsed.scene.getObjectByName('Planet')!
+      for (const t of [0.017, 0.153, 0.372, 0.536, 0.538, 0.748, 0.962]) {
+        mixer.setTime(t)
+        const degrees = 5040 * t - (t < 0.537 ? 0 : 880)
+        expect(evaluate(project, t).transforms.get('planet')!.rotation[2]).toBeCloseTo(degrees)
+        const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), T.MathUtils.degToRad(degrees))
+        expect(planet.quaternion.angleTo(q), 'planet at ' + t).toBeLessThan(0.001)
+      }
+      mixer.stopAllAction()
+    } finally {
+      model.dispose()
+    }
+  })
+
   it('retains fast vector turns, off-grid steps and reversed motion after glTF reload', async () => {
     const pingPong = { hold: [0.4, 0.613] as [number, number], returnEnd: 1.013 }
     const project = applyCommands(createDocument(), [
@@ -299,6 +358,31 @@ describe('GLB portability', () => {
         node: { id: 'arm', name: 'Arm', geometry: { kind: 'box', width: 1, depth: 2, height: 3 } },
       },
       { op: 'timeline', patch: { fps: 5, duration: 1.1 } },
+      { op: 'create', node: { id: 'pinion', name: 'Pinion', sourceId: 'arm', position: [4, 0, 0] } },
+      { op: 'create', node: { id: 'dial', name: 'Dial', sourceId: 'arm', position: [8, 0, 0] } },
+      {
+        op: 'motion',
+        motion: {
+          kind: 'gear',
+          id: 'overdrive',
+          targetId: 'pinion',
+          sourceId: 'arm',
+          sourceTeeth: 48,
+          teeth: 12,
+        },
+      },
+      {
+        op: 'motion',
+        motion: {
+          kind: 'link',
+          id: 'readout',
+          targetId: 'dial',
+          sourceId: 'pinion',
+          sourceAxis: 'z',
+          axis: 'y',
+          ratio: -1.5,
+        },
+      },
       {
         op: 'motion',
         motion: {
@@ -335,10 +419,22 @@ describe('GLB portability', () => {
       const mixer = new T.AnimationMixer(parsed.scene)
       mixer.clipAction(parsed.animations[0]).play()
       const arm = parsed.scene.getObjectByName('Arm')!
-      for (const t of [0.125, 0.272, 0.274, 0.51, 0.728, 0.739, 0.741, 0.885, 0.975]) {
+      for (const t of [0.017, 0.125, 0.272, 0.274, 0.51, 0.728, 0.739, 0.741, 0.885, 0.975]) {
         mixer.setTime(t)
         const pose = evaluate(project, t).transforms.get('arm')!
         expect(arm.position.distanceTo(new T.Vector3(...pose.position))).toBeLessThan(1e-4)
+        for (const [name, axis] of [
+          ['Pinion', 2],
+          ['Dial', 1],
+        ] as const) {
+          const driven = parsed.scene.getObjectByName(name)!
+          const degrees = evaluate(project, t).transforms.get(name.toLowerCase())!.rotation[axis]
+          const expected = new T.Quaternion().setFromAxisAngle(
+            new T.Vector3().setComponent(axis, 1),
+            T.MathUtils.degToRad(degrees),
+          )
+          expect(driven.quaternion.angleTo(expected), name + ' at ' + t).toBeLessThan(0.001)
+        }
         expect(
           arm.quaternion.angleTo(
             new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), (pose.rotation[2] * Math.PI) / 180),
