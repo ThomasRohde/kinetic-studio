@@ -3,7 +3,7 @@ import type { Studio } from '../studio'
 import { exportProject } from '../assets'
 import { snapshotBytes } from '../core/document'
 import { cameraSchema, colorSchema, idSchema, type SceneDocument } from '../core/schema'
-import { invalid } from '../core/errors'
+import { invalid, SceneError } from '../core/errors'
 import { exportSculta } from '../geometry'
 import { gameOptionsSchema, type GameOptions } from '../interchange/schema'
 import { gamePreflight } from '../interchange/plan'
@@ -210,10 +210,18 @@ export function prepareWork(studio: Studio, format: Product, raw: unknown = {}):
       'Bake or reset the physics preview before starting this operation.',
     ]
   }
-  return { format, title: productName[format], time, explode, options, estimate }
+  return {
+    format,
+    title: productName[format],
+    time,
+    explode,
+    options,
+    estimate,
+    previewId: studio.simulation.previewId,
+  }
 }
 
-export function outputName(doc: SceneDocument, ext: string, suffix = '') {
+export function outputName(doc: Pick<SceneDocument, 'name'>, ext: string, suffix = '') {
   const name =
     doc.name
       .replace(/[^\p{L}\p{N}\-_. ]+/gu, ' ')
@@ -229,6 +237,11 @@ export async function makeOutput(
 ) {
   const { format, options, time, explode, estimate } = job
   const preview = studio.simulation.previewing
+  if (format === 'png' && studio.simulation.previewId !== job.previewId)
+    throw new SceneError(
+      'stale',
+      'The physics preview changed while this still was queued. Check the current pose and start another still.',
+    )
   if (preview && format !== 'png') throw Error('Bake or reset the active physics preview before exporting.')
   const base = format === 'png' ? studio.view.sample() : studio.doc
   const doc = { ...base, camera: job.camera ?? base.camera, selection: job.selection ?? base.selection }

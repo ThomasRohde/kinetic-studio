@@ -34,7 +34,7 @@ export function batchStatus(job: Job, studio: Studio) {
     jobId: job.id,
     format: job.format,
     title: job.title,
-    source: { projectId: job.projectId, revision: job.revision },
+    source: { projectId: job.projectId, revision: job.revision, previewId: job.previewId },
     stale: !bound(job, studio.doc),
     status: job.status,
     stage: job.stage,
@@ -45,13 +45,17 @@ export function batchStatus(job: Job, studio: Studio) {
     coverage: stats(job),
     bytes: job.artifact?.blob.size,
     filename: job.artifact?.name,
-    downloadReady: !!job.artifact || !!job.output?.rows.length,
+    downloadReady: !!job.artifact || !!job.output,
     delivery: job.delivery,
+    operation: job.operation,
     error: job.error,
     storageWarning: job.storageWarning,
     checkpoint: job.checkpoint,
     resumable:
-      job.format === 'validation' && bound(job, studio.doc) && ['failed', 'cancelled'].includes(job.status),
+      job.format === 'validation' &&
+      !job.operation &&
+      bound(job, studio.doc) &&
+      ['failed', 'cancelled'].includes(job.status),
     retention: active(job) ? undefined : job.updated + retention.ttlMs,
   }
 }
@@ -251,7 +255,7 @@ export class Production {
         ...job.output,
       }
       return {
-        name: outputName(this.studio.doc, 'json', ' - clearances r' + job.revision),
+        name: outputName({ name: job.projectName ?? 'Study' }, 'json', ' - clearances r' + job.revision),
         blob: new Blob([JSON.stringify(report)], { type: 'application/json' }),
       }
     }

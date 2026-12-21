@@ -409,7 +409,31 @@ dialog.wide:has(.production) {
 }
 .jobList {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
+}
+.jobScope {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  grid-column: 1/-1;
+}
+.jobScope button[aria-pressed='true'] {
+  color: var(--mint);
+  border-color: var(--mint);
+}
+.jobList button span {
+  min-width: 0;
+}
+.jobList .jobOwner {
+  max-width: 120px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.jobDetail .jobOld {
+  overflow-wrap: anywhere;
 }
 .jobList button {
   padding: 9px;

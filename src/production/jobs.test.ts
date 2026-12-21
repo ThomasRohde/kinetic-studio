@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { createDocument } from '../core/document'
 import { ProductionJobs, retention, type JobSeed, type JobRunner, type Job } from './jobs'
 import { deliver } from './delivery'
+import { makeOutput, prepareWork } from './outputs'
+import type { Studio } from '../studio'
 
 const seed = (estimatedBytes = 8, storage = 'memory'): JobSeed => ({
   format: 'video',
@@ -56,6 +58,20 @@ describe('revision-bound production queue', () => {
     await vi.advanceTimersByTimeAsync(retention.ttlMs)
     expect(q.list).toHaveLength(0)
     expect(discard).toHaveBeenCalledTimes(2)
+  })
+  it('never draws the wrong preview if physics changes while a still is queued', async () => {
+    const sample = vi.fn()
+    const studio = {
+      doc,
+      simulation: { previewId: 'take-one', previewing: true },
+      view: { timeline: () => ({ time: 0 }), sample },
+    } as unknown as Studio
+    const q = mount((job, signal, progress) => makeOutput(studio, job, signal, progress))
+    const still = q.start(prepareWork(studio, 'png', { time: 0 }))
+    studio.simulation.previewId = 'take-two'
+    await vi.advanceTimersByTimeAsync(5)
+    expect(still).toMatchObject({ status: 'failed', error: { code: 'stale' }, previewId: 'take-one' })
+    expect(sample).not.toHaveBeenCalled()
   })
   it('reserves pending memory and private file consumption separately', () => {
     const q = mount(async () => make())
@@ -119,6 +135,68 @@ describe('revision-bound production queue', () => {
     expect(() =>
       q.start({ ...seed(), estimate: { ...seed().estimate, feasible: false, blockers: ['Invalid size'] } }),
     ).toThrow(/Invalid size/)
+  })
+  it('pins a result through Save as and expires it once the write finishes', async () => {
+    const cleanup = vi.fn()
+    const q = mount(async () => make(cleanup))
+    const job = q.start(seed())
+    await vi.advanceTimersByTimeAsync(retention.ttlMs - 20)
+    const write = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return { attempts: 1, time: Date.now(), state: 'saved' as const, message: 'verified' }
+    }
+    const saving = q.deliver(job, write)
+    await vi.advanceTimersByTimeAsync(35)
+    expect(q.get(job.id).operation).toBe('delivery')
+    await expect(q.release(job)).rejects.toThrow(/delivery/)
+    await expect(q.deliver(job, write)).rejects.toThrow(/delivery/)
+    expect(cleanup).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(20)
+    expect((await saving).state).toBe('saved')
+    expect(cleanup).toHaveBeenCalledOnce()
+    expect(q.list).toHaveLength(0)
+    await expect(q.deliver(job, write)).rejects.toThrow(/expired/)
+  })
+  it('serializes checkpoint deletion against resume, handles a blocked deletion and allows retry', async () => {
+    let blocked = true
+    const q = mount(
+      async () => ({}),
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        if (blocked) throw Error('Storage unavailable')
+      },
+    )
+    const job = q.start({ ...seed(), format: 'validation' })
+    q.cancel(job)
+    const first = expect(q.release(job)).rejects.toThrow(/Storage/)
+    expect(() => q.resume(job)).toThrow(/release/)
+    await expect(q.release(job)).rejects.toThrow(/release/)
+    await vi.advanceTimersByTimeAsync(6)
+    await first
+    expect(q.get(job.id).operation).toBeUndefined()
+    q.resume(job)
+    q.cancel(job)
+    blocked = false
+    const again = q.release(job)
+    await vi.advanceTimersByTimeAsync(6)
+    await again
+    expect(q.list).toHaveLength(0)
+  })
+  it('retains the source name and preview token, bounds the tab across projects and allows recovery', async () => {
+    const q = mount(async () => make())
+    const first = q.start({ ...seed(), previewId: 'original' })
+    const name = doc.name
+    await vi.advanceTimersByTimeAsync(5)
+    for (let i = 1; i < retention.jobs; i++) {
+      q.start(seed())
+      await vi.advanceTimersByTimeAsync(5)
+    }
+    doc = { ...createDocument(), name: 'Other' }
+    q.invalidate()
+    expect(q.get(first.id)).toMatchObject({ projectName: name, previewId: 'original' })
+    expect(() => q.start(seed())).toThrow(/across all projects/)
+    await q.release(first)
+    expect(q.start(seed())).toMatchObject({ projectName: 'Other', projectId: doc.id })
   })
   it('rejects misreported sizes, cleans unexpected files and accounts for retry', async () => {
     const cleanup = vi.fn()

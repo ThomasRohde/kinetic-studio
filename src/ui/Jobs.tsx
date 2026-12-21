@@ -49,9 +49,15 @@ export function JobLog({
 }) {
   const s = useStudio()
   const { jobs } = s.production
-  const list = jobs.list.filter((j) => j.projectId === s.doc.id)
-  const [busy, working] = useState(false),
+  const [other, showOther] = useState(selected && selected.projectId !== s.doc.id)
+  const mine = jobs.list.filter((j) => j.projectId === s.doc.id)
+  const others = jobs.list.filter((j) => j.projectId !== s.doc.id)
+  const foreign = !!other && others.length > 0
+  const list = foreign ? others : mine
+  const j = selected && list.includes(selected) ? selected : list[0]
+  const [acting, working] = useState(false),
     [error, fail] = useState('')
+  const busy = acting || !!j?.operation
   const storage = jobs.totals()
   async function act(fn: () => unknown) {
     if (busy) return
@@ -65,13 +71,30 @@ export function JobLog({
       working(false)
     }
   }
-  async function download(job: Job, saveAs = false) {
-    job.delivery = await deliver(job, s.production.file(job), saveAs)
-    s.notify()
+  function download(job: Job, saveAs = false) {
+    return jobs.deliver(job, () => deliver(job, s.production.file(job), saveAs))
   }
-  const j = selected && list.includes(selected) ? selected : list[0]
   return (
     <div className="jobLog">
+      {others.length > 0 && (
+        <div className="jobScope" role="group" aria-label="Projects in this tab">
+          {[false, true].map((away) => (
+            <button
+              key={String(away)}
+              className="secondary"
+              aria-pressed={away === foreign}
+              disabled={busy}
+              onClick={() => {
+                showOther(away)
+                select(undefined)
+                fail('')
+              }}
+            >
+              {away ? 'Other projects' : 'This project'} · {away ? others.length : mine.length}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="jobList">
         {!list.length && <p>No jobs in this project. Completed files appear here for two hours.</p>}
         {list.map((job) => {
@@ -96,6 +119,11 @@ export function JobLog({
               <Icon className={active(job) ? 'spinning' : ''} />
               <span>
                 <b>{job.title}</b>
+                {foreign && (
+                  <small className="jobOwner" title={job.projectId}>
+                    {job.projectName}
+                  </small>
+                )}
                 <small>
                   r{job.revision} · {new Date(job.created).toLocaleTimeString()} ·{' '}
                   {active(job) ? Math.floor(100 * job.progress) + '%' : job.status}
@@ -113,10 +141,17 @@ export function JobLog({
               Revision {j.revision} · {j.status}
             </small>
           </div>
-          {!bound(j, s.doc) && (
-            <small className="jobOld">
-              Earlier revision. Results refer to the scene when this job started. Rerun to check changes.
+          {foreign ? (
+            <small className="jobOld" title={j.projectId}>
+              From {j.projectName} · {j.projectId.slice(0, 8)}. Open that project to inspect results or reuse
+              settings.
             </small>
+          ) : (
+            !bound(j, s.doc) && (
+              <small className="jobOld">
+                Earlier revision. Results refer to the scene when this job started. Rerun to check changes.
+              </small>
+            )
           )}
           {active(j) && <Progress job={j} />}
           {j.error && <small className="jobOld">{j.error.message}</small>}
@@ -180,7 +215,7 @@ export function JobLog({
                     )}
                   </>
                 )}
-                <button className="secondary" disabled={busy} onClick={() => retry(j)}>
+                <button className="secondary" disabled={busy || foreign} onClick={() => retry(j)}>
                   Use settings
                 </button>
                 <button
@@ -189,6 +224,7 @@ export function JobLog({
                   onClick={() =>
                     act(async () => {
                       await jobs.release(j)
+                      if (others.length === 1 && foreign) showOther(false)
                       select(undefined)
                     })
                   }
@@ -207,7 +243,7 @@ export function JobLog({
           )}
           {j.storageWarning && <small className="jobOld">{j.storageWarning}</small>}
           {error && <pre role="alert">{error}</pre>}
-          {j.output && (
+          {j.output && !foreign && (
             <PairResults
               job={j}
               inspect={(r) => (
@@ -233,9 +269,9 @@ export function JobLog({
         </div>
       )}
       <small className="retention">
-        This tab · {size(storage.memoryBytes)} of 512 MiB memory · {size(storage.fileBytes)} of 6 GiB private
-        files. Results expire after two hours or when the tab closes. Up to six validation checkpoints can
-        remain on this device for 24 hours.
+        This tab · {storage.items} of {storage.limits.jobs} jobs · {size(storage.memoryBytes)} of 512 MiB
+        memory · {size(storage.fileBytes)} of 6 GiB private files. Results expire after two hours or when the
+        tab closes. Up to six validation checkpoints can remain on this device for 24 hours.
       </small>
     </div>
   )

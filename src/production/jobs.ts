@@ -16,6 +16,9 @@ export type Deliverable = { blob: Blob; name: string; cleanup?: () => void | Pro
 export type Job = {
   id: string
   projectId: string
+  projectName?: string
+  previewId?: string
+  operation?: 'delivery' | 'release'
   revision: number
   title: string
   format: Product
@@ -45,7 +48,10 @@ export type Job = {
   storageWarning?: string
   fingerprint?: string
 }
-export type JobSeed = Pick<Job, 'title' | 'format' | 'estimate' | 'options' | 'time' | 'explode'>
+export type JobSeed = Pick<
+  Job,
+  'title' | 'format' | 'estimate' | 'options' | 'time' | 'explode' | 'previewId'
+>
 export type JobRunner = (
   job: Job,
   signal: AbortSignal,
@@ -124,7 +130,9 @@ export class ProductionJobs {
     if (this.stopped) return
     this.notify()
     clearTimeout(this.timer)
-    const expiry = Math.min(...this.list.filter((j) => !active(j)).map((j) => j.updated + retention.ttlMs))
+    const expiry = Math.min(
+      ...this.list.filter((j) => !active(j) && !j.operation).map((j) => j.updated + retention.ttlMs),
+    )
     if (isFinite(expiry))
       this.timer = setTimeout(
         () => {
@@ -136,7 +144,7 @@ export class ProductionJobs {
   }
   private expire() {
     for (const job of [...this.list])
-      if (!active(job) && Date.now() - job.updated >= retention.ttlMs) this.forget(job)
+      if (!active(job) && !job.operation && Date.now() - job.updated >= retention.ttlMs) this.forget(job)
   }
   private forget(job: Job) {
     const i = this.list.indexOf(job)
@@ -144,6 +152,8 @@ export class ProductionJobs {
     this.list.splice(i, 1)
     void clean(job.artifact)
     job.artifact = undefined
+    job.output = undefined
+    job.summary = undefined
   }
   totals(except?: Job, reservations = true) {
     let memoryBytes = 0,
@@ -190,7 +200,10 @@ export class ProductionJobs {
     if (activeCount >= retention.active)
       throw new SceneError('resource_limit', 'Four jobs are active. Cancel one or wait until a job finishes.')
     if (!existing && this.list.length >= retention.jobs)
-      throw new SceneError('resource_limit', 'Release a saved result before starting more work.')
+      throw new SceneError(
+        'resource_limit',
+        'Release a result in Export → Jobs before starting more work. This tab holds twelve jobs across all projects.',
+      )
     this.fit(reserve(seed), existing)
   }
   private fit(added: { memoryBytes: number; fileBytes: number }, existing?: Job, reservations = true) {
@@ -201,7 +214,7 @@ export class ProductionJobs {
     )
       throw new SceneError(
         'resource_limit',
-        'Release a result or choose a smaller output. This tab retains up to 512 MiB of memory results and 6 GiB of private files.',
+        'Release a result in Export → Jobs or choose a smaller output. This tab retains up to 512 MiB of memory results and 6 GiB of private files across all projects.',
       )
   }
   start(seed: JobSeed) {
@@ -214,6 +227,7 @@ export class ProductionJobs {
       options: structuredClone(seed.options),
       id: crypto.randomUUID(),
       projectId: doc.id,
+      projectName: doc.name,
       revision: doc.revision,
       camera: doc.camera,
       selection: doc.selection,
@@ -230,6 +244,7 @@ export class ProductionJobs {
     return job
   }
   restore(job: Job) {
+    this.expire()
     if (
       !bound(job, this.current()) ||
       job.format !== 'validation' ||
@@ -240,14 +255,21 @@ export class ProductionJobs {
     const storage = this.totals()
     if (storage.memoryBytes + storage.reservedMemoryBytes + bytes(job).memoryBytes > retention.memoryBytes)
       return false
+    job.operation = undefined
+    job.projectName ??= this.current().name
     this.list.push(job)
     this.tick()
     return true
   }
-  resume(job: Job) {
-    if (!bound(job, this.current())) throw stale()
+  private available(job: Job) {
+    if (job.operation)
+      throw new SceneError('conflict', 'Wait for the current ' + job.operation + ' to finish.')
     if (!this.list.includes(job) || Date.now() - job.updated >= retention.ttlMs)
       throw new SceneError('not_found', 'This job expired. Open Jobs again to look for saved checkpoints.')
+  }
+  resume(job: Job) {
+    if (!bound(job, this.current())) throw stale()
+    this.available(job)
     if (job.format !== 'validation' || !['cancelled', 'failed'].includes(job.status))
       throw new SceneError(
         'conflict',
@@ -283,12 +305,32 @@ export class ProductionJobs {
   invalidate() {
     for (const job of this.list) if (active(job) && !bound(job, this.current())) this.cancel(job, stale())
   }
-  async release(job: Job) {
-    if (active(job))
-      throw new SceneError('conflict', 'Cancel the job and wait for it to stop before releasing it.')
-    if (job.format === 'validation' && this.removeCheckpoint) await this.removeCheckpoint(job.id)
-    this.forget(job)
+  // A file picker or IndexedDB transaction can outlive the results pane.
+  // Keep the result pinned until its owner finishes, including across expiry.
+  private async exclusive<T>(job: Job, operation: NonNullable<Job['operation']>, act: () => Promise<T>) {
+    if (active(job)) throw new SceneError('conflict', 'Cancel the job or wait for it to finish first.')
+    this.available(job)
+    job.operation = operation
     this.tick()
+    try {
+      return await act()
+    } finally {
+      job.operation = undefined
+      this.expire()
+      this.tick()
+    }
+  }
+  deliver(job: Job, write: () => Promise<NonNullable<Job['delivery']>>) {
+    return this.exclusive(job, 'delivery', async () => {
+      job.delivery = await write()
+      return job.delivery
+    })
+  }
+  release(job: Job) {
+    return this.exclusive(job, 'release', async () => {
+      if (job.format === 'validation' && this.removeCheckpoint) await this.removeCheckpoint(job.id)
+      this.forget(job)
+    })
   }
   private pump() {
     if (this.stopped || this.runner || this.pending) return
@@ -302,6 +344,7 @@ export class ProductionJobs {
   }
   private async execute(job: Job) {
     const abort = new AbortController(),
+      previousMs = job.elapsedMs,
       start = performance.now()
     this.runner = { job, abort }
     job.status = 'running'
@@ -312,6 +355,7 @@ export class ProductionJobs {
       job.progress = Math.max(job.progress, Math.min(1, Number.isFinite(value) ? value : 0))
       job.stage = stage
       job.updated = Date.now()
+      job.elapsedMs = previousMs + Math.round(performance.now() - start)
       if (performance.now() - tick > 100) {
         tick = performance.now()
         this.notify()
@@ -339,7 +383,7 @@ export class ProductionJobs {
       job.status = abort.signal.aborted || job.error.code === 'cancelled' ? 'cancelled' : 'failed'
       job.stage = job.status === 'failed' ? 'Failed' : 'Cancelled'
     } finally {
-      job.elapsedMs += Math.round(performance.now() - start)
+      job.elapsedMs = previousMs + Math.round(performance.now() - start)
       job.updated = Date.now()
       this.runner = undefined
       this.tick()

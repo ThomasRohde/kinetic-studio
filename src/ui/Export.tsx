@@ -203,7 +203,7 @@ export function ExportDialog() {
   const [source] = useState({ projectId: s.doc.id, revision: s.doc.revision })
   const pending = useRef(false)
   const options = settings[format] ?? {}
-  const counts = controller.jobs.list.filter((j) => j.projectId === s.doc.id).length
+  const counts = controller.jobs.list.length
   const stale = !bound(source, s.doc)
   const busy = !!job && active(job)
   const item = tabs.find(([key]) => key === format)!
@@ -277,18 +277,28 @@ export function ExportDialog() {
       watch(undefined)
       return
     }
-    if (job.artifact)
-      void deliver(job, job.artifact).then((result) => {
-        job.delivery = result
-        if (result.state === 'failed') {
-          fail(result.message)
+    const file = job.artifact
+    if (file)
+      void controller.jobs
+        .deliver(job, () => deliver(job, file))
+        .then((result) => {
+          if (result.state === 'failed') {
+            fail(result.message)
+            watch(undefined)
+          } else {
+            s.show()
+            s.message(result.message)
+          }
+        })
+        .catch((error) => {
+          fail(errorMessage(error))
           watch(undefined)
-        } else {
-          s.show()
-          s.message(result.message)
-        }
-      })
-  }, [job, job?.status, s])
+        })
+    else {
+      fail('This result is no longer available. Start a new export.')
+      watch(undefined)
+    }
+  }, [controller, job, job?.status, s])
   const preview =
     format === 'video' ||
     format === 'png' ||
