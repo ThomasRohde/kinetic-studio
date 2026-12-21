@@ -14,7 +14,15 @@ export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMat
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvMetalPoint=position*1000.; vRadius=normalMatrix*vec3(position.x,0.,position.z); vFace=abs(normal.y);',
+        `#include <begin_vertex>
+        vMetalPoint=position*1000.;
+        vec3 radius=vec3(position.x,0.,position.z);
+        #ifdef USE_INSTANCING
+          mat3 basis=mat3(instanceMatrix);
+          radius=basis*(radius/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])));
+        #endif
+        vRadius=normalMatrix*radius;
+        vFace=abs(normal.y);`,
       )
     shader.fragmentShader = shader.fragmentShader
       // The sampled albedo is already linear. Only mix RGB, leaving a PNG's
@@ -60,7 +68,7 @@ export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMat
     `,
       )
   }
-  surface.customProgramCacheKey = () => 'kinetic-steel-2'
+  surface.customProgramCacheKey = () => 'kinetic-steel-3'
   return surface
 }
 

@@ -138,7 +138,9 @@ export class SurfacePool {
     // Keep channel order canonical even if two equivalent shared recipes
     // were authored with different map property orders.
     const key = JSON.stringify([
-      recipe.shared ? null : id,
+      // Plain, immutable finishes can share a GPU program and draw even when
+      // their document assignments are independent. Keep local UV views distinct.
+      recipe.shared || !mapping ? null : id,
       mapping ? { ...recipe, maps: undefined } : recipe,
       mapping ? mapChannels.map((channel) => maps[channel]?.source.uuid) : undefined,
       mapping && Object.values(maps)[0].matrix.elements,

@@ -15,7 +15,8 @@ export class ContactMatte {
     toneMapped: false,
     vertexShader: `
     void main() {
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      vec3 transformed=position;
+      #include <project_vertex>
     }`,
     fragmentShader: `
     void main() {

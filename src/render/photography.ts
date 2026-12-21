@@ -5,7 +5,7 @@ import type { Snapshot } from './snapshot'
 import type { ShotPlan } from './shots'
 import { machined } from './finish'
 import { LightStage } from './lights'
-import { writeLens } from './lens'
+import { focusDepth, writeLens } from './lens'
 
 export interface Exposure {
   plan: ShotPlan
@@ -171,6 +171,7 @@ export class PhotoStudio {
       }
       const camera = cell.camera.projection === 'perspective' ? this.perspective : this.ortho
       writeLens(camera, cell.camera, w / h)
+      focusDepth(camera, this.model.root, camera.position.distanceTo(new T.Vector3(...cell.camera.target)))
       this.lights.render(camera)
       if (this.renderer.getContext().isContextLost())
         throw Error('Capture context lost. Try fewer views or smaller pictures.')

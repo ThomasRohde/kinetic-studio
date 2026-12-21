@@ -1,0 +1,129 @@
+import { expect, it, vi } from 'vitest'
+import * as T from 'three'
+import { PreviewBatches } from './batches'
+import { focusDepth, writeLens } from './lens'
+import { SurfacePool } from './surfaces'
+
+it('resolves fine brass lines without cutting through foreground parts as the assembly folds', () => {
+  const group = new T.Group(),
+    cam = new T.PerspectiveCamera()
+  const mesh = new T.Mesh(new T.BoxGeometry(1, 2, 3))
+  group.scale.set(1, 2, 3)
+  group.add(mesh)
+  writeLens(cam, { position: [0, -800, 0], target: [0, 0, 0], fov: 35, projection: 'perspective' }, 1)
+  const original = cam.near
+  group.updateMatrixWorld(true)
+  focusDepth(cam, group, 800)
+  expect(cam.near).toBe(8)
+  group.position.y = -797
+  group.updateMatrixWorld(true)
+  focusDepth(cam, group, 800)
+  expect(cam.near).toBeCloseTo(0.5)
+  group.rotation.x = Math.PI / 4
+  group.updateMatrixWorld(true)
+  focusDepth(cam, group, 800)
+  expect(cam.near).toBe(original)
+})
+
+const layout = () => {
+  const root = new T.Group(),
+    scene = new T.Scene().add(root)
+  const mesh = new T.Mesh(new T.BoxGeometry(1, 2, 3), new T.MeshStandardMaterial())
+  mesh.castShadow = mesh.receiveShadow = true
+  const parts = Array.from({ length: 30 }, (_, i) => {
+    const o = mesh.clone()
+    o.position.set(i * 2, 0, 0)
+    root.add(o)
+    return o
+  })
+  const pass = new PreviewBatches()
+  root.updateMatrixWorld(true)
+  const paint = (read: (batch?: T.InstancedMesh) => void, gen = 0) =>
+    pass.paint(scene, root, gen, () => {
+      let item: T.InstancedMesh | undefined
+      scene.traverseVisible((o) => {
+        if (o instanceof T.InstancedMesh) item = o
+      })
+      read(item)
+    })
+  return { scene, pass, parts, root, paint }
+}
+
+it('keeps draw buffers separate from editable solids and disposes them after replacement', () => {
+  const { scene, pass, root, parts, paint } = layout()
+  const hidden = parts[0],
+    transparent = parts[1],
+    lens = parts[2]
+  hidden.visible = false
+  transparent.material = new T.MeshStandardMaterial({ transparent: true, opacity: 0.6 })
+  lens.material = new T.MeshPhysicalMaterial({ transmission: 0.8 })
+  let id: number | undefined
+  const dispose = vi.fn()
+  paint((draw) => {
+    expect(draw?.count).toBe(27)
+    expect(draw?.castShadow).toBe(true)
+    expect(draw?.receiveShadow).toBe(true)
+    expect(parts[3].visible).toBe(false)
+    expect(transparent.visible && lens.visible).toBe(true)
+    id = draw?.id
+    draw?.addEventListener('dispose', dispose)
+  })
+  expect(hidden.visible).toBe(false)
+  expect(parts[3].visible).toBe(true)
+  expect(scene.children).toEqual([root])
+  parts[3].position.z = 4
+  root.updateMatrixWorld(true)
+  paint((draw) => {
+    expect(draw?.id).toBe(id)
+    const m = new T.Matrix4()
+    draw!.getMatrixAt(0, m)
+    expect(m.equals(parts[3].matrixWorld)).toBe(true)
+  })
+  expect(dispose).not.toHaveBeenCalled()
+  for (const p of parts.slice(8)) p.visible = false
+  paint((draw) => expect(draw).toBeUndefined(), 1)
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(parts[8].visible).toBe(false)
+  pass.dispose()
+})
+
+it('preserves ordinary rendering for sheared poses and restores identity after an interrupted render', () => {
+  const { scene, pass, root, parts, paint } = layout()
+  const parent = new T.Group()
+  root.add(parent)
+  parent.add(parts[5])
+  parent.scale.set(2, 1, 1)
+  parts[5].rotation.z = 0.4
+  root.updateMatrixWorld(true)
+  paint((draw) => expect(draw).toBeUndefined())
+  expect(parts.every((p) => p.visible)).toBe(true)
+  parent.scale.set(2, 2, 1)
+  root.updateMatrixWorld(true)
+  expect(() =>
+    paint((draw) => {
+      expect(draw?.count).toBe(30)
+      throw Error('interrupted')
+    }),
+  ).toThrow('interrupted')
+  expect(scene.children).toEqual([root])
+  expect(parts.every((p) => p.visible)).toBe(true)
+  pass.dispose()
+})
+
+it('can reuse an identical immutable finish without linking the underlying documents', async () => {
+  const active = new SurfacePool(),
+    next = new SurfacePool()
+  const part = new T.Group(),
+    signal = new AbortController().signal
+  const copper = { color: '#c88358', roughness: 0.2, metalness: 0.8 }
+  const a = await active.bind('a', part, copper, signal, active)
+  const b = await active.bind('b', part, { ...copper }, signal, active)
+  expect(a.finish).toBe(b.finish)
+  const changed = await next.bind('a', part, { ...copper, roughness: 0.52 }, signal, active)
+  const retained = await next.bind('b', part, copper, signal, active)
+  active.dispose(next)
+  expect(changed.finish).not.toBe(retained.finish)
+  expect(retained.finish?.roughness).toBe(0.2)
+  expect(changed.finish?.roughness).toBe(0.52)
+  next.dispose()
+})

@@ -4,6 +4,8 @@ import { evaluate, type Transform, type Vec3, type SceneNode } from '../core'
 import { dragPose } from '../core/author'
 import { GroupTransform, roots, type PivotMode } from '../core/selection'
 import { assignPose } from './assembly'
+import { focusDepth } from './lens'
+import { PreviewBatches } from './batches'
 import type { Viewport } from './viewport'
 
 export type Tool = 'select' | 'translate' | 'rotate' | 'scale' | 'marquee' | 'pin'
@@ -113,6 +115,7 @@ export class Editing {
   private marquee?: HTMLDivElement
   private gizmo: TransformControls
   private halo = new Halo()
+  private batches = new PreviewBatches()
   private ray = new T.Raycaster()
   private down?: [number, number]
   private drag?: Drag
@@ -410,6 +413,7 @@ export class Editing {
   render() {
     this.sync()
     const { scene, renderer, model, rig } = this.view
+    focusDepth(rig.camera, model.root, rig.camera.position.distanceTo(rig.controls.target))
     if (this.shading !== 'studio') {
       model.root.traverseVisible((o) => {
         if (o instanceof T.Mesh) {
@@ -418,7 +422,8 @@ export class Editing {
         }
       })
     }
-    if (this.shading === 'studio') this.view.lights.render(rig.camera)
+    if (this.shading === 'studio')
+      this.batches.paint(scene, model.root, model.generation, () => this.view.lights.render(rig.camera))
     else renderer.render(scene, rig.camera)
     if (this.shading !== 'studio')
       model.root.traverseVisible((o) => {
@@ -437,6 +442,7 @@ export class Editing {
     this.grid.geometry.dispose()
     this.grid.material.dispose()
     this.halo.dispose()
+    this.batches.dispose()
     this.wire.dispose()
     this.normals.dispose()
   }

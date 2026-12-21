@@ -1,4 +1,12 @@
-import { OrthographicCamera, PerspectiveCamera, Vector3, type Box3 } from 'three'
+import {
+  InstancedMesh,
+  Mesh,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Vector3,
+  type Box3,
+  type Object3D,
+} from 'three'
 import type { Camera, Vec3 } from '../core/schema'
 
 export const presets = {
@@ -35,6 +43,42 @@ export function writeLens(cam: PerspectiveCamera | OrthographicCamera, c: Camera
   if (cam.position.x === target.x && cam.position.y === target.y)
     cam.up.set(0, cam.position.z > target.z ? 1 : -1, 0)
   cam.lookAt(target)
+}
+
+/** Reclaim perspective depth resolution on small trim. Tighten the historical
+ * near plane only in empty space. Project the closest box corner analytically
+ * for each current mesh, including rotated and sheared parent frames. */
+export function focusDepth(camera: PerspectiveCamera | OrthographicCamera, root: Object3D, distance: number) {
+  if (!(camera instanceof PerspectiveCamera)) return
+  const forward = camera.getWorldDirection(new Vector3())
+  const eye = forward.dot(camera.position)
+  const minimum = Math.max(0.001, distance) / 5000
+  let near = Math.min(distance / 100, camera.far / 2)
+  root.traverseVisible((o) => {
+    if (near <= minimum || !(o instanceof Mesh)) return
+    const geometry = o instanceof InstancedMesh ? o : o.geometry
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    const { min, max } = geometry.boundingBox!
+    const e = o.matrixWorld.elements
+    const { x, y, z } = forward
+    const a = x * e[0] + y * e[1] + z * e[2],
+      b = x * e[4] + y * e[5] + z * e[6],
+      c = x * e[8] + y * e[9] + z * e[10]
+    const depth =
+      x * e[12] +
+      y * e[13] +
+      z * e[14] -
+      eye +
+      a * (a >= 0 ? min.x : max.x) +
+      b * (b >= 0 ? min.y : max.y) +
+      c * (c >= 0 ? min.z : max.z)
+    near = Math.min(near, depth * 0.5)
+  })
+  near = Math.max(minimum, near)
+  if (near !== camera.near) {
+    camera.near = near
+    camera.updateProjectionMatrix()
+  }
 }
 
 /** Account for depth as well as silhouette. Each corner has to fit on both

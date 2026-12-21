@@ -16,6 +16,7 @@ import type { StereoPcm } from './audio'
 import { cloneAssembly } from './glb'
 import { assignPose } from './assembly'
 import { LightStage } from './lights'
+import { focusDepth } from './lens'
 import { Rig } from './rig'
 import { machined } from './finish'
 import type { Viewport } from './viewport'
@@ -212,6 +213,7 @@ export async function video(
       for (const [id, anchor] of anchors) assignPose(anchor, anchor.children[0], frame.transforms.get(id)!)
       camera.write(frame.camera, width / height)
       root.updateMatrixWorld(true)
+      focusDepth(camera.camera, root, camera.camera.position.distanceTo(camera.controls.target))
       if (!i) lights.update(doc.lighting, stageBox)
       lights.render(camera.camera)
       await source.add(i / fps, end - i / fps)

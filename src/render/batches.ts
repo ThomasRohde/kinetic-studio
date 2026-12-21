@@ -1,0 +1,96 @@
+import * as T from 'three'
+
+// The instance normal transform is exact only for perpendicular basis axes.
+// Use original meshes for sheared chains and reflected/degenerate transforms.
+function compatible(m: T.Matrix4) {
+  const a = m.elements
+  const x = a[0] ** 2 + a[1] ** 2 + a[2] ** 2,
+    y = a[4] ** 2 + a[5] ** 2 + a[6] ** 2,
+    z = a[8] ** 2 + a[9] ** 2 + a[10] ** 2
+  const xy = a[0] * a[4] + a[1] * a[5] + a[2] * a[6],
+    xz = a[0] * a[8] + a[1] * a[9] + a[2] * a[10],
+    yz = a[4] * a[8] + a[5] * a[9] + a[6] * a[10]
+  return (
+    xy * xy <= 1e-12 * x * y && xz * xz <= 1e-12 * x * z && yz * yz <= 1e-12 * y * z && m.determinant() > 0
+  )
+}
+
+/**
+ * A temporary drawing layer for repeated opaque parts. The assembly keeps
+ * every source mesh for picking, outlines, captures, physics and export.
+ * Visibility and hardware layer are restored before returning to the editor.
+ */
+export class PreviewBatches {
+  private generation = -1
+  private groups: { sources: T.Mesh[]; draw: T.InstancedMesh }[] = []
+  private layer = new T.Group()
+
+  private rebuild(model: T.Group, generation: number) {
+    this.dispose()
+    this.generation = generation
+    const bySurface = new Map<string, T.Mesh[]>()
+    model.traverseVisible((o) => {
+      if (
+        !(o instanceof T.Mesh) ||
+        o.children.length ||
+        o instanceof T.InstancedMesh ||
+        o instanceof T.SkinnedMesh ||
+        o.morphTargetInfluences
+      )
+        return
+      const m = o.material
+      if (
+        !(m instanceof T.MeshStandardMaterial) ||
+        m.transparent ||
+        (m instanceof T.MeshPhysicalMaterial && m.transmission > 0)
+      )
+        return
+      const key = [o.geometry.id, m.id, o.castShadow, o.receiveShadow].join('/')
+      const sources = bySurface.get(key)
+      if (sources) sources.push(o)
+      else bySurface.set(key, [o])
+    })
+    const groups = [...bySurface.values()].filter((s) => s.length >= 3)
+    // Avoid extra GPU programs and buffers for just a handful of fasteners.
+    if (groups.reduce((saved, s) => saved + s.length - 1, 0) < 24) return
+    for (const sources of groups) {
+      const first = sources[0]
+      const draw = new T.InstancedMesh(first.geometry, first.material, sources.length)
+      draw.castShadow = first.castShadow
+      draw.receiveShadow = first.receiveShadow
+      draw.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      this.layer.add(draw)
+      this.groups.push({ sources, draw })
+    }
+  }
+
+  paint(scene: T.Scene, root: T.Group, generation: number, render: () => void) {
+    if (generation !== this.generation) this.rebuild(root, generation)
+    if (!this.groups.length) return render()
+    try {
+      for (const { sources, draw } of this.groups) {
+        draw.visible = sources.every((s) => compatible(s.matrixWorld))
+        if (!draw.visible) continue
+        for (let i = 0; i < sources.length; i++) {
+          const source = sources[i]
+          draw.setMatrixAt(i, source.matrixWorld)
+          source.visible = false
+        }
+        draw.instanceMatrix.needsUpdate = true
+        draw.boundingSphere = null
+      }
+      scene.add(this.layer)
+      render()
+    } finally {
+      this.layer.removeFromParent()
+      for (const { sources, draw } of this.groups)
+        if (draw.visible) for (const source of sources) source.visible = true
+    }
+  }
+  dispose() {
+    for (const { draw } of this.groups) draw.dispose()
+    this.layer.clear()
+    this.groups = []
+    this.generation = -1
+  }
+}

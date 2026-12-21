@@ -119,6 +119,59 @@ test('Environment, lamp and glow agree on the canvas, worker still and decoded f
   }
   expect(errors).toEqual([])
 })
+test('Batched Aria matches independent images after a seek, a pick and a lighting change', async ({
+  page,
+}, info) => {
+  test.setTimeout(120000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 320))
+  })
+  const call = (name, args = {}) => page.webmcp.callTool(name, args)
+  await go(page, './?example=aria')
+  const { projectId, revision } = await call('scene_inspect')
+  const canvas = page.getByLabel('3D viewport')
+  const match = async (label) => {
+    const { width, height } = await canvas.boundingBox()
+    const result = await call('scene_capture', {
+      width: Math.round(width),
+      height: Math.round(height),
+      inline: true,
+    })
+    const encoded = Buffer.from(result.content.find((b) => b.type === 'image').data, 'base64')
+    const live = await canvas.screenshot()
+    const a = PNG.sync.read(encoded),
+      b = PNG.sync.read(live)
+    await writeFile(info.outputPath(label + '.png'), live)
+    expect([a.width, a.height]).toEqual([b.width, b.height])
+    // Compare the entire instrument, leaving the view controls and activity toast out.
+    const top = 4 * a.width * 100
+    const err = error(a.data.subarray(top), b.data.subarray(top))
+    expect(err, label + ' RGB and alpha error').toBeLessThan(4)
+  }
+  expect(await call('timeline_control', { projectId, revision, playing: false, time: 2.5 })).toMatchObject({
+    ok: true,
+  })
+  await match('brass')
+  await canvas.click()
+  await expect.poll(async () => (await call('scene_inspect')).selectedCount).toBe(1)
+  await canvas.click({ position: { x: 31, y: 145 } })
+  await expect.poll(async () => (await call('scene_inspect')).selectedCount).toBe(0)
+  expect(
+    await call('scene_apply', {
+      projectId,
+      revision,
+      commands: [
+        { op: 'lighting', patch: { environment: 'darkRim' } },
+        { op: 'visibility', mode: 'hide', ids: ['key-01', 'key-02'] },
+      ],
+    }),
+  ).toMatchObject({ ok: true })
+  await match('rim')
+  expect(errors).toEqual([])
+})
+
 test('real first run, project menu and rendered example regressions', async ({ page }, info) => {
   test.setTimeout(180000)
   const errors = []
