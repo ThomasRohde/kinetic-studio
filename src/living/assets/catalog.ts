@@ -190,7 +190,7 @@ export const catalog = [
     'ToyCar',
     'Toy car',
     'Guido Odendahl and Eric Chadwick',
-    'Miniature vehicle scene · clearcoat and transmission · static',
+    'Static toy car, 38.38 mm long · dimensions include the draped display',
     'Vehicle',
     'Realistic',
     'CC0-1.0',

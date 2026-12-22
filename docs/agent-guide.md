@@ -14,7 +14,7 @@ For a recognizable object, person, animal, vehicle, plant or environment, look f
 4. **Adapt the best fit.** Reuse the project asset or import a reviewed candidate once. Use its recommended scale, orient and ground the instance, select the clip and adapt finishes. Inspect the result, including contacts when relevant. Check `detail:"rights"` for the intended delivery. Preserve source evidence and credits.
 5. **Use procedural geometry where it matters.** Construct a new shape if no suitable asset fits, exact dimensions, editable parameters or procedural control require it, or the user requests original work. State the reason. A vehicle body can be reused while a precision mounting plate remains parametric.
 
-For example, “Put a small walking deer without antlers in the clearing” calls for comparing the Deer and Stag previews. “Make a 24-tooth module 2 spur gear with a 10 mm bore” calls for a dimensioned gear after checking for a compatible definition.
+For example, “Put a small walking deer without antlers in the clearing” calls for comparing the Deer and Stag previews. “Make a 24-tooth module 2 spur gear with a 10 mm bore” calls for a dimensioned gear after checking for a compatible definition. See the [native session results](living-native.md#discovery-before-construction).
 
 ## A large machine in six passes
 

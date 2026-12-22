@@ -122,3 +122,29 @@ The following operations were performed on that separate working copy in the Cod
 The received originals were independently copied and verified. In chronological order the cleared study is 1265021 bytes, SHA-256 a4b1080d74085998f55ef37f5ed8e1464b9d7274d1053d51f70ba4c141cde001. The undo state is 1264968 bytes, SHA-256 56d8961757aa06c3e44687b2ec8b8d165a23a05d943d88f2dd83fa8ddaee66d8. The temporary server was stopped. Both files and images remain private.
 
 Separate offline Chrome profiles reopened both and captured identical lenses at time zero. [compare-planting.mjs](../scripts/production/compare-planting.mjs) checked every original centre against the circle, every surviving ID, species, variant, position, scale, angle and slope quaternion, then repeated both generations. All 54081 survivors matched exactly. No unexplained removals or additions. The 650 × 366 track crop had zero changed pixels and the clearing changed 66816. This verifies centre filtering and reproducibility. The method does not certify geometric clearance of every leaf against machine parts.
+
+## Discovery before construction
+
+On 22 December 2026 a single agent used the in-app browser's native WebMCP interface on three separate local origins running the 2.4.1-compatible production build at `9d5a033`. Each session fetched its own tools. The following requests guided the trials. The agent implementing the change also performed the trials. They verify the available guidance, call order and results. They cannot measure how often independent agents will follow the guidance.
+
+Each trial began with the default `studio_describe`, followed by `scene_inspect` for `assets`, `assemblies`, `tree` and `catalog` before any import or geometry edit. All 18 tools remained available. Searches included the pinned provider check. Placement used a dry run and then a stamped commit.
+
+### Two walking deer
+
+> Put a small walking deer without antlers in the scene. Add a second one beside it, half a stride behind.
+
+The starter project held 217 nodes, three unrelated assembly definitions and no registered assets. Searching for “walking deer” and then “deer” returned Stag and Deer. Inline previews at 0.4 s showed the antlers on Stag. Both have a 1.167 s walk and CC0 terms. Deer fit the request at 2,098 triangles and 953,876 decoded bytes compared with 3,670 and 1,149,008 for Stag.
+
+One `asset_import` registered Deer at r1. Two instances at scale 0.256 shared its ID with offsets 0 and 0.5833 s at r2. Asset inspection confirmed two uses. A native capture at 0.1 and 0.5 s showed the different poses. The game rights check returned zero issues. Undo restored the initial node and asset counts.
+
+### Editable gear
+
+> Make a 24-tooth spur gear with module 2, a 10 mm bore and an 8 mm face. I need to change the tooth count later.
+
+In a new empty project the gear search returned no candidate or review link. The editable tooth count justified using the native gear primitive. The first commit created one solid with the four requested parameters. Node inspection confirmed the values, a capture showed the drilled gear and `scene_validate` reported 1,280 triangles with zero warnings and zero invalid solids.
+
+### Toy car
+
+> Put a little toy car in the scene, about 80 mm across. Keep its original paint.
+
+The empty project had no matching model. A live search found ToyCar. The preview showed a green car and a draped red display. The complete 73.96 mm scene includes the fabric. The car body measures about 38.38 mm long at source scale. A separate query for “chairs” returned two review links and zero import keys. The car imported at r1 and was placed at twice its source scale at r2. A capture verified the green finish and fabric. Inspection confirmed one use, 108,936 triangles and zero game rights issues.
