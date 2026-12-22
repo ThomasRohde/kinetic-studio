@@ -105,7 +105,7 @@ const cut = (a: number, b: number) => b - a <= Math.max(1.00001e-6, b * 2 ** -21
  * authored time. A glTF player seeking the exact cut would still see a
  * blend with the outgoing shot. Bias forward cuts one representable time
  * earlier when necessary, and returning steps later. Never merge keys. */
-function alignCuts(doc: SceneDocument, rows: Row[]) {
+function alignCuts(doc: SceneDocument, rows: Row[], start = 0) {
   const cuts = new Map<number, 1 | -1>()
   for (const m of doc.motions)
     if (m.kind === 'keys')
@@ -126,10 +126,11 @@ function alignCuts(doc: SceneDocument, rows: Row[]) {
     const row = rows[i],
       side = cuts.get(row.t)
     if (!side) continue
-    f[0] = row.t
-    if (side * (f[0] - row.t) >= 0) continue
+    f[0] = row.t - start
+    if (side * (f[0] - (row.t - start)) >= 0) continue
     bits[0] += side
-    if (f[0] > Math.fround(rows[i - 1].t) && f[0] < Math.fround(rows[i + 1].t)) row.keyTime = f[0]
+    if (f[0] > Math.fround(rows[i - 1].t - start) && f[0] < Math.fround(rows[i + 1].t - start))
+      row.keyTime = f[0]
   }
 }
 
@@ -142,8 +143,12 @@ export async function sampleTake(
   legacy = false,
 ): Promise<Take> {
   const { signal, progress, explode } = context
-  const grid = await sampleTimes(doc, signal, scope)
-  const { duration, loop } = doc.timeline
+  const start = options.start ?? 0,
+    end = options.end ?? doc.timeline.duration
+  const grid = await sampleTimes(doc, signal, scope, start, end)
+  const duration = end - start,
+    loop = doc.timeline.loop
+  const range = doc.timeline.loopRange
   const ids = [...scope.targets].sort()
   const turns = turningNodes(scope.sparse)
   const camera = new T.PerspectiveCamera()
@@ -224,7 +229,7 @@ export async function sampleTake(
     )
   }
 
-  const rows = [evaluateRow(0)]
+  const rows = [evaluateRow(start)]
   // Cache probes during subdivision. Quarter points catch symmetric cubic
   // easing and reversals that happen to land on the endpoint chord at 1/2.
   function append(a: Row, b: Row, mid?: Row) {
@@ -246,7 +251,7 @@ export async function sampleTake(
     append(rows[rows.length - 1], evaluateRow(grid[i]))
     if (performance.now() - last > 16) {
       progress?.(
-        0.08 + (grid[i] / duration) * 0.26,
+        0.08 + ((grid[i] - start) / duration) * 0.26,
         'Sampling moving frames · ' + rows.length.toLocaleString('en-US'),
       )
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -254,7 +259,8 @@ export async function sampleTake(
       last = performance.now()
     }
   }
-  alignCuts(scope.sparse, rows)
+  alignCuts(scope.sparse, rows, start)
+  if (start) for (const row of rows) row.t -= start
   const channels: Track[] = []
   // Preserve 2.2's exact grid translations on the traditional GLB path.
   // New constraint outputs can have hundreds of moving links, so use the
@@ -302,7 +308,8 @@ export async function sampleTake(
     duration,
     fps: options.fps,
     loop,
-    loopRange: doc.timeline.loopRange,
+    loopRange: range && range[0] >= start && range[1] <= end ? [range[0] - start, range[1] - start] : null,
+    sourceStart: start || undefined,
     aspect: options.aspect,
     lens: (variable ? rows : [rows[0]]).map(({ t, keyTime, lens }) => [keyTime ?? Math.fround(t), ...lens]),
   }

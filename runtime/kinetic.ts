@@ -45,6 +45,8 @@ export function disposeGlb(asset: GLTF) {
     textures = new Set<T.Texture>()
   asset.scene.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
+    if (o instanceof T.InstancedMesh) o.dispose()
+    if (o instanceof T.SkinnedMesh) o.skeleton.dispose()
     geometries.add(o.geometry)
     for (const m of [o.material].flat()) materials.add(m)
   })
@@ -115,7 +117,8 @@ export function indexAsset(asset: GLTF) {
   const surfaces: Surface[] = []
   let camera: T.Camera | undefined
   asset.scene.traverse((o) => {
-    const { kineticId, kineticOrigin, kineticCamera, sourceRanges, kineticShadows } = o.userData
+    const { kineticId, kineticOrigin, kineticCamera } = o.userData
+    let { sourceRanges, kineticShadows } = o.userData
     if (kineticId) {
       if (!parts.has(kineticId) || anchors.has(kineticId)) throw Error('Unknown or duplicate motion frame.')
       anchors.set(kineticId, o)
@@ -127,6 +130,15 @@ export function indexAsset(asset: GLTF) {
     }
     if (kineticCamera && o instanceof T.Camera) camera = o
     if (!(o instanceof T.Mesh)) return
+    // GLTFLoader can split a multi-primitive actor node into a group of
+    // meshes. Each such child belongs to exactly one source occurrence.
+    if (!sourceRanges && o.parent?.userData.kineticControl && o.parent.userData.sourceRanges?.length === 1) {
+      const inherited = o.parent.userData.sourceRanges[0]
+      const n = o.geometry.attributes.position.count
+      sourceRanges = o.userData.sourceRanges = [[inherited[0], 0, n, 0, (o.geometry.index?.count ?? n) / 3]]
+      kineticShadows = o.parent.userData.kineticShadows
+    }
+    if (o instanceof T.SkinnedMesh) o.frustumCulled = false
     if (
       !Array.isArray(sourceRanges) ||
       !sourceRanges.every((r) => validRange(o.geometry, r) && parts.has(r[0]))
@@ -243,7 +255,14 @@ export function partBounds(rig: Rig, ids?: Set<string>) {
     point = new T.Vector3()
   for (const { mesh, geometry: g, ranges } of rig.surfaces) {
     if (!mesh.visible) continue
-    if (!ids && mesh.geometry === g) {
+    if (mesh instanceof T.InstancedMesh) {
+      if (!ids || ranges.some((r) => ids.has(r[0]))) {
+        if (!mesh.boundingBox) mesh.computeBoundingBox()
+        bounds.union(mesh.boundingBox!.clone().applyMatrix4(mesh.matrixWorld))
+      }
+      continue
+    }
+    if (!(mesh instanceof T.SkinnedMesh) && !mesh.morphTargetInfluences && !ids && mesh.geometry === g) {
       if (!g.boundingBox) g.computeBoundingBox()
       bounds.union(g.boundingBox!.clone().applyMatrix4(mesh.matrixWorld))
       continue
@@ -253,9 +272,7 @@ export function partBounds(rig: Rig, ids?: Set<string>) {
       : (mesh.userData.sourceRanges as SourceRange[])) {
       if (ids && !ids.has(id)) continue
       for (let i = first; i < first + count; i++)
-        bounds.expandByPoint(
-          point.fromBufferAttribute(g.attributes.position, i).applyMatrix4(mesh.matrixWorld),
-        )
+        bounds.expandByPoint(mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld))
     }
   }
   return bounds
@@ -265,12 +282,56 @@ export function partBounds(rig: Rig, ids?: Set<string>) {
  * change. Updating its conservative outline then costs one box per draw,
  * even for a million-vertex subtree. Frame-to-fit still uses partBounds. */
 export function trackBounds(rig: Rig, ids: Set<string>) {
-  const boxes: { mesh: T.Mesh; local: T.Box3 }[] = []
+  const boxes: { mesh: T.Object3D; local: T.Box3 }[] = []
   const point = new T.Vector3(),
     posed = new T.Box3()
   for (const { mesh, geometry: g } of rig.surfaces) {
     if (!mesh.visible) continue
     const local = new T.Box3()
+    const ranges = mesh.userData.sourceRanges as SourceRange[]
+    if (!ranges.some((row) => ids.has(row[0]))) continue
+    if (mesh instanceof T.InstancedMesh) {
+      if (!mesh.boundingBox) mesh.computeBoundingBox()
+      boxes.push({ mesh, local: mesh.boundingBox! })
+      continue
+    }
+    if (mesh instanceof T.SkinnedMesh) {
+      // A weighted vertex lies inside the union AABB of its influencing
+      // bone boxes. Refresh only those boxes that have nonzero weights.
+      const bins = mesh.skeleton.bones.map(() => new T.Box3())
+      const { skinIndex: index, skinWeight: weight, position } = g.attributes
+      const morphs = g.morphAttributes.position ?? []
+      const v = new T.Vector3(),
+        low = new T.Vector3(),
+        high = new T.Vector3()
+      for (let i = 0; i < position.count; i++) {
+        point.fromBufferAttribute(position, i)
+        low.copy(point)
+        high.copy(point)
+        for (const target of morphs) {
+          v.fromBufferAttribute(target, i)
+          if (!g.morphTargetsRelative) v.sub(point)
+          low.x += Math.min(0, v.x)
+          low.y += Math.min(0, v.y)
+          low.z += Math.min(0, v.z)
+          high.x += Math.max(0, v.x)
+          high.y += Math.max(0, v.y)
+          high.z += Math.max(0, v.z)
+        }
+        for (let j = 0; j < 4; j++)
+          if (weight.getComponent(i, j) > 0) {
+            const box = bins[index.getComponent(i, j)]
+            box.expandByPoint(low)
+            box.expandByPoint(high)
+          }
+      }
+      bins.forEach((box, i) => {
+        if (box.isEmpty()) return
+        box.applyMatrix4(mesh.skeleton.boneInverses[i].clone().multiply(mesh.bindMatrix))
+        boxes.push({ mesh: mesh.skeleton.bones[i], local: box })
+      })
+      continue
+    }
     for (const [id, first, count] of mesh.userData.sourceRanges as SourceRange[]) {
       if (!ids.has(id)) continue
       for (let i = first; i < first + count; i++)

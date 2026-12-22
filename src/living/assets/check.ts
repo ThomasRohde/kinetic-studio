@@ -96,7 +96,21 @@ export function clean(json: unknown) {
     ...array(d.buffers, MODEL_MAX_FILES, 'buffers', true),
     ...array(d.images, MODEL_MAX_TEXTURES, 'images'),
   ])
-  array(d.nodes, MODEL_MAX_NODES, 'nodes', true)
+  for (const node of array(d.nodes, MODEL_MAX_NODES, 'nodes', true)) {
+    // A downstream GLB may disambiguate repeated joint names. Keep the
+    // original label for rig mapping, never the incoming binding or index.
+    const alias = node?.extras?.sourceName,
+      index = node?.extras?.sourceIndex
+    if (
+      typeof alias === 'string' &&
+      alias.length <= 128 &&
+      alias.trim() &&
+      Number.isSafeInteger(index) &&
+      index >= 0 &&
+      index < MODEL_MAX_NODES
+    )
+      node.name = label(alias, node.name)
+  }
   array(d.materials, MODEL_MAX_MATERIALS, 'materials')
   array(d.scenes, MODEL_MAX_SCENES, 'scenes', true)
   for (const s of array(d.skins, MODEL_MAX_BONES, 'skins'))

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { actorTracks } from './deformation'
 import { rotation, type Rig } from './kinetic'
 import type { MotionFile, Property, Timing, Trs } from './format'
 
@@ -19,7 +20,7 @@ export async function readMotion(file: Blob): Promise<MotionFile> {
   }
   if (
     motion?.format !== 'kinetic-clip' ||
-    motion.version !== 1 ||
+    ![1, 2].includes(motion.version) ||
     !Array.isArray(motion.channels) ||
     !motion.channels.every(
       (ch: unknown) => typeof ch === 'object' && ch && 'values' in ch && Array.isArray(ch.values),
@@ -36,7 +37,7 @@ export type Playable = { clip: T.AnimationClip; timing: Timing }
 export function bindMotion(rig: Rig, file: MotionFile): Playable {
   if (
     file?.format !== 'kinetic-clip' ||
-    file.version !== 1 ||
+    ![1, 2].includes(file.version) ||
     file.frame !== rig.model.frame ||
     file.camera !== rig.model.camera ||
     !Array.isArray(file.parts) ||
@@ -75,7 +76,8 @@ export function bindMotion(rig: Rig, file: MotionFile): Playable {
         : new T.VectorKeyframeTrack(name, times, data),
     )
   }
-  if (!file.channels.length || file.channels.length > 36003) throw Error('Invalid number of motion channels.')
+  if ((!file.channels.length && file.version === 1) || file.channels.length > 36003)
+    throw Error('Invalid number of motion channels.')
   let total = 0
   for (const row of file.channels) {
     if (!row || typeof row.id !== 'string' || !['position', 'quaternion', 'scale'].includes(row.property))
@@ -140,23 +142,65 @@ export function bindMotion(rig: Rig, file: MotionFile): Playable {
     hold('$camera', 'position', file.view.position)
     hold('$camera', 'quaternion', file.view.quaternion)
   }
+  if (file.version === 2) {
+    if (!file.deformation) throw Error('Missing articulated animation.')
+    for (const t of actorTracks(rig.asset.scene, file.deformation, end)) tracks.push(t)
+  } else if (file.deformation) throw Error('Unexpected shape tracks in a rigid clip.')
   return { clip: new T.AnimationClip(file.timing.name, end, tracks), timing: file.timing }
 }
 
 export class Player {
   readonly mixer: T.AnimationMixer
   private action?: T.AnimationAction
+  private outgoing?: { action: T.AnimationAction; start: number; duration: number }
+  private initial?: Playable
   current?: Playable
   constructor(readonly rig: Rig) {
     this.mixer = new T.AnimationMixer(rig.asset.scene)
+    const clip = rig.asset.animations[0],
+      timing = rig.model.timing
+    if (clip && timing) {
+      // Imported tracks use names and added clips use UUIDs. Normalize
+      // once so two actions really share a binding during a crossfade.
+      const entries = new Map<string, T.Object3D>()
+      rig.asset.scene.traverse((o) => {
+        if (o.name) entries.set(o.name, o)
+      })
+      for (const row of clip.tracks) {
+        const i = row.name.lastIndexOf('.')
+        const o = entries.get(row.name.slice(0, i))
+        if (o) row.name = o.uuid + row.name.slice(i)
+      }
+      this.initial = { clip, timing }
+    }
     this.use(this.base())
   }
   base(): Playable | undefined {
-    const clip = this.rig.asset.animations[0],
-      timing = this.rig.model.timing
-    return clip && timing ? { clip, timing } : undefined
+    return this.initial
+  }
+  private endBlend() {
+    const out = this.outgoing
+    if (out) {
+      out.action.stop()
+      this.mixer.uncacheClip(out.action.getClip())
+      this.outgoing = undefined
+      this.action?.setEffectiveWeight(1)
+    }
+  }
+  blend(next: Playable, duration = 0.32) {
+    this.endBlend()
+    if (!this.action || this.current?.clip === next.clip || duration <= 0) return this.use(next)
+    this.outgoing = {
+      action: this.action,
+      start: this.action.time,
+      duration: Math.min(duration, next.timing.duration),
+    }
+    this.current = next
+    this.action = this.mixer.clipAction(next.clip).reset().setLoop(T.LoopOnce, 1).setEffectiveWeight(0).play()
+    this.action.clampWhenFinished = true
   }
   use(next?: Playable) {
+    this.endBlend()
     if (this.current) {
       this.mixer.stopAllAction()
       this.mixer.uncacheClip(this.current.clip)
@@ -169,6 +213,15 @@ export class Player {
     if (this.action) {
       this.action.paused = false
       this.action.time = T.MathUtils.clamp(time, 0, this.action.getClip().duration)
+      if (this.outgoing) {
+        const { action, start, duration } = this.outgoing
+        const u = Math.min(1, this.action.time / duration)
+        const alpha = u * u * (3 - 2 * u)
+        action.time = Math.min(action.getClip().duration, start + this.action.time)
+        action.setEffectiveWeight(1 - alpha)
+        this.action.setEffectiveWeight(alpha)
+        if (u >= 1) this.endBlend()
+      }
       this.mixer.update(0)
     }
     this.rig.asset.scene.updateMatrixWorld(true)

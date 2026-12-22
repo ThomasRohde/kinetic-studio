@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { ActorControls } from './actors'
+import { attachPanel, crossfade, panelEvents, releaseManual, samplePanel } from './panel'
 import { collect, example, levels, type Files, type Level } from './files'
 import { Viewport } from './viewport'
 import { bindMotion, followCamera, Player, type Playable } from './motion'
@@ -43,6 +45,7 @@ type Active = {
   level: Level
   rig: Rig
   player: Player
+  live: ActorControls
   list: Playable[]
   radius: number
   loadMs: number
@@ -194,6 +197,7 @@ function search() {
 }
 
 function start(value: boolean) {
+  if (value) releaseManual()
   playing = value && !!active?.player.current
   if (playing && time >= Number(seek.max)) time = 0
   last = 0
@@ -203,7 +207,9 @@ function start(value: boolean) {
 function trigger(index: number, auto: boolean) {
   if (!active) return
   const next = active.list[index]
-  active.player.use(next)
+  active.live.restore()
+  if (next && crossfade()) active.player.blend(next)
+  else active.player.use(next)
   time = 0
   repeat = next?.timing.loop ?? false
   start(auto)
@@ -212,7 +218,8 @@ function trigger(index: number, auto: boolean) {
 function clipList(rig: Rig, player: Player, files: Files) {
   const base = player.base()
   const list = base ? [base] : []
-  for (const file of files.clips) list.push(bindMotion(rig, file))
+  for (const file of files.clips)
+    if (!(rig.model.level === 'collision' && file.deformation)) list.push(bindMotion(rig, file))
   return list
 }
 
@@ -265,6 +272,7 @@ function stats() {
 
 function release(asset: Active) {
   if (hidden.size) setVisible(asset.rig, () => true)
+  asset.live.dispose()
   asset.player.dispose()
   disposeGlb(asset.rig.asset)
 }
@@ -277,7 +285,13 @@ async function install(files: Files, signal: AbortSignal, level?: Level) {
       throw Error('Open the model again to replace the current clips.')
     const next = { ...active.files, clips: [...active.files.clips, ...files.clips] }
     if (
-      next.clips.reduce((n, f) => n + f.channels.reduce((sum, c) => sum + c.values.length, 0), 0) > 12000000
+      next.clips.reduce(
+        (n, f) =>
+          n +
+          f.channels.reduce((sum, c) => sum + c.values.length, 0) +
+          (f.deformation?.curves.reduce((s, c) => s + (c.values.length * 3) / 16, 0) ?? 0),
+        0,
+      ) > 12000000
     )
       throw Error('Too many clip values in memory. Open the model again and add a smaller clip.')
     const list = clipList(active.rig, active.player, next)
@@ -304,8 +318,10 @@ async function install(files: Files, signal: AbortSignal, level?: Level) {
     const bounds = partBounds(rig)
     if (bounds.isEmpty()) throw Error('The model has no visible surfaces.')
     const socketId = previous ? socket.value : ''
+    const live = new ActorControls(rig)
     if (active) release(active)
     active = {
+      live,
       rig,
       files,
       level: variant,
@@ -314,6 +330,7 @@ async function install(files: Files, signal: AbortSignal, level?: Level) {
       loadMs: performance.now() - startTime,
       radius: Math.max(bounds.getSize(new T.Vector3()).length() / 2, 1e-5),
     }
+    attachPanel(live)
     names(list, index)
     socket.replaceChildren(new Option(rig.model.sockets.length ? 'Choose a socket' : 'No sockets', ''))
     for (const s of rig.model.sockets) socket.add(new Option(s.name ?? s.id, s.id))
@@ -409,7 +426,9 @@ function render(now: number) {
       }
     }
   }
+  active.live.restore()
   player.seek(time)
+  samplePanel(active.live, time, timing)
   frame.visible = !!selected && !hidden.has(selected)
   if (frame.visible) {
     outline?.(frame.box)
@@ -461,6 +480,15 @@ function render(now: number) {
 }
 
 function events() {
+  panelEvents(
+    () => active?.live,
+    invalidate,
+    (id) => {
+      start(false)
+      choose(id)
+      fit(subtree(active!.rig, [id]))
+    },
+  )
   button('open').onclick = () => input.click()
   button('example').onclick = () => void load(example)
   input.onchange = () => {
@@ -512,6 +540,7 @@ function events() {
   }
   button('reset').onclick = () => fit()
   seek.oninput = () => {
+    releaseManual()
     time = Number(seek.value)
     last = 0
     invalidate()

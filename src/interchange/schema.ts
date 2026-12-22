@@ -42,6 +42,8 @@ export const gameOptionsSchema = z.strictObject({
   aspect: z.number().min(0.1).max(10).optional(),
   fps: z.number().int().min(1).max(240).optional(),
   clipName: label.optional(),
+  start: z.number().min(0).max(86400).optional(),
+  end: z.number().min(0).max(86400).optional(),
   // Tolerances for fitting the *sampled* transform channels. Zero disables
   // simplification on that channel. Output uses glTF float32 precision.
   translationMm: z.number().min(0).max(1000).optional(),

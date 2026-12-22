@@ -490,3 +490,22 @@ footer {
     width: 24px;
   }
 }
+
+#living select {
+  width: 64%;
+  min-width: 0;
+}
+#living input[type='range'] {
+  width: 60%;
+  accent-color: #7fefd4;
+}
+#living #machine,
+#living #windPanel {
+  display: grid;
+  gap: 8px;
+}
+#event,
+#response {
+  color: #7fefd4;
+  font-variant-numeric: tabular-nums;
+}

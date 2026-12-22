@@ -123,22 +123,34 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   const warnings: string[] = []
   if (!globalThis.crypto?.subtle)
     issues.push('Model fingerprints need a secure context. Open Studio on HTTPS or localhost.')
-  const { duration } = doc.timeline
+  const start = options.start ?? 0,
+    end = options.end ?? doc.timeline.duration,
+    duration = end - start
+  if (duration < 0.001 || end > doc.timeline.duration)
+    issues.push('Set clip In and Out to a positive interval within the timeline.')
+  if (profile === 'static' && (options.start !== undefined || options.end !== undefined))
+    issues.push('A static GLB uses the playhead. Remove the clip range.')
   const clip = profile === 'clip'
   const bundle = profile === 'bundle'
   const collision = profile === 'collision'
   const batched = profile === 'runtime' || profile === 'static' || bundle
   const living = doc.nodes.filter((n) => n.living && scope.visible.has(n.id))
-  const animate = living.some(
-    (n) =>
-      n.living?.kind !== 'terrain' &&
-      n.living?.kind !== 'tree' &&
-      (n.living?.kind !== 'model' || n.living.options.clip !== -1),
-  )
+  const animate = living.some((n) => {
+    const r = n.living!
+    if (r.kind === 'model') {
+      const a = doc.assets?.find((a) => a.id === r.options.assetId)
+      return !!(
+        r.options.retarget ||
+        r.options.traverse ||
+        (a && 'model' in a && a.model.clips.length && r.options.clip !== -1 && r.options.speed !== 0)
+      )
+    }
+    return r.kind !== 'terrain' && r.kind !== 'tree'
+  })
   if (living.length) {
     if (clip)
-      issues.push(
-        'Rigid motion files cannot store a skeleton. Export an animated GLB and use the embedded animation on a matching rig.',
+      warnings.push(
+        'Requires the matching 2.4 rig, hierarchy, wardrobe and source assets. Bone and shape channels use a Kinetic motion file. No model geometry is included.',
       )
     warnings.push(
       'Living surfaces use sampled joint transforms and morph weights. Wind uses the Studio runtime. Other viewers show still foliage. Instanced plants require EXT_mesh_gpu_instancing.',
@@ -173,7 +185,7 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   if (animated) {
     samples = Math.ceil(duration * rate) + 1
     try {
-      samples = initialGrid(scope).length
+      samples = initialGrid(scope, start, end).length
     } catch (e) {
       issues.push((e as Error).message)
     }
@@ -239,10 +251,56 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
       'Adaptive refinement may exceed 2 million target samples. Lower fps or shorten the animation if needed.',
     )
   const nodeSamples = animated ? scope.targets.size * samples : 0
-  const records = 320 * visible
+  // Evaluate the uniform skeletal clock separately from adaptive rigid motion.
+  // Reserve TRS plus morph weights for all controls. The recorder actually
+  // allocates on first change only. Imported knots may increase the grid.
+  const actors = {
+    occurrences: 0,
+    controls: 0,
+    bones: 0,
+    draws: 0,
+    triangles: 0,
+    bytes: 0,
+    weights: 0,
+    images: 0,
+  }
+  for (const s of source?.living ?? []) {
+    const b = s.budget
+    if (!b || s.hidden) continue
+    actors.occurrences++
+    actors.bones += b.bones
+    actors.draws += b.draws
+    actors.triangles += b.triangles
+    actors.bytes += b.meshes
+    actors.images += b.surfaces
+    if (!['tree', 'terrain'].includes(s.recipe.kind)) {
+      actors.controls += b.nodes
+      actors.weights += b.morphs
+    }
+  }
+  const grid = animated && actors.controls && !collision ? Math.max(1, Math.ceil(duration * fps) + 1) : 0
+  const jointSamples = grid * actors.controls
+  const potential = Math.round(4 * grid * (10 * actors.controls + actors.weights))
+  const rigBytes = Math.min(96 * MiB, potential)
+  if (jointSamples > 6_000_000 || grid > 36_001)
+    issues.push(
+      'The selected rig interval exceeds six million control samples or 36,001 clock ticks. Shorten it or export fewer actors.',
+    )
+  if (potential > 96 * MiB)
+    warnings.push(
+      'All controls changing would exceed 96 MiB of rig keys. Constant channels cost no keys. The recorder stops at the limit.',
+    )
+  const records = 320 * (visible + actors.controls)
   const { base: poseBytes, maxKeyBytes, maxPoseBytes } = motionCost(scope, animated ? samples : 0)
-  const glb = records + (batched ? expanded + expandedTangents : geometry + tangents) + images + poseBytes
-  const clipBytes = records + poseBytes * 4
+  const glb =
+    records +
+    (batched ? expanded + expandedTangents : geometry + tangents) +
+    images +
+    poseBytes +
+    actors.bytes +
+    actors.images +
+    rigBytes
+  const clipBytes = records + poseBytes * 4 + (rigBytes * 4) / 3
   const proxyBytes =
     records + solids * 400 + poseBytes + (['mesh', 'hull'].includes(options.collision) ? expanded : 0)
   const outputBytes = Math.round(
@@ -251,6 +309,9 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   const memoryBytes = Math.round(
     geometry +
       images * 2 +
+      actors.bytes +
+      actors.images +
+      rigBytes +
       nodeSamples * 92 +
       Math.max(glb, clipBytes) * 2 +
       outputBytes +
@@ -282,6 +343,7 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
     solids,
     sourceTriangles,
     sourceDraws,
+    living: { ...actors, grid, jointSamples, rigBytes },
     strategy: animated
       ? 'Uniform grid plus keys, reversals, cuts and physics ticks. Adaptive refinement for angular travel and interpolation error.'
       : 'Capture one evaluated pose.',
@@ -298,9 +360,16 @@ export function gamePreflight(
   const options = settings(doc, input)
   const scope = motionScope(doc, options.fps, explode)
   try {
-    return inspectPlan(doc, options, scope, options.profile === 'clip' ? undefined : snapshot(model))
+    return inspectPlan(doc, options, scope, gameSource(model, options))
   } catch (error) {
     const estimate = inspectPlan(doc, options, scope)
     return { ...estimate, feasible: false, issues: [(error as Error).message] }
   }
+}
+
+/** A motion-only file needs the living source for sampling but no CAD
+ * geometry, contact textures or rigid vertex buffers. */
+export function gameSource(model: Assembly, options: Settings) {
+  if (options.profile !== 'clip') return snapshot(model)
+  if (model.cast?.size) return snapshot(model, new Set(model.cast.keys()))
 }

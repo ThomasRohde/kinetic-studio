@@ -1,3 +1,5 @@
+import { shapeOf } from '../living/channels'
+import type { Deformation } from '../../runtime/format'
 import type { SceneDocument } from '../core/schema'
 import { geometryKey } from '../geometry/source'
 import type { Model, Part } from '../../runtime/format'
@@ -42,7 +44,7 @@ export async function metadata(
       n.rotation,
       n.scale,
       n.pivot,
-      n.geometry ? geometryKey(n.geometry) : (n.living ?? null),
+      n.geometry ? geometryKey(n.geometry) : shapeOf(doc, n.living),
     ])
   const bytes = new TextEncoder().encode(JSON.stringify(descriptors))
   const digest = await crypto.subtle.digest('SHA-256', bytes)
@@ -87,11 +89,25 @@ export const clipLimit = 128 * MiB
 
 /** Serialize one typed channel at a time. Never inflate the complete sample
  * matrix into JavaScript arrays or require one contiguous JSON string. */
-export function writeClip(model: Model, take: Take, signal: AbortSignal) {
+export function writeClip(
+  model: Model,
+  take: Take,
+  signal: AbortSignal,
+  deformation?: Deformation,
+  kineticLiving?: unknown,
+) {
   const header =
-    JSON.stringify({ ...model, format: 'kinetic-clip', timing: take.timing }).slice(0, -1) + ',"channels":['
+    JSON.stringify({
+      ...model,
+      format: 'kinetic-clip',
+      timing: take.timing,
+      version: deformation ? 2 : 1,
+      deformation,
+      kineticLiving,
+    }).slice(0, -1) + ',"channels":['
   const chunks: BlobPart[] = [header]
   let size = new TextEncoder().encode(header).byteLength
+  if (size + 2 > clipLimit) throw Error('Clip exceeds 128 MiB of JSON. Select a shorter interval.')
   for (const [i, c] of take.channels.entries()) {
     signal.throwIfAborted()
     const text =

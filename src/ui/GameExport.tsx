@@ -244,6 +244,26 @@ export function GameEstimate({ estimate: e }: { estimate: GamePreflight }) {
           <dt>Animated</dt>
           <dd>{count(e.animatedNodes)}</dd>
         </div>
+        {!!e.living.occurrences && (
+          <>
+            <div>
+              <dt>Rig controls</dt>
+              <dd>{count(e.living.controls)}</dd>
+            </div>
+            <div>
+              <dt>Bones</dt>
+              <dd>{count(e.living.bones)}</dd>
+            </div>
+            <div>
+              <dt>Living draws</dt>
+              <dd>{count(e.living.draws)}</dd>
+            </div>
+            <div>
+              <dt>Rig samples</dt>
+              <dd>{count(e.living.jointSamples)}</dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Inherited</dt>
           <dd>{count(e.inheritedNodes)}</dd>
@@ -271,6 +291,8 @@ export function GameEstimate({ estimate: e }: { estimate: GamePreflight }) {
       </small>
       {e.animated && (
         <small>
+          {!!e.living.occurrences &&
+            'Living estimates use visible detail, decoded texture bytes and changing control costs capped at 96 MiB. Imported keys can add samples. '}
           Estimates use the base grid. At the sample cap, pose buffers can reach {bytes(e.maxPoseBytes)} and
           raw keys {bytes(e.maxKeyBytes)} before fitting.
         </small>
@@ -338,7 +360,15 @@ export function GameExport({
       <fieldset disabled={disabled}>
         <label className="gameParam">
           Profile
-          <select value={profile} onChange={(e) => patch({ profile: e.target.value as GameProfile })}>
+          <select
+            value={profile}
+            onChange={(e) =>
+              patch({
+                profile: e.target.value as GameProfile,
+                ...(e.target.value === 'static' ? { start: undefined, end: undefined } : {}),
+              })
+            }
+          >
             {profiles.map((p) => (
               <option key={p} value={p}>
                 {profileText[p][0]}
@@ -432,6 +462,51 @@ export function GameExport({
                   commit={(value) => patch({ clipName: value.slice(0, 128) })}
                 />
               </label>
+              <Numeric
+                label="Clip In (s)"
+                empty="Timeline start"
+                min={0}
+                max={doc.timeline.duration}
+                value={options.start}
+                commit={(start) => patch({ start })}
+              />
+              <Numeric
+                label="Clip Out (s)"
+                empty="Timeline end"
+                min={0.001}
+                max={doc.timeline.duration}
+                value={options.end}
+                commit={(end) => patch({ end })}
+              />
+              {!!doc.shots?.length && (
+                <label className="gameParam">
+                  Use shot
+                  <select
+                    aria-label="Export shot range"
+                    value={
+                      doc.shots.find((s) => s.start === options.start && s.end === options.end)?.id ??
+                      (options.start !== undefined || options.end !== undefined ? 'custom' : '')
+                    }
+                    onChange={(e) => {
+                      const shot = doc.shots?.find((s) => s.id === e.target.value)
+                      patch({ start: shot?.start, end: shot?.end, clipName: shot?.name ?? options.clipName })
+                    }}
+                  >
+                    {(options.start !== undefined || options.end !== undefined) &&
+                      !doc.shots.some((s) => s.start === options.start && s.end === options.end) && (
+                        <option value="custom" disabled>
+                          Custom interval
+                        </option>
+                      )}
+                    <option value="">Entire timeline</option>
+                    {doc.shots.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <Numeric
                 label="Requested fps"
                 min={1}

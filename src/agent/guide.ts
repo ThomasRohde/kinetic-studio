@@ -138,7 +138,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         video:
           'options include width, height (even), fps, start, duration, quality (draft, standard, high), background (#rrggbb), camera (complete fixed camera, omit for tracks and shots), container (auto, mp4, webm), compact, includeSound. WAV takes start, duration, rate 44100 or 48000, bits 16 or 24, optional camera. PNG takes width, height, time, background, camera, quality.',
         interchange:
-          'Formats glb and animated accept aspect and fps. game supports profile articulated, static, runtime, clip, bundle or collision. Add lod full, medium or distant, ratio, maxErrorMm, preserveIds, suppressIds, separateIds, collisionIds, collision box/sphere/capsule/hull/compound/mesh/manual, aspect, fps, clipName, translationMm, rotationDeg, scaleError and batchVertices.',
+          'Formats glb and animated accept aspect and fps. game supports profile articulated, static, runtime, clip, bundle or collision. Add lod full, medium or distant, ratio, maxErrorMm, preserveIds, suppressIds, separateIds, collisionIds, collision box/sphere/capsule/hull/compound/mesh/manual, aspect, fps, clipName, start and end (seconds for a subclip), translationMm, rotationDeg, scaleError and batchVertices.',
         retention:
           'One heavy worker job at a time, four active requests, twelve retained in this tab for two hours, 512 MiB memory results and 6 GiB private files. Release when finished. Clearance studies checkpoint on supported origins for up to 24 h, six total and 128 MiB. Resume only a stopped validation job with matching content. Movie, GLB, image and audio encodes restart from zero.',
         approval:

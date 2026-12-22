@@ -101,19 +101,19 @@ const boundary = (t: number) => Math.max(1e-6, t * 2 ** -22)
 
 /** Float32 keys impose a timing precision floor. Bracket hard cuts rather
  * than interpolating across a frame. Knots replace a coincident grid time. */
-export function initialGrid(scope: MotionScope) {
+export function initialGrid(scope: MotionScope, start = 0, end = scope.sparse.timeline.duration) {
   const doc = scope.sparse
   const { duration } = doc.timeline
   const rate = samplingRate(doc)
-  const count = Math.ceil(duration * rate) + 1
+  const count = Math.ceil((end - start) * rate) + 1
   checkSamples(scope, count)
   const times = new Map<number, number>()
   const add = (t: number) => {
-    if (t < 0 || t > duration) return
-    times.set(Math.fround(t), t)
+    if (t < start || t > end) return
+    times.set(Math.fround(t - start), t)
     checkSamples(scope, times.size)
   }
-  for (let i = 0; i < count; i++) add(Math.min(duration, i / rate))
+  for (let i = 0; i < count; i++) add(Math.min(end, start + i / rate))
   for (const t of doc.timeline.loopRange ?? []) add(t)
   if (doc.physics?.enabled && doc.physics.bake?.tracks.length) {
     const { steps, hz } = doc.physics.bake
@@ -143,7 +143,8 @@ export function initialGrid(scope: MotionScope) {
       add(t + boundary(t))
     }
   }
-  add(duration)
+  add(start)
+  add(end)
   return [...times.values()].sort((a, b) => a - b)
 }
 
@@ -199,10 +200,16 @@ function rotationBudget(doc: SceneDocument) {
 
 /** Bound angular travel before quaternion projection. This grid is shared
  * by linked transforms. Curved motion and winches are refined by the sampler. */
-export async function sampleTimes(doc: SceneDocument, signal: AbortSignal, scope = motionScope(doc)) {
+export async function sampleTimes(
+  doc: SceneDocument,
+  signal: AbortSignal,
+  scope = motionScope(doc),
+  start = 0,
+  end = doc.timeline.duration,
+) {
   signal.throwIfAborted()
   const split = rotationBudget(scope.sparse)
-  const pending = initialGrid(scope).reverse()
+  const pending = initialGrid(scope, start, end).reverse()
   const result = [pending.pop()!]
   let lastYield = performance.now()
   while (pending.length) {
@@ -218,7 +225,10 @@ export async function sampleTimes(doc: SceneDocument, signal: AbortSignal, scope
       continue
     }
     const mid = (a + b) / 2
-    if (Math.fround(mid) === Math.fround(a) || Math.fround(mid) === Math.fround(b))
+    if (
+      Math.fround(mid - start) === Math.fround(a - start) ||
+      Math.fround(mid - start) === Math.fround(b - start)
+    )
       throw Error('Rotation changes too quickly for GLB time precision. Lengthen the interval.')
     pending.push(mid)
     checkSamples(scope, result.length + pending.length)

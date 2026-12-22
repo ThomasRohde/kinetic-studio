@@ -1,7 +1,6 @@
 import type { SceneDocument } from '../core/schema'
 import type { Assembly } from '../render/assembly'
-import { snapshot } from '../render/snapshot'
-import { settings } from './plan'
+import { gameSource, settings } from './plan'
 import type { GameOptions, ExportContext } from './schema'
 import type { Request, GameResult } from './run'
 
@@ -76,7 +75,7 @@ export async function exportGame(
   const { time, explode, signal, progress } = context
   signal.throwIfAborted()
   const options = settings(doc, input)
-  const source = options.profile === 'clip' ? undefined : snapshot(model)
+  const source = gameSource(model, options)
   const request: Request = { doc, options, source, time, explode, legacy }
   progress?.(0.02, 'Captured revision ' + doc.revision)
   signal.throwIfAborted()

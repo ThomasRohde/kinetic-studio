@@ -21,6 +21,7 @@ export type ExportScene = {
   living?: import('../living/runtime').Source[]
   at?: number
   explode?: number
+  deformation?: import('../../runtime/format').Deformation
   liveTracks?: number
   liveKeys?: number
   all: boolean

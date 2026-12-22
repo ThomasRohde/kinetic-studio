@@ -180,6 +180,11 @@ export class Viewport {
     if (Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1) return
     this.ray.setFromCamera(ndc, this.active)
     const meshes = rig.surfaces.filter((p) => p.mesh.visible).map((p) => p.mesh)
+    for (const mesh of meshes)
+      if (mesh instanceof T.SkinnedMesh) {
+        mesh.computeBoundingSphere()
+        if (mesh.boundingBox) mesh.boundingSphere.getBoundingBox(mesh.boundingBox)
+      }
     const [hit] = this.ray.intersectObjects(meshes, false)
     return hit && originalPart(rig, hit)
   }

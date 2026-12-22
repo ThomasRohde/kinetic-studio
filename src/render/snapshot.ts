@@ -82,6 +82,46 @@ function geometryOf(g: T.BufferGeometry) {
   })
   return { attributes, index: g.index?.array, groups: g.groups }
 }
+/** Measure the staged placement once. A 50,000-instance meadow still owns
+ * only one set of buffers per species, plus placement attributes. Do not
+ * expand its effective triangle count into the estimated file payload. */
+function castBudget(root: T.Object3D) {
+  const budget = { nodes: 0, bones: 0, draws: 0, triangles: 0, morphs: 0, meshes: 0, surfaces: 0 }
+  const buffers = new Set<ArrayBufferLike>(),
+    images = new Set<T.Texture['source']>()
+  const size = (attribute?: T.BufferAttribute | T.InterleavedBufferAttribute | null) => {
+    if (!attribute || buffers.has(attribute.array.buffer)) return
+    const a = attribute.array.buffer
+    buffers.add(a)
+    budget.meshes += a.byteLength
+  }
+  root.traverseVisible((node) => {
+    if (node.userData.diagnostic) return
+    budget.nodes++
+    if (node instanceof T.Bone) budget.bones++
+    if (!(node instanceof T.Mesh)) return
+    const geo: T.BufferGeometry = node.geometry
+    const count = node instanceof T.InstancedMesh ? node.count : 1
+    if (!count) return
+    budget.draws += Array.isArray(node.material) ? geo.groups.length : 1
+    budget.triangles += (count * (geo.index?.count ?? geo.attributes.position.count)) / 3
+    budget.morphs += node.morphTargetInfluences?.length ?? 0
+    size(geo.index)
+    Object.values(geo.attributes).forEach(size)
+    for (const attributes of Object.values(geo.morphAttributes)) attributes?.forEach(size)
+    if (node instanceof T.InstancedMesh) {
+      size(node.instanceMatrix)
+      size(node.instanceColor)
+    }
+    for (const mat of [node.material].flat())
+      for (const tex of Object.values(mat)) {
+        if (!(tex instanceof T.Texture) || images.has(tex.source)) continue
+        images.add(tex.source)
+        budget.surfaces += 4 * (tex.image?.width ?? 0) * (tex.image?.height ?? 0)
+      }
+  })
+  return budget
+}
 export interface Snapshot {
   living?: import('../living/runtime').Source[]
   textures: ReturnType<typeof imageOf>[]
@@ -174,6 +214,7 @@ export function snapshot(model: Assembly, include?: ReadonlySet<string>): Snapsh
     result.living = Array.from(needed, (id) => ({
       ...model.cast.get(id)!.source,
       bounds: model.cast.get(id)!.diagnostic,
+      budget: castBudget(model.cast.get(id)!.instance.root),
       hidden: !visible.has(id) || (!!include && !include.has(id)),
     }))
   }

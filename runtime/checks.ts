@@ -37,6 +37,30 @@ export function validateTiming(t: Timing) {
         t.loopRange[1] <= t.loopRange[0]))
   )
     throw Error('This clip has invalid timing or camera settings.')
+  if (
+    t.sourceStart !== undefined &&
+    (!Number.isFinite(t.sourceStart) || t.sourceStart < 0 || t.sourceStart > 86400)
+  )
+    throw Error('Invalid original start time.')
+  if (
+    t.events !== undefined &&
+    (!Array.isArray(t.events) ||
+      t.events.length > 8192 ||
+      !t.events.every(
+        (e, i) =>
+          Array.isArray(e) &&
+          e.length === 3 &&
+          Number.isFinite(e[0]) &&
+          e[0] >= 0 &&
+          e[0] <= t.duration + 1e-8 &&
+          (!i || e[0] >= t.events![i - 1][0]) &&
+          typeof e[1] === 'string' &&
+          typeof e[2] === 'string' &&
+          e[1].length <= 128 &&
+          e[2].length <= 256,
+      ))
+  )
+    throw Error('Invalid or out-of-order action markers.')
   let previous = -1
   for (const key of t.lens) {
     if (

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { deformation } from './channels'
+import { rigGrid } from './sampling'
 import { evaluate, worldMatrices } from '../core/motion'
 import type { Hierarchy } from '../interchange/hierarchy'
 import type { ExportScene } from '../interchange/encode'
@@ -75,7 +77,10 @@ export function proxyPieces(rows: Source[]) {
 }
 export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string) {
   const { doc, signal, take, options, frame } = input
-  const sources = input.living ?? []
+  const clipOnly = options.profile === 'clip'
+  const sources = (input.living ?? []).filter(
+    (s) => !clipOnly || !['terrain', 'tree'].includes(s.recipe.kind),
+  )
   const root = new T.Group()
   const cast = await restoreCast(sources, root, signal)
   const detached: { parent: T.Object3D; mesh: T.SkinnedMesh }[] = []
@@ -87,25 +92,30 @@ export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string
     }
   }
   try {
-    const { duration } = doc.timeline
-    const samples = take ? Math.ceil(duration * options.fps) + 1 : 1
-    if (samples > 36001) throw Error('More than 36,001 rig samples. Shorten the take or lower fps.')
+    const start = take?.timing.sourceStart ?? 0,
+      duration = take?.timing.duration ?? doc.timeline.duration
+    const grid = take ? rigGrid(cast, start, duration, options.fps) : undefined
+    const samples = grid?.times.length ?? 1
     // Local bone motion belongs below the occurrence origin. Rigid transforms
     // are already authored by the hierarchy; use world matrices only for IK.
     const linked = sources.some((s) => s.recipe.kind === 'person' && s.recipe.mechanismId)
     const initial = worldMatrices(doc, frame)
     const follow = linked && !!(doc.motions.length || doc.constraints?.length || doc.physics?.bake)
-    function pose(t: number) {
+    // Wind and plant LOD are runtime effects. Arrange the landscape once.
+    // Recomputing its full 50k-instance palette for every joint sample changes
+    // neither the clip payload nor the camera used for this level.
+    const rigs = new Map([...cast].filter(([, o]) => !['terrain', 'tree'].includes(o.source.recipe.kind)))
+    function pose(t: number, all = false) {
       const matrices = follow ? worldMatrices(doc, evaluate(doc, t, input.explode)) : initial
       poseCast(
-        cast,
+        all ? cast : rigs,
         t,
         doc.climate!,
         level === 'distant' ? [800000, 0, 0] : level === 'medium' ? [110000, 0, 0] : frame.camera.position,
         matrices,
       )
     }
-    pose(take ? 0 : (input.at ?? 0))
+    pose(take ? start : (input.at ?? 0), true)
     const nodes: T.Object3D[] = []
     let draws = 0,
       triangles = 0,
@@ -115,7 +125,13 @@ export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string
       const kind = o.source.recipe.kind
       o.instance.root.traverse((node) => {
         if (node.userData.diagnostic) node.visible = false
-        if (kind !== 'terrain' && kind !== 'tree' && !node.userData.diagnostic) nodes.push(node)
+      })
+      let index = 0
+      o.instance.root.traverseVisible((node) => {
+        if (kind !== 'terrain' && kind !== 'tree') {
+          node.userData.kineticControl = id + '/' + index++
+          nodes.push(node)
+        }
         if (!node.name) node.name = id + '_' + nodes.length
       })
     }
@@ -124,7 +140,7 @@ export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string
         'Pose evaluation exceeds six million joint and object samples. Export a smaller group or shorter sequence.',
       )
     if (take && nodes.length) {
-      const times = Float32Array.from({ length: samples }, (_, i) => Math.min(duration, i / options.fps))
+      const { times, seek } = grid!
       const { record, tracks } = recorder(nodes, times)
       let last = performance.now()
       for (let i = 1; i < samples; i++) {
@@ -133,7 +149,7 @@ export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string
           signal.throwIfAborted()
           last = performance.now()
         }
-        pose(Math.min(duration, i / options.fps))
+        pose(seek[i])
         record(i)
       }
       if (tracks.length) {
@@ -143,8 +159,11 @@ export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string
         input.liveTracks = tracks.length
         input.liveKeys = tracks.length * samples
       }
-      pose(0)
+      pose(start)
+      if (clipOnly || (options.profile === 'bundle' && level === 'full'))
+        input.deformation = deformation(nodes, tracks, times)
     }
+    const palette = new Set<T.BufferAttribute | T.InterleavedBufferAttribute>()
     for (const [id, o] of cast) {
       if (o.source.hidden) continue
       const anchor = h.dest.get(id)
@@ -153,8 +172,29 @@ export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string
       const body = o.instance.root
       const skins: T.SkinnedMesh[] = []
       body.userData.living = { id, kind: recipe.kind }
+      if (recipe.kind === 'mechanism')
+        body.userData.driveModel = { kind: recipe.options.kind, hoistTime: recipe.options.hoistTime }
+      if (recipe.kind === 'person') body.userData.rig = recipe.options.rig
+      if (recipe.kind === 'model' && recipe.options.retarget) body.userData.rigMap = recipe.options.retarget
+      if (recipe.kind === 'model')
+        body.traverse((node) => {
+          const label = node.userData.sourceName
+          if (typeof label === 'string' && label.trim()) node.name = label.trim().slice(0, 128)
+        })
       body.traverseVisible((node) => {
+        // Tiny double-precision overshoots (e.g. identity from inverse bind
+        // times current matrix) violate glTF's strict [-1,1] component range.
+        node.quaternion.normalize()
         if (!(node instanceof T.Mesh)) return
+        const colors = node.geometry.getAttribute('color')
+        if (colors && !palette.has(colors)) {
+          palette.add(colors)
+          for (let i = 0; i < colors.count; i++)
+            for (let j = 0; j < colors.itemSize; j++) {
+              const v = colors.getComponent(i, j)
+              if (v > 1 || v < 0) colors.setComponent(i, j, T.MathUtils.clamp(v, 0, 1))
+            }
+        }
         const g = node.geometry,
           vc = g.attributes.position.count,
           tc = (g.index?.count ?? vc) / 3

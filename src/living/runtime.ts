@@ -13,9 +13,19 @@ export interface Source {
   asset?: ModelAsset
   blob?: Blob
   hidden?: boolean
+  budget?: {
+    nodes: number
+    bones: number
+    draws: number
+    triangles: number
+    morphs: number
+    meshes: number
+    surfaces: number
+  }
   bounds?: { min: Vec3; max: Vec3 }
 }
 interface Instance {
+  knots?: (end: number, start?: number) => { times: number[]; steps: number[] }
   root: T.Group
   seek: (
     t: number,

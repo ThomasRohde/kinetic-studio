@@ -49,6 +49,8 @@ export type Timing = {
   loopRange?: [number, number] | null
   aspect: number
   lens: LensKey[]
+  sourceStart?: number
+  events?: [number, string, string][]
 }
 export type Model = {
   format: 'kinetic-model'
@@ -73,8 +75,18 @@ export type Model = {
 }
 export type Property = 'position' | 'quaternion' | 'scale'
 export type Channel<A = number[]> = { id: string; property: Property; times: A; values: A }
-export type MotionFile = Omit<Model, 'format'> & {
+export type MotionProperty = Property | 'morphTargetInfluences'
+export type Deformation = {
+  encoding: 'base64-f32le'
+  times: string
+  pose: { key: string; trs: number[] }[]
+  curves: { key: string; property: MotionProperty; values: string }[]
+}
+export type MotionFile = Omit<Model, 'format' | 'version'> & {
   format: 'kinetic-clip'
+  version: 1 | 2
+  deformation?: Deformation
+  kineticLiving?: unknown
   timing: Timing
   channels: Channel[]
 }

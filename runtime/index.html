@@ -94,6 +94,54 @@
             ><button id="hide">Hide</button>
           </div>
         </section>
+        <section id="living" hidden>
+          <h2>Living Worlds</h2>
+          <small id="event"></small>
+          <label>Blend clips <input type="checkbox" id="blend" checked /></label>
+          <label
+            >Actor
+            <select id="walk" aria-label="Move actor"></select
+          ></label>
+          <label id="moveRow"
+            >Local X
+            <input
+              aria-label="Actor offset in mm"
+              type="range"
+              id="move"
+              min="-2500"
+              max="2500"
+              value="0"
+              step="10"
+          /></label>
+          <label
+            >Torch
+            <select id="prop" aria-label="Attach inspection torch"></select
+          ></label>
+          <div id="windPanel">
+            <label>Override wind <input type="checkbox" id="manual" /></label>
+            <label
+              >m/s
+              <input aria-label="Wind speed" type="range" id="wind" min="0" max="25" value="5" step="0.5"
+            /></label>
+          </div>
+          <label
+            >Drive
+            <select id="drive" aria-label="Manual mechanism"></select
+          ></label>
+          <div id="machine">
+            <label
+              >Actuator
+              <input aria-label="Actuator travel" id="lever" type="range" min="0" max="100" value="70"
+            /></label>
+            <label id="travelRow"
+              >Trolley
+              <input aria-label="Trolley traverse" id="travel" type="range" min="0" max="100" value="50"
+            /></label>
+            <small id="response"></small>
+            <small>Bench mode holds the crew at this frame. Hands and pose contacts stay baked.</small>
+            <button id="hold">Return to animation</button>
+          </div>
+        </section>
         <section>
           <h2>Attachment</h2>
           <select id="socket" aria-label="Attachment point"></select>

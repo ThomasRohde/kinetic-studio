@@ -72,6 +72,70 @@ export function clipTime(options: ModelOptions, from: number, to: number, t: num
   return speed < 0 ? end - elapsed : start + elapsed
 }
 
+// Invert clipTime over an absolute Studio interval. A uniform bake misses
+// short source events, holds and loop seams. Collect unique source knots
+// before expanding cycles, even if hundreds of joints share the same grid.
+export function clipKnots(
+  options: ModelOptions,
+  timing: { start: number; end: number } | undefined,
+  clip: T.AnimationClip | undefined,
+  duration: number,
+  start = 0,
+) {
+  const events = new Map<number, boolean>()
+  const end = options.traverse ? Math.min(duration, options.traverse.duration) : duration
+  const speed = options.speed ?? 1,
+    rate = Math.abs(speed)
+  const lo = options.start ?? timing?.start ?? 0,
+    hi = options.end ?? timing?.end ?? 0
+  if (!Number.isFinite(duration) || !Number.isFinite(start) || duration < start)
+    invalid('Choose a finite animation interval.')
+  if (!clip || !rate || !(hi > lo) || end < start || options.retarget)
+    return { times: [] as number[], steps: [] as number[] }
+  const looping = options.loop !== false
+  const period = (hi - lo) / rate
+  if (!Number.isFinite(period)) return { times: [] as number[], steps: [] as number[] }
+  const offset = options.offset ?? 0
+  const limit = 36001
+  function tooMany(): never {
+    return invalid(
+      'More than 36,001 source events. Shorten the take, reduce playback speed or trim the source clip.',
+    )
+  }
+  const source = new Map<number, boolean>([
+    [lo, looping],
+    [hi, looping],
+  ])
+  for (const track of clip.tracks) {
+    const stepped = track.getInterpolation() === T.InterpolateDiscrete
+    for (const key of track.times) {
+      if (key < lo || key > hi) continue
+      source.set(key, stepped || !!source.get(key))
+      if (source.size > limit) tooMany()
+    }
+  }
+  let expanded = 0
+  for (const [key, step] of source) {
+    // Both ends denote the same seam. Emit just the playback start.
+    if (looping && key === (speed < 0 ? lo : hi)) continue
+    const base = offset + (speed < 0 ? hi - key : key - lo) / rate
+    const first = looping ? Math.ceil((start - base) / period) : 0
+    const last = looping ? Math.floor((end - base) / period) : 0
+    if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last - first >= limit) tooMany()
+    expanded += Math.max(0, last - first + 1)
+    if (expanded > 2 * limit) tooMany()
+    for (let i = first; i <= last; i++) {
+      const time = base + period * i
+      if (time < start || time > end) continue
+      events.set(time, step || !!events.get(time))
+      if (events.size > limit) tooMany()
+    }
+  }
+  if (options.traverse && end === options.traverse.duration && !events.has(end)) events.set(end, false)
+  const times = [...events.keys()].sort((a, b) => a - b)
+  return { times, steps: times.filter((t) => events.get(t)) }
+}
+
 export function validateModel(options: ModelOptions, asset: ModelAsset) {
   if (asset.id !== options.assetId) invalid('Model reference does not match the selected asset.')
   if (!asset.model.scenes[options.scene ?? asset.model.scene])
@@ -257,7 +321,9 @@ export async function makeModel(
         ground: options.ground !== false,
       }
     }
-    return { root, seek, inspect, dispose }
+    const knots = (duration: number, start = 0) =>
+      clipKnots(options, timing, action?.getClip(), duration, start)
+    return { root, seek, inspect, dispose, knots }
   } catch (e) {
     dispose()
     throw e

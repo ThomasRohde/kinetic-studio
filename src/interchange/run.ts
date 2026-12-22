@@ -10,6 +10,7 @@ import { encodeScene, type ExportScene } from './encode'
 import { restorePieces } from './geometry'
 import { detail } from './detail'
 import { collisions } from './collision'
+import { hierarchy } from './hierarchy'
 import { bundle } from './bundle'
 import { inspectPlan, type GamePreflight, type Settings } from './plan'
 import type { ExportContext } from './schema'
@@ -70,7 +71,7 @@ export async function runExport(
   const pre = inspectPlan(doc, options, scope, source)
   if (!pre.feasible) throw Error(pre.issues[0])
   const warnings = new Set([...pre.warnings, ...rights.warnings])
-  const at = pre.animated ? 0 : time
+  const at = pre.animated ? (options.start ?? 0) : time
   const frame = evaluate(doc, at, explode)
   checkPose(frame, at, warnings)
   progress?.(0.06, 'Checking ' + scope.visible.size.toLocaleString('en-US') + ' visible nodes')
@@ -81,6 +82,8 @@ export async function runExport(
   if (!take && (profile === 'clip' || (legacy && profile === 'articulated')))
     throw Error('No visible motion to bake. Add animation, check exploded view, or export the current pose.')
   if (!take && sampled) warnings.add('No changing channels were found. The GLB contains the evaluated pose.')
+  if (take && doc.version === 5)
+    (await import('../living/markers')).registerCues(doc, scope.visible, take.timing, warnings)
   progress?.(0.43, 'Recording rest pose and source IDs')
   const model = await metadata(doc, scope.visible, aspect, take, frame)
   signal.throwIfAborted()
@@ -106,7 +109,8 @@ export async function runExport(
     progress?.(1, 'Ready')
     return { blob, ext, report }
   }
-  if (profile === 'clip' && take) return result(writeClip(model, take, signal), 'kinetic.clip.json')
+  if (profile === 'clip' && take && !source?.living?.length)
+    return result(writeClip(model, take, signal), 'kinetic.clip.json')
   if (!source) throw Error('Missing solid snapshot. Refresh the scene and export again.')
   const all = profile === 'articulated' || !!legacy
   input = {
@@ -122,6 +126,18 @@ export async function runExport(
     model,
     signal,
     all,
+  }
+  if (profile === 'clip' && take) {
+    const h = hierarchy(doc, scope, model, options, frame, take, true)
+    const actor = await (await import('../living/bake')).bakeLiving(input, h, 'full')
+    try {
+      return result(
+        writeClip(model, take, signal, input.deformation, h.scene.userData.kineticLiving),
+        'kinetic.clip.json',
+      )
+    } finally {
+      actor.dispose()
+    }
   }
   const files = new Map<EntryName, Blob>()
   const pack = profile === 'bundle'
@@ -170,8 +186,25 @@ export async function runExport(
     })
     if (!pack) return result(blob, 'glb')
     store('collision.glb', blob)
-    if (take && !source.living?.length) store('motion.kinetic.clip.json', writeClip(model, take, signal))
     const permission = deliveryReview(doc, 'game')
+    if (take)
+      store(
+        'motion.kinetic.clip.json',
+        writeClip(
+          model,
+          take,
+          signal,
+          input.deformation,
+          source.living?.length
+            ? {
+                version: 1,
+                climate: doc.climate,
+                credits: permission.credits,
+                provenance: permission.manifest,
+              }
+            : undefined,
+        ),
+      )
     if (permission.included) {
       store('CREDITS.md', new Blob([permission.credits]))
       store('provenance.json', new Blob([JSON.stringify(permission.manifest, null, 2)]))
@@ -185,15 +218,14 @@ export async function runExport(
       camera: model.camera,
       aspect,
       levels,
-      clip:
-        !source.living?.length && take
-          ? {
-              file: 'motion.kinetic.clip.json',
-              name: take.timing.name,
-              duration: take.timing.duration,
-              fps,
-            }
-          : undefined,
+      clip: take
+        ? {
+            file: 'motion.kinetic.clip.json',
+            name: take.timing.name,
+            duration: take.timing.duration,
+            fps,
+          }
+        : undefined,
       files: [...files].map(([file, data]) => ({ file, bytes: data.size })),
       warnings: [...warnings],
     }

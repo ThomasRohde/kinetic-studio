@@ -394,19 +394,30 @@ try {
       if (portion) Object.assign(options, { start: at, duration: Number(process.env.LENGTH || 5) })
       if (id === 'master') options.camera = doc.bookmarks.find((b) => b.id === 'master').camera
       await render(id, 'video', options, 'films', title + (id === 'film' ? '' : '-' + id) + '.mp4')
-    } else if (['animated', 'glb', 'bundle', 'runtime', 'collision'].includes(id)) {
+    } else if (['animated', 'glb', 'bundle', 'runtime', 'collision', 'motion'].includes(id)) {
       const game = !['animated', 'glb'].includes(id)
       const options = {
         aspect: 16 / 9,
         fps: Number(process.env.FPS || 30),
-        ...(game ? { profile: id, lod: process.env.LOD || 'full' } : {}),
+        ...(game
+          ? {
+              profile: id === 'motion' ? 'clip' : id,
+              lod: process.env.LOD || 'full',
+              ...(process.env.IN ? { start: Number(process.env.IN) } : {}),
+              ...(process.env.END ? { end: Number(process.env.END) } : {}),
+              ...(process.env.TAKE ? { clipName: process.env.TAKE } : {}),
+            }
+          : {}),
       }
       await render(
         id,
         game ? 'game' : id,
         options,
         'models',
-        title + '-' + id + (id === 'bundle' ? '.zip' : '.glb'),
+        title +
+          '-' +
+          (process.env.TAG ?? id) +
+          (id === 'bundle' ? '.zip' : id === 'motion' ? '.kinetic.clip.json' : '.glb'),
       )
     } else throw Error('Unsupported request ' + id)
     await record()
