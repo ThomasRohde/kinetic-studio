@@ -1,3 +1,4 @@
+import { characterVariant } from './living/characters'
 import {
   createDocument,
   effectiveGeometry,
@@ -586,7 +587,9 @@ export class Studio {
     return this.edit(edits, 'Add linked occurrence')
   }
   async duplicate(n: SceneNode, linked = false) {
-    if (linked && !n.geometry && !n.sourceId) return this.linkAssembly(n)
+    if (linked && n.living?.kind === 'person')
+      return this.edit(characterVariant(this.doc, n, uid('person')), 'Create linked character')
+    if (linked && !n.geometry && !n.sourceId && !n.living) return this.linkAssembly(n)
     const ids = new Map<string, string>([[n.id, uid()]])
     for (const [id] of ids)
       for (const child of this.doc.nodes) if (child.parentId === id) ids.set(child.id, uid())
@@ -604,7 +607,20 @@ export class Studio {
           id,
           name: root ? old.name.slice(0, 120) + ' copy' : old.name,
           parentId: old.parentId ? (ids.get(old.parentId) ?? old.parentId) : null,
-          position: root ? [old.position[0] + 12, old.position[1], old.position[2]] : old.position,
+          position: root
+            ? [old.position[0] + (old.living?.kind === 'person' ? 950 : 12), old.position[1], old.position[2]]
+            : old.position,
+          ...(old.living?.kind === 'person'
+            ? {
+                living: {
+                  ...old.living,
+                  definition: undefined,
+                  mechanismId: old.living.mechanismId
+                    ? (ids.get(old.living.mechanismId) ?? old.living.mechanismId)
+                    : undefined,
+                },
+              }
+            : {}),
           ...(geometry && linked
             ? {
                 geometry: null,

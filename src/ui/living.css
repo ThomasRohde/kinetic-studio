@@ -208,3 +208,46 @@ dialog:has(.lw-tabs) {
     font-size: 16px;
   }
 }
+
+.castIdentity {
+  padding: 6px 8px;
+  min-width: 0;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border-radius: 6px;
+  font-size: 11px;
+}
+.castIdentity summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.castIdentity summary b {
+  font-weight: 580;
+}
+.castIdentity[open] > * + * {
+  margin-top: 7px;
+}
+.castIdentity > button,
+.castIdentity > small {
+  display: block;
+  width: 100%;
+}
+.castIdentity small {
+  font-size: 11px;
+  line-height: 1.42;
+}
+.castPeers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.castPeers button {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

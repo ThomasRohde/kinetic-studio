@@ -1,3 +1,4 @@
+import { assignCharacter } from '../living/characters'
 import { z } from 'zod'
 import { SceneError, invalid, issueMessage } from './errors'
 import { dependencies, plan } from './graph'
@@ -381,12 +382,12 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
             'conflict',
             `Node "${cmd.node.id}" already exists. Use update or choose a new ID.`,
           )
-        nodes.set(cmd.node.id, createdNode(cmd.node))
+        assignCharacter(nodes, createdNode(cmd.node))
         break
       case 'update': {
         const node = nodes.get(cmd.id)
         if (!node) throw new SceneError('not_found', `Cannot update unknown node "${cmd.id}".`)
-        nodes.set(cmd.id, updated(node, cmd.patch, library))
+        assignCharacter(nodes, updated(node, cmd.patch, library), node)
         break
       }
       case 'reparent':

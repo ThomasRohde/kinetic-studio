@@ -59,6 +59,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           'simulation_control action fabric with ids:[actorId] and stamps starts one cancellable cloth worker. Read fabric.previewId. Use action inspect with that previewId, review the metrics, then bake to save or discard to release. Cancel stops a running job. An edit invalidates the slot. For a moving support keep actor and mechanism on the same carrier.',
         controls:
           'scene_inspect detail living with recipe person, mechanism, tree, terrain, herd, animal or model for exact fields. scene_apply create with node.living={kind,options}. Update patch.living replaces the entire recipe. Read nodes first. Use selectionRevision with select. Dry run then commit using stamps.',
+        characters:
+          'Put definition on living beside options for people. Use a short name (1–64). Joining an existing name takes its anatomy, skin, hair and eyes. Updating a linked person changes these fields across all instances. Wardrobe, rig, pose and motion stay local. Omit definition to detach. Inspect recipe person for shared keys.',
         examples: [
           {
             op: 'create',

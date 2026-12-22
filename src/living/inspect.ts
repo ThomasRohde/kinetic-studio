@@ -2,6 +2,7 @@ import * as T from 'three'
 import { z } from 'zod'
 import { evaluate, worldMatrices, type SceneDocument } from '../core'
 import { invalid } from '../core/errors'
+import { definitions, identityFields } from './characters'
 import { recipes, windAt } from './schema'
 import type { AgentPorts, Result } from '../agent/ports'
 import type { inspection } from '../agent/inspection'
@@ -69,6 +70,15 @@ export async function inspectLiving(ports: AgentPorts, req: Request, signal: Abo
   if (req.recipe)
     return {
       kind: req.recipe,
+      ...(req.recipe === 'person'
+        ? {
+            definition: {
+              placement: 'living.definition',
+              shared: identityFields,
+              names: Array.from(definitions(doc).keys()),
+            },
+          }
+        : {}),
       options: z.toJSONSchema(recipes[req.recipe], { io: 'input', target: 'draft-7' }),
     }
   const selected = doc.nodes.filter((n) => n.living && (!req.ids || req.ids.includes(n.id)))
@@ -112,6 +122,14 @@ export async function inspectLiving(ports: AgentPorts, req: Request, signal: Abo
         id: n.id,
         name: n.name,
         kind: recipe.kind,
+        ...(recipe.kind === 'person' && recipe.definition
+          ? {
+              definition: recipe.definition,
+              linked: definitions(doc)
+                .get(recipe.definition)
+                ?.map((x) => x.id),
+            }
+          : {}),
         diagnostics: o.diagnostic,
         rig: req.bones ? page(bones) : bones.length,
         pose: first,

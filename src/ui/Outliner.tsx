@@ -43,7 +43,9 @@ export function objectActions(s: Studio, n: SceneNode): Action[] {
     { name: 'Select branch', icon: Layers3, click: () => s.store.select(descendants(s.doc, [n.id])) },
     ...(n.parentId ? [{ name: 'Select parent', icon: Box, click: () => s.select(n.parentId!) }] : []),
     { name: 'Duplicate', icon: Copy, click: () => s.duplicate(n), key: 'Ctrl D' },
-    { name: 'Linked copy', icon: Link2, click: () => s.duplicate(n, true) },
+    ...(!n.living || n.living.kind === 'person' || n.living.kind === 'model'
+      ? [{ name: 'Linked copy', icon: Link2, click: () => s.duplicate(n, true) }]
+      : []),
     {
       name: n.visible ? 'Hide' : 'Show',
       icon: n.visible ? EyeOff : Eye,

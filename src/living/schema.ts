@@ -14,7 +14,18 @@ export const recipes = {
   animal: animalSchema,
 }
 export const livingSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('person'), options: personSchema, mechanismId: link.optional() }),
+  z.strictObject({
+    kind: z.literal('person'),
+    options: personSchema,
+    mechanismId: link.optional(),
+    definition: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[^\x00-\x1f\x7f]+$/)
+      .optional(),
+  }),
   z.strictObject({ kind: z.literal('mechanism'), options: mechanismSchema }),
   z.strictObject({ kind: z.literal('model'), options: modelSchema }),
   z.strictObject({ kind: z.literal('tree'), options: treeSchema }),

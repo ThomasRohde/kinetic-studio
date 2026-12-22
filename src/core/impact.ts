@@ -1,3 +1,4 @@
+import { definitions } from '../living/characters'
 import { dependencies } from './graph'
 import { palette, resolvedMaterial } from './materials'
 import { geometryRegions } from '../geometry/regions'
@@ -32,6 +33,7 @@ export function references(d: SceneDocument) {
   function add(from: Reference, to: Reference, role: string) {
     edges.push({ from, to, role })
   }
+  const characters = d.version === 5 ? definitions(d) : undefined
   for (const n of d.nodes) {
     const from = node(n.id)
     for (let i = n.id.indexOf(':'); i >= 0; i = n.id.indexOf(':', i + 1))
@@ -40,6 +42,15 @@ export function references(d: SceneDocument) {
         break
       }
     if (n.parentId) add(from, node(n.parentId), 'child')
+    const recipe = n.living
+    if (recipe?.kind === 'model') add(from, { kind: 'asset', id: recipe.options.assetId }, 'model')
+    if (recipe?.kind === 'person') {
+      if (recipe.mechanismId) add(from, node(recipe.mechanismId), 'equipment')
+      if (recipe.definition)
+        for (const peer of characters?.get(recipe.definition) ?? []) {
+          if (peer.id !== n.id) add(from, node(peer.id), 'character ' + recipe.definition)
+        }
+    }
     if (n.sourceId) add(from, node(n.sourceId), n.inheritMaterial ? 'geometry and finish' : 'geometry')
     for (const id of new Set(geometryRegions(n.geometry ?? undefined).map((c) => c.id)))
       add(from, { kind: 'material', id }, 'Sculta binding')

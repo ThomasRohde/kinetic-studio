@@ -239,6 +239,12 @@ function instancePart(
     rotation: reflect(n.rotation, o.mirror, true),
     visible: Object.hasOwn(o.visibility ?? {}, n.id) ? o.visibility![n.id] : n.visible,
   }
+  if (n.living && o.mirror)
+    invalid(
+      'Mirrored assemblies require solid parts. Use the character mirror control or a separate placement.',
+    )
+  if (n.living?.kind === 'person' && n.living.mechanismId)
+    next.living = { ...n.living, mechanismId: resolve(n.living.mechanismId) }
   if (n.semantic) next.semantic = reflectMetadata(n.semantic, o.mirror)
   if (!owner?.geometry) return next
   const mirror = solidMirror(n.mirror, o.mirror)
@@ -348,7 +354,7 @@ export function expandAssemblies(doc: SceneDocument, original: SceneDocument, ve
   }
   function group(id: string) {
     const n = nodes.get(id)
-    if (!n || n.geometry || n.sourceId)
+    if (!n || n.geometry || n.sourceId || n.living)
       invalid('A master or occurrence needs its own group. Missing group “' + id + '”.')
     return n
   }

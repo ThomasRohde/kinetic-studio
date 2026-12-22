@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { SceneNode, Vec3 } from '../core'
 import { isModel } from '../core'
 import { uid } from '../studio'
+import { definitions, type Character } from '../living/characters'
 import { climateSchema, recipes, type Living, windAt } from '../living/schema'
 import { groundRecipe } from '../living/nature/schema'
 import { linkFor } from '../living/runtime'
@@ -474,6 +475,87 @@ function FollowGround({
     </Group>
   )
 }
+function CharacterDefinition({ node, r }: { node: SceneNode; r: Character }) {
+  const s = useStudio()
+  const names = useMemo(() => definitions(s.doc), [s.doc])
+  const [name, setName] = useState(node.name.slice(0, 64))
+  const value = name.trim()
+  const peers = names.get(r.definition ?? '') ?? []
+  const adopt = (definition?: string) =>
+    s.patch(
+      node.id,
+      { living: { ...r, definition } },
+      definition ? 'Link character ' + definition : 'Make character independent',
+    )
+  return (
+    <details className="castIdentity">
+      <summary>
+        {r.definition ? (
+          <>
+            <b>{r.definition}</b> · {peers.length} linked
+          </>
+        ) : (
+          'Character definition'
+        )}
+      </summary>
+      <small>
+        Link body proportions, face, hair and eyes. Each placement keeps its own outfit, equipment and motion.
+      </small>
+      {!!names.size && (
+        <label className="pair">
+          Use body
+          <select value={r.definition ?? ''} onChange={(e) => adopt(e.target.value || undefined)}>
+            <option value="">Independent</option>
+            {[...names].map(([key, rows]) => (
+              <option key={key} value={key}>
+                {key} · {rows.length}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!r.definition && (
+        <>
+          <label className="pair">
+            New name
+            <input
+              aria-label="New definition name"
+              maxLength={64}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <button className="secondary" disabled={!value || names.has(value)} onClick={() => adopt(value)}>
+            Define character
+          </button>
+          {names.has(value) && <small>Choose the existing name under Use body to join it.</small>}
+        </>
+      )}
+      <button className="secondary" onClick={() => s.duplicate(node, true)}>
+        Add linked variant
+      </button>
+      <small>
+        New variants start at rest beside the original. Recheck reach and fit after changing size.
+      </small>
+      {peers.length > 1 && (
+        <div className="castPeers">
+          {peers
+            .filter((p) => p.id !== node.id)
+            .map((p) => (
+              <button key={p.id} title={p.name} onClick={() => s.select(p.id)}>
+                {p.name}
+              </button>
+            ))}
+        </div>
+      )}
+      {r.definition && (
+        <button className="secondary" onClick={() => adopt(undefined)}>
+          Make independent
+        </button>
+      )}
+    </details>
+  )
+}
 function Performer({
   node,
   recipe,
@@ -537,6 +619,7 @@ export function LivingFields({ node, recipe: r }: { node: SceneNode; recipe: Liv
     <>
       {layout[r.kind].map(([title, ...keys], index) => (
         <Group title={title} key={title} folded={index > 0}>
+          {!index && r.kind === 'person' && <CharacterDefinition key={node.id} node={node} r={r} />}
           {!index && model && (
             <>
               <small>

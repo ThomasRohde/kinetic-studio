@@ -1,3 +1,4 @@
+import { checkCharacter, type Character } from '../living/characters'
 import { assertAssetBudget } from '../assets/limits'
 import { validatePhysics, physicsChanged } from '../physics/authority'
 import { physicsSchema } from '../physics/schema'
@@ -16,6 +17,7 @@ export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode
     if (key.time <= prior) invalid('Wind keys must have strictly increasing times.')
     prior = key.time
   }
+  const characters = new Map<string, Character>()
   let actors = 0,
     plants = 0,
     people = 0,
@@ -29,6 +31,7 @@ export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode
     actors++
     if (l.kind === 'person') {
       people++
+      checkCharacter(characters, l)
       if (l.mechanismId) {
         const m = nodes.get(l.mechanismId)?.living
         if (m?.kind !== 'mechanism')
