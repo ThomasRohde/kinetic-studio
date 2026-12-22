@@ -1,10 +1,12 @@
 # Kinetic Studio
 
-**Kinetic Studio 2.3 · Production & Precision**
+**Kinetic Studio 2.4 · Living Worlds**
 
-[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.3.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.3.0) · [Release notes](docs/release-notes.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/production-evidence.md)
+[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.4.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.4.0) · [Release notes and known limitations](docs/release-notes-2.4.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/production-evidence.md)
 
-Start with [FIELD UNIT](https://thomasrohde.github.io/kinetic-studio/?example=field-unit), [RIGGER](https://thomasrohde.github.io/kinetic-studio/?example=rigger), [FOUNDRY](https://thomasrohde.github.io/kinetic-studio/?example=foundry) or a [blank scene](https://thomasrohde.github.io/kinetic-studio/?new=1). Inspect exported assets in the [independent player](https://thomasrohde.github.io/kinetic-studio/runtime/).
+Open [The Operator](https://thomasrohde.github.io/kinetic-studio/?example=operator), [Field Station](https://thomasrohde.github.io/kinetic-studio/?example=field), [The Herd](https://thomasrohde.github.io/kinetic-studio/?example=herd) or [Reclamation · Highline](https://thomasrohde.github.io/kinetic-studio/?example=highline). [Explore the guides](docs/release-notes-2.4.md#guides-and-compatibility) for people, animated models, nature, game delivery and recovery.
+
+For mechanical examples, try [FIELD UNIT](https://thomasrohde.github.io/kinetic-studio/?example=field-unit), [RIGGER](https://thomasrohde.github.io/kinetic-studio/?example=rigger), [FOUNDRY](https://thomasrohde.github.io/kinetic-studio/?example=foundry) or a [blank scene](https://thomasrohde.github.io/kinetic-studio/?new=1). Inspect exported assets in the [independent player](https://thomasrohde.github.io/kinetic-studio/runtime/).
 
 | [FIELD UNIT · Sounding ice](docs/field-unit.md)                                        | [RIGGER · Valve service](docs/showcase.md#rigger-07--valve-service)      | [FOUNDRY · PX-8](docs/foundry.md)                                              |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
@@ -71,7 +73,7 @@ Open **Aria**, click the speaker beside the loop button to **Enable sound**, and
 [![Meridian](public/examples/meridian.webp)](https://thomasrohde.github.io/kinetic-studio/?example=meridian)
 [![Tidal](public/examples/tidal.webp)](https://thomasrohde.github.io/kinetic-studio/?example=tidal)
 
-All nine [examples](src/examples) are editable down to individual solids. FIELD UNIT, Metamorphosis, Aria and Cascade load portable projects built with public commands. In a physics project, **Space** plays the accepted take and **Run** recalculates the motion from its starting conditions. The [making of Cascade](docs/cascade.md) covers the drive ratio, simulation checks, camera work and soundtrack.
+All nine [mechanical examples](src/examples) are editable down to individual solids. FIELD UNIT, Metamorphosis, Aria and Cascade load portable projects built with public commands. In a physics project, **Space** plays the accepted take and **Run** recalculates the motion from its starting conditions. The [making of Cascade](docs/cascade.md) covers the drive ratio, simulation checks, camera work and soundtrack.
 
 ## Select first, then ask
 
