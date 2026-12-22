@@ -45,7 +45,64 @@ const voices: Record<Cue, number[]> = {
   call: [1.35, 1810, 2460, 0.88, 0.08],
   groan: [1.79, 100, 620, 0.53, 0.2],
 }
+// Stamped steel floor. An initial heel excites two low plate modes. The
+// delayed rubber forefoot has a distinct stick/slip transient. Its delay,
+// high-frequency roll-off and loading vary per plant, with a fixed seed.
+// The leading edge stays registered to the authored stance event.
+function workBoot(hz: number, level: number, seed: number): MonoReader {
+  const rand = jitter(seed ^ 0x2348f)
+  const pause = 0.061 + 0.022 * rand(),
+    load = 0.7 + 0.28 * rand(),
+    flex = hz * (0.84 + 0.13 * rand())
+  const duration = 0.46 + 0.034 * rand(),
+    length = sampleIndex(duration)
+  const highRate = 0.217 + 0.079 * rand(),
+    midRate = 0.041 + 0.011 * rand()
+  const plate = hz * (1.71 + 0.25 * rand()),
+    surface = hz * (4.23 + 0.46 * rand())
+  const shift = rand() * Math.PI,
+    wear = 0.64 + 0.29 * rand()
+  let high = 0,
+    mid = 0,
+    bass = 0,
+    last = 0,
+    i = 0
+  return {
+    length,
+    read(out) {
+      for (let n = 0; n < out.length; n++, i++) {
+        const t = i / rate,
+          sole = t - pause,
+          x = rand()
+        high += (x - high) * highRate
+        mid += (high - mid) * midRate
+        bass += (mid - bass) * 0.013
+        const rough = high - mid,
+          body = mid - bass
+        const contact = Math.min(1, t * 280)
+        const flexion = Math.sin(tau * flex * (t + 0.0016 * (1 - Math.exp(-t * 190))))
+        const heel =
+          contact *
+          (Math.exp(-t * 41) * (0.51 * flexion + 0.94 * body + 0.83 * bass) +
+            Math.exp(-t * 77) * 0.28 * rough * wear)
+        const tone = Math.sin(tau * t * plate + shift) * 0.12 + Math.sin(tau * t * surface) * 0.036
+        const floor = contact * Math.exp(-t * 14) * (tone + 0.26 * body)
+        const forefoot =
+          sole > 0
+            ? Math.min(1, sole * 165) *
+              Math.exp(-sole * 29) *
+              load *
+              (0.36 * Math.sin(tau * sole * flex * 0.76) + 0.65 * body + 1.15 * bass + 0.47 * rough * wear)
+            : 0
+        const y = heel + floor + forefoot
+        last += 0.62 * (y - last)
+        out[n] = level * last * Math.min(1, (length - i) * 0.002)
+      }
+    },
+  }
+}
 export function foleyHit(kind: Cue, hz: number, level: number, seed: number): MonoReader {
+  if (kind === 'steelStep') return workBoot(hz, level, seed)
   if (kind === 'hook' || kind === 'latch' || kind === 'ratchet') return hardware(kind, hz, level, seed)
   const [seconds, base, tone, metal, grain] = voices[kind],
     random = jitter(seed),
@@ -55,8 +112,7 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
     body = f / base
   const hiss = Math.min(0.92, 1 - Math.exp((-tau * tone * body) / rate)),
     bass = 1 - Math.exp((-tau * f * 3) / rate)
-  const boot = kind === 'gravelStep' || kind === 'steelStep',
-    steel = kind === 'steelStep',
+  const boot = kind === 'gravelStep',
     hoof = kind === 'hoof' || kind === 'grassStep'
   const soft = kind === 'scuff' || kind === 'wing',
     bird = kind === 'call',
@@ -103,16 +159,11 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
         const velvet = (high - low) * (1.3 + grain * grit * 6) + grain * (hoof ? 0.04 : 0.19) * (noise - last)
         last = noise
         const heel = (boot ? 1.13 : soft ? 0.06 : bird ? 0 : 0.63) * thud
-        // The sole rolls on after the first heel strike. Late plate resonance
-        // decays slowly; scattered grit has no pitched tail.
-        const roll = boot ? (steel ? 0.041 : 0.063) : 0
+        // Gravel shifts as the sole rolls on after the heel strike.
+        const roll = boot ? 0.053 + 0.025 * (split - 1.6) : 0
         const late =
           t > roll && boot
-            ? Math.exp(-(t - roll) * 21) *
-              Math.min(1, (t - roll) * 160) *
-              (steel
-                ? 0.1 * Math.sin(phase * 3.86) + low * 1.1 + 0.048 * Math.sin(phase * 8.15)
-                : 0.48 * (high - low) + grit * 0.45)
+            ? Math.exp(-(t - roll) * 21) * Math.min(1, (t - roll) * 160) * (0.48 * (high - low) + grit * 0.45)
             : 0
         out[n] =
           level *
@@ -382,17 +433,30 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
       const feet = (t: number, side: number, steel = false) => {
         if (t < 0 || t >= d) return
         const joint = side > 0 ? 'RightFoot' : 'LeftFoot'
-        const pos = posture(p, t, linkAt(t)).contacts.find((c) => c.joint === joint)?.achieved
+        const now = posture(p, t, linkAt(t))
+        const pos = now.contacts.find((c) => c.joint === joint)?.achieved
         if (!pos) return
+        const back = Math.max(0, t - 0.11)
+        const lead = posture(p, back, linkAt(back)).frames[joint].point
+        const delta = lead.clone().sub(now.frames[joint].point)
+        const drop = clamp(Math.abs(delta.z) / 70)
+        const scrape = clamp(Math.hypot(delta.x, delta.y) / 110)
+        const pressure = (0.69 + drop * 0.29 + scrape * 0.13) * (1 + 0.12 * random() - 0.038 * side)
         const surface = settings.ground ?? (steel ? 'steel' : p.ground ? 'grass' : 'gravel')
         trigger(
           surface === 'steel' ? 'steelStep' : surface === 'grass' ? 'grassStep' : 'gravelStep',
           t,
           pos,
-          0.55 * (p.height / 1780),
+          (surface === 'steel' ? 0.51 : 0.42) * (p.height / 1780) * pressure,
           joint + ' · ' + surface,
         )
-        trigger('scuff', t - 0.087, pos, 0.104, joint + ' · roll')
+        trigger(
+          'scuff',
+          t - 0.055 - 0.056 * scrape,
+          pos,
+          0.029 + 0.072 * scrape + 0.015 * random(),
+          joint + ' · roll',
+        )
       }
       for (const window of actionWindows(p, d, machine)) {
         for (const { name, time, sourceTime } of window.events) {
@@ -406,7 +470,13 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
             const release = name.endsWith('release') !== window.speed < 0
             const hand = name.startsWith('rail-') ? 'LeftHand' : 'RightHand'
             const pose = posture(p, time, linkAt(time))
-            trigger(release ? 'release' : 'grasp', time, pose.frames[hand].point.toArray(), 0.4, name)
+            trigger(
+              release ? 'release' : 'grasp',
+              time,
+              pose.frames[hand].point.toArray(),
+              release ? 0.17 : 0.21,
+              name,
+            )
           }
         }
       }
