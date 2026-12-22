@@ -1,3 +1,4 @@
+import { includeSubjects } from '../production/tracking'
 import { livingScore, type Cue, type Layer } from './foley'
 import { Euler, Quaternion } from 'three'
 import { acousticFrames, type AcousticFrame } from '../physics/acoustic'
@@ -322,6 +323,8 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, optio
     score.cameras.push({ time: 0, view: doc.camera })
     return
   }
+  includeSubjects(doc, keep, nodes)
+  const mechanics = includeMechanics(doc, keep)
   for (const id of keep) {
     const node = nodes.get(id)!
     const parent = node.parentId
@@ -332,7 +335,7 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, optio
   const phys = doc.physics
   const slim: SceneDocument = {
     ...doc,
-    ...includeMechanics(doc, keep),
+    ...mechanics,
     nodes: doc.nodes.filter((n) => keep.has(n.id)),
     motions: doc.motions.filter((m) => m.enabled && (m.targetId === '$camera' || keep.has(m.targetId))),
     physics: phys?.bake

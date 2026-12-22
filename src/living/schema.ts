@@ -27,6 +27,8 @@ export const climateSchema = z.strictObject({
   speed: speed.default(2.4),
   direction: z.number().min(0).max(360).default(225),
   gust: z.number().min(0).max(1).default(0.28),
+  sky: z.enum(['studio', 'sky', 'uplands']).optional(),
+  clouds: z.number().min(0).max(1).optional(),
   mist: z.number().min(0).max(1).default(0),
   keys: z
     .array(z.strictObject({ time: z.number().min(0).max(86400), speed }))

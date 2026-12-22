@@ -15,6 +15,14 @@ function compatible(m: T.Matrix4) {
   )
 }
 
+// Assembly.pose and seekLiving already evaluated all the sources. Three
+// only needs to know this identity layer's matrix when a parent changes.
+class EvaluatedLayer extends T.Group {
+  override updateMatrixWorld() {
+    this.updateWorldMatrix(false, false)
+  }
+}
+
 /**
  * A temporary drawing layer for repeated opaque parts. The assembly keeps
  * every source mesh for picking, outlines, captures, physics and export.
@@ -82,12 +90,12 @@ export class PreviewBatches {
       this.layer.add(draw)
       this.groups.push({ sources, draw })
     }
-    if (ordinary && meshes.length >= 256) {
+    if (ordinary && (meshes.length >= 256 || live.length)) {
       // Pose has already written the owner and imported mesh matrices. Reuse
       // those exact world transforms in all live light and shadow passes.
       // Drawing proxies own neither materials nor buffers.
       const batched = new Set(groups.flat())
-      this.singles = new T.Group()
+      this.singles = new EvaluatedLayer()
       // The drawing layer only borrows a reference. Keep real parents so
       // skin, attachment and camera calculations retain world coordinates.
       this.singles.children.push(...live)

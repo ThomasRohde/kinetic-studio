@@ -194,6 +194,12 @@ function removeBodies(doc: SceneDocument, removed: Set<string>) {
 export function removeReferences(doc: SceneDocument, removed: Set<string>) {
   removeSounds(doc, removed)
   removeBodies(doc, removed)
+  if (doc.shots?.some((s) => s.follow?.ids.some((id) => removed.has(id))))
+    doc.shots = doc.shots.map((s) => {
+      if (!s.follow) return s
+      const ids = s.follow.ids.filter((id) => !removed.has(id))
+      return { ...s, follow: ids.length ? { ...s.follow, ids } : undefined }
+    })
   if (doc.pins) doc.pins = doc.pins.filter((p) => !removed.has(p.targetId))
   if (doc.selectionSets)
     doc.selectionSets = doc.selectionSets

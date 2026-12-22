@@ -4,6 +4,8 @@ const { animalView } = await load('living/nature/paths')
 export function surround(set, perch, orientation, exclusions = [], season = 'summer') {
   const { d, actor, audio, mark } = set
   d.climate = {
+    sky: 'uplands',
+    clouds: 0.49,
     direction: 225,
     gust: 0.31,
     mist: 0.132,

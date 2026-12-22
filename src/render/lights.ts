@@ -1,4 +1,6 @@
 import * as T from 'three'
+import type { Climate } from '../living/schema'
+import { Horizon } from './lighting/horizon'
 import { Glow } from './glow'
 import { ContactMatte } from './matte'
 import { makeStudio } from './finish'
@@ -48,6 +50,18 @@ export class LightStage {
   private sky = new T.CanvasTexture(
     typeof document === 'undefined' ? new OffscreenCanvas(768, 768) : document.createElement('canvas'),
   )
+  private horizon?: Horizon
+  private weather?: Climate
+  private seconds = 0
+  outside(weather: Climate | undefined, time: number) {
+    this.seconds = time
+    this.weather = weather
+    if (this.horizon && (!weather?.sky || weather.sky === 'studio')) {
+      this.scene.background = this.sky
+      this.horizon.dispose()
+      this.horizon = undefined
+    }
+  }
   private last = ''
   constructor(
     private scene: T.Scene,
@@ -350,10 +364,25 @@ export class LightStage {
       this.matte.write(this.scene, this.renderer)
       this.contact.value = this.matte.map.value
     }
+    const weather = this.weather
+    let sky: T.Texture = this.sky
+    if (weather?.sky && weather.sky !== 'studio') {
+      this.horizon ??= new Horizon()
+      sky = this.horizon.render(
+        this.renderer,
+        camera,
+        weather,
+        this.seconds,
+        this.last,
+        this.direction,
+        this.level >= 2,
+      )
+      this.scene.background = sky
+    }
     if (this.bloom?.enabled && this.bloom.strength !== 0) {
       if (this.supportsBloom && dim.x * dim.y <= 8400000) {
         this.glow ??= new Glow(this.renderer)
-        this.glow.render(this.scene, camera, this.bloom, this.settings ? this.sky : undefined)
+        this.glow.render(this.scene, camera, this.bloom, this.settings ? sky : undefined)
         return
       }
       this.glow?.dispose()
@@ -366,7 +395,8 @@ export class LightStage {
     this.releaseField()
     this.fallback?.removeFromParent()
     this.scene.remove(this.key, this.key.target, this.rim, this.floor)
-    if (this.scene.background === this.sky) this.scene.background = null
+    if (this.horizon || this.scene.background === this.sky) this.scene.background = null
+    this.horizon?.dispose()
     if (this.scene.environment === this.env?.texture) this.scene.environment = null
     this.matte?.dispose()
     this.glow?.dispose()

@@ -218,8 +218,8 @@ shot(
   'lift',
   'East',
   53,
-  flightCam(47.75, [3140, -21920, 9670], 34),
-  flightCam(53, [11950, -42920, 18750], 34),
+  flightCam(47.75, [2720, -11200, 690], 31),
+  flightCam(53, [8880, -25480, 8190], 32),
 )
 shot(
   'flue',
@@ -249,6 +249,7 @@ shot(
   cam([93000, -131000, 27300], [9400, 0, 21400], 32),
   cam([119000, -174000, 53500], [2840, 0, 21900], 32),
 )
+for (const s of d.shots) if (['wing', 'lift'].includes(s.id)) s.follow = { ids: ['rook'], mode: 'dolly' }
 d.camera = d.shots.at(-1).to
 mark('cage', 'The ore skip', d.shots[5].to)
 mark('drum', 'The winding drum', d.shots[12].from)

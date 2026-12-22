@@ -172,6 +172,29 @@ export function Weather() {
           </button>
         ))}
       </div>
+      <label className="row">
+        Horizon
+        <select
+          value={c.sky ?? 'studio'}
+          aria-label="Weather horizon"
+          onChange={(e) => save({ sky: e.target.value as typeof c.sky })}
+        >
+          <option value="studio">Studio</option>
+          <option value="sky">Open sky</option>
+          <option value="uplands">Wooded ridges</option>
+        </select>
+      </label>
+      {c.sky && c.sky !== 'studio' && (
+        <NumberField
+          label="Cloud cover"
+          prefix="Clouds"
+          suffix="%"
+          min={0}
+          max={100}
+          value={100 * (c.clouds ?? 0.52)}
+          commit={(v) => save({ clouds: v / 100 })}
+        />
+      )}
       {['speed', 'direction', 'gust', 'mist'].map((k) => (
         <Control
           key={k}

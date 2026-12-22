@@ -156,7 +156,12 @@ function requiresV4(d: SceneDocument) {
 }
 
 function livingProject(doc: SceneDocument) {
-  return !!(doc.climate || doc.nodes.some((n) => n.living) || doc.assets?.some((a) => 'model' in a))
+  return !!(
+    doc.climate ||
+    doc.shots?.some((s) => s.follow) ||
+    doc.nodes.some((n) => n.living) ||
+    doc.assets?.some((a) => 'model' in a)
+  )
 }
 function checked(doc: SceneDocument): SceneDocument {
   if (doc.version === 5 && !doc.climate) invalid('Format version 5 requires a climate record.')

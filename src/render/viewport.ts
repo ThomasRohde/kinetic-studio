@@ -322,6 +322,7 @@ export class Viewport {
       this.lights.focus(
         this.rig.interacting ? this.rig.read() : this.cameraPreview ? frame.camera : doc.camera,
       )
+    this.lights.outside(doc.climate, this.time.time)
     this.lastDoc = doc
     this.edit.render()
     this.dirty = false

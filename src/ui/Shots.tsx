@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useMemo, useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import {
   cameraAt,
+  frameShot,
   evaluate,
   worldMatrices,
   type Camera,
@@ -53,6 +54,7 @@ import { fitCamera, presets } from '../render/lens'
 import { errorMessage, uid } from '../studio'
 import { Modal, IconButton, NumberField, TextField, Vector } from './controls'
 import { useStudio, usePlayback, short } from './state'
+import { FollowShot } from './FollowShot'
 import './shots.css'
 
 type Lens = 'from' | 'to'
@@ -295,7 +297,12 @@ const Strip = memo(function Strip({
           onClick={() => pick(shot)}
         >
           <span className="shotStill">
-            <Picture {...{ doc, aspect, queue, explode }} time={shot.start} camera={shot.from} thumbnail />
+            <Picture
+              {...{ doc, aspect, queue, explode }}
+              time={shot.start}
+              camera={frameShot(doc, shot, shot.start)}
+              thumbnail
+            />
             <b>{numberLabel(i + 1)}</b>
             <small>{seconds(shot.end - shot.start)}</small>
           </span>
@@ -480,9 +487,12 @@ export default function ShotEditor() {
   const mark = bookmarks.find((row) => row.id === bookmark) ?? bookmarks[0]
   const mode = shot && modeOf(shot)
   const edge: Lens = mode === 'cut' ? 'from' : lens
-  const camera = shot?.[edge] ?? shot?.from
-  const at = edge === 'from' ? shot?.start : shot?.end
   const heldEnd = lens === 'to' && shot && time === shot.end
+  const at = heldEnd || edge === 'to' ? shot?.end : shot?.start
+  const camera = useMemo(
+    () => (shot ? frameShot(sample, shot, at) : doc.camera),
+    [sample, shot, at, doc.camera],
+  )
   const view = adjust?.camera ?? (!playing && (time === at || heldEnd) ? camera : undefined)
   const outsideLoop = !!(shot && loop && loopRange && (shot.start < loopRange[0] || shot.end > loopRange[1]))
   const size = shotSize(gate)
@@ -597,7 +607,7 @@ export default function ShotEditor() {
       return
     }
     const t = row[side]
-    const pose = side === 'end' && mode !== 'cut' ? row.to! : row.from
+    const pose = frameShot(sample, row, t)
     setAdjust({ camera: pose, time: t })
     s.view.control({ time: t, playing: false })
   }
@@ -609,6 +619,12 @@ export default function ShotEditor() {
   }
   function frame(cam: Camera) {
     const row = { ...shot, [edge]: cam }
+    if (shot.follow) {
+      const offset = cam.target.map(
+        (v, i) => v - camera.target[i] + (shot.follow?.offset?.[i] ?? 0),
+      ) as Camera['target']
+      row.follow = { ...shot.follow, offset }
+    }
     // Projection is common to both ends of a continuous move.
     if (row.to) {
       row.from = { ...row.from, projection: cam.projection }
@@ -633,9 +649,9 @@ export default function ShotEditor() {
   function source(value: string) {
     if (value === 'track') frame(cameraAt({ ...sample, shots: undefined }, at))
     else if (value === 'free') frame(s.view.viewState().camera)
-    else if (value === 'previous') frame(modeOf(previous) === 'cut' ? previous.from : previous.to!)
-    else if (value === 'next') frame(next.from)
-    else if (value === 'other') frame(edge === 'from' ? shot.to! : shot.from)
+    else if (value === 'previous') frame(frameShot(sample, previous, previous.end))
+    else if (value === 'next') frame(frameShot(sample, next, next.start))
+    else if (value === 'other') frame(frameShot(sample, shot, edge === 'from' ? shot.end : shot.start))
     else if (value === 'selection') fit(true)
     else if (value in presets) fit(false, presets[value as keyof typeof presets])
   }
@@ -863,10 +879,25 @@ export default function ShotEditor() {
                   </button>
                 ))}
               </div>
+              <FollowShot
+                doc={doc}
+                follow={shot.follow}
+                change={(follow) =>
+                  void submit(follow ? 'Track subject' : 'Release subject', [put({ ...shot, follow })], () =>
+                    pick(shot, edge),
+                  )
+                }
+              />
               <div className="shotHeading">
                 Camera{' '}
                 <small>
-                  {mode === 'cut' ? 'Fixed view' : mode === 'linear' ? 'Constant speed' : 'Ease in and out'}
+                  {shot.follow
+                    ? 'Tracking'
+                    : mode === 'cut'
+                      ? 'Fixed view'
+                      : mode === 'linear'
+                        ? 'Constant speed'
+                        : 'Ease in and out'}
                 </small>
               </div>
               <div className="shotChoices" role="group" aria-label="Camera endpoints">

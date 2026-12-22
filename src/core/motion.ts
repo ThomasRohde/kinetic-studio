@@ -1,7 +1,8 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import { applyBake } from '../physics/playback'
 import { solveMechanics, type Reading } from '../mechanics/solve'
-import { shotCamera } from '../production/shots'
+import { shotAt, shotPose } from '../production/shots'
+import { trackSubject } from '../production/tracking'
 import { invalid } from './errors'
 import { plan } from './graph'
 import { applyKeys, axisIndex } from './keys'
@@ -9,6 +10,7 @@ export { sampleKeys } from './keys'
 import {
   CAMERA_ID,
   type Camera,
+  type CameraShot,
   type Motion,
   type SceneDocument,
   type SceneNode,
@@ -80,8 +82,40 @@ export function cameraTracksChanged(before: SceneDocument | undefined, after: Sc
 /** Sample camera tracks alone when no assembly transforms need to change. */
 export function cameraAt(doc: SceneDocument, time: number) {
   if (!Number.isFinite(time)) invalid('Time must be finite.')
+  const shot = shotAt(doc, time)
+  if (shot) return frameShot(doc, shot, time)
   if (doc.constraints?.some((c) => c.enabled && c.targetId === CAMERA_ID)) return evaluate(doc, time).camera
-  return shotCamera(doc, time, lens(doc, time, plan(doc).byTarget.get(CAMERA_ID)))
+  return lens(doc, time, plan(doc).byTarget.get(CAMERA_ID))
+}
+
+/** Also evaluates a held out point even when the next cut owns this time. */
+export function frameShot(
+  doc: SceneDocument,
+  shot: CameraShot,
+  time: number,
+  transforms?: Frame['transforms'],
+): Camera {
+  const base = shotPose(shot, time)
+  if (!shot.follow) return base
+  const { nodes } = plan(doc)
+  if (
+    !transforms &&
+    (doc.motions.some((m) => m.enabled && m.targetId !== CAMERA_ID) ||
+      doc.constraints?.some((c) => c.enabled) ||
+      doc.physics?.bake)
+  )
+    transforms = evaluate(doc, time).transforms
+  const known = new Map<string, Matrix4>()
+  function world(id: string): Matrix4 {
+    const cached = known.get(id)
+    if (cached) return cached
+    const m = new Matrix4()
+    for (let n = nodes.get(id); n; n = n.parentId ? nodes.get(n.parentId) : undefined)
+      m.premultiply(localMatrix(transforms?.get(n.id) ?? n))
+    known.set(id, m)
+    return m
+  }
+  return trackSubject(shot.follow, base, time, nodes, world)
 }
 
 /** Pure seek. No accumulated angle, frame counter, or playback state. */
@@ -153,7 +187,8 @@ export function evaluate(doc: SceneDocument, time: number, explode?: number): Fr
   const readings = mechanics?.operations.length
     ? solveMechanics(mechanics, nodes, transforms, camera, localMatrix, sample)
     : undefined
-  const frame: Frame = { transforms, camera: shotCamera(doc, time, camera) }
+  const shot = shotAt(doc, time)
+  const frame: Frame = { transforms, camera: shot ? frameShot(doc, shot, time, transforms) : camera }
   if (readings) frame.mechanics = readings
   return frame
 }

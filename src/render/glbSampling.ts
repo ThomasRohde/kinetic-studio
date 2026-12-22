@@ -1,3 +1,4 @@
+import { includeSubjects } from '../production/tracking'
 import { CAMERA_ID, type SceneDocument, type Vec3 } from '../core/schema'
 import { axisIndex, keyTimes, returnTime, rotationTravel } from '../core/keys'
 import { dependencies, plan } from '../core/graph'
@@ -31,6 +32,7 @@ export function motionScope(doc: SceneDocument, fps = doc.timeline.fps, explode?
     if (targets.has(n.id) || (n.parentId && moving.has(n.parentId))) moving.add(n.id)
   }
   const keep = new Set(targets)
+  includeSubjects(doc, keep, nodes)
   const mechanics = includeMechanics(doc, keep)
   // Iterating an expanding Set also visits newly found references. A
   // hidden gear driver is still needed. Unrelated hidden drives are not.

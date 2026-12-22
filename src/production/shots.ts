@@ -49,7 +49,31 @@ export function checkShots(doc: SceneDocument) {
   )
     invalid('Use unique shot and bookmark IDs.')
   let end = 0
+  const subjects = shots.some((s) => s.follow) ? new Map(doc.nodes.map((n) => [n.id, n])) : undefined
   for (const s of shots) {
+    if (s.follow) {
+      const { ids, anchor } = s.follow
+      if (new Set(ids).size !== ids.length) invalid('Choose each subject only once in “' + s.name + '”.')
+      for (const id of ids) {
+        const subject = subjects?.get(id)
+        if (!subject) invalid('Missing subject ' + id + ' in “' + s.name + '”. Relink or remove tracking.')
+        if (
+          anchor &&
+          anchor !== 'body' &&
+          anchor !== 'origin' &&
+          (anchor === 'load' ? subject.living?.kind !== 'mechanism' : subject.living?.kind !== 'person')
+        )
+          invalid(
+            '“' +
+              s.name +
+              '” needs ' +
+              (anchor === 'load' ? 'a mechanism' : 'a person') +
+              ' to follow ' +
+              anchor +
+              '. Choose Body or Origin instead.',
+          )
+      }
+    }
     if (
       s.start < end - tolerance ||
       s.end - s.start < minLength - tolerance ||

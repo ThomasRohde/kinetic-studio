@@ -83,6 +83,8 @@ export function shotGuide() {
   const from = { position: [56, -70, 37], target: [0, 0, 3], projection: 'perspective', fov: 36 } as const
   const to = { ...from, position: [27, -54, 26], fov: 30 }
   return {
+    tracking:
+      'On a shot, add follow:{ids:["person-id"],mode:"dolly",anchor:"RightHand",offset:[0,0,20]}. Choose 1–8 unique node IDs. Aim keeps the eye fixed, dolly carries the eye-to-aim vector, group backs up to fit all anchors using radius in mm. Modes are lowercase. World offset in mm. Anchors are body (default), origin, Head, Hips, LeftHand, RightHand, LeftFoot, RightFoot, load for mechanisms. Body follows a herd’s featured animal. Omit follow for the original lens.',
     use: 'Read scene_inspect detail shots. On a timeline of at least four seconds with no overlapping shots, run commands as one scene_apply. Use op shot to insert or replace by ID. Remove with removeShot and id. bookmark stores a camera without changing the view. removeBookmark takes id.',
     commands: [
       { op: 'bookmark', bookmark: { id: 'wide', name: 'Opening lens', camera: from } },

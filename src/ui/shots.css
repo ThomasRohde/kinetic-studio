@@ -633,3 +633,31 @@ dialog.wide:has(.shotEditor) {
     display: none;
   }
 }
+
+.shotFollow {
+  border-block: 1px solid var(--border, #354048);
+  padding: 7px 0;
+  min-width: 0;
+}
+.shotFollow summary {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-block: 4px;
+}
+.shotFollow summary small {
+  color: var(--accent, #79ddc0);
+}
+.shotFollow[open] > * + * {
+  margin-top: 7px;
+}
+.shotFollow > small {
+  display: block;
+  line-height: 1.55;
+  opacity: 0.8;
+}
+.shotFollow select {
+  min-width: 0;
+  width: 100%;
+}

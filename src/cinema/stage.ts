@@ -1,7 +1,8 @@
 import { restoreCast, poseCast, atmosphere, disposeOccurrence, type Cast } from '../living/runtime'
 import * as T from 'three'
 import { boxOf, type Bounds } from '../core/bounds'
-import { evaluate, worldMatrices } from '../core/motion'
+import { movingParts } from '../render/preview'
+import { evaluate, worldMatrices, cameraAt } from '../core/motion'
 import type { Camera, SceneDocument } from '../core/schema'
 import { requireMechanicalPose } from '../mechanics/solve'
 import { restoreSnapshot, type Snapshot } from '../render/snapshot'
@@ -39,6 +40,7 @@ export class FilmStage {
   private canvas: OffscreenCanvas | HTMLCanvasElement
 
   private cast?: Cast
+  private frozen?: ReturnType<typeof worldMatrices>
   constructor(private film: Film) {
     const { width, height, quality, doc, model, background, stage, toneMapping } = film
     if (!model.meshes.length && !model.living?.length)
@@ -72,16 +74,22 @@ export class FilmStage {
   }
   async expose({ time, pts, end }: Exposure) {
     const { doc, explode, width, height } = this.film
-    const frame = evaluate(doc, time, explode)
-    requireMechanicalPose(frame, time)
-    const matrices = worldMatrices(doc, frame)
-    for (const { owner, local, mesh } of this.model.meshes) {
-      mesh.matrix.copy(matrices.get(owner)!).multiply(local)
-      mesh.matrixWorldNeedsUpdate = true
-    }
+    let matrices = this.frozen
     const root = this.model.root
-    root.updateMatrixWorld(true)
-    const view = this.film.camera ?? frame.camera
+    let sampled: Camera | undefined
+    if (!matrices) {
+      const frame = evaluate(doc, time, explode)
+      sampled = frame.camera
+      requireMechanicalPose(frame, time)
+      matrices = worldMatrices(doc, frame)
+      for (const { owner, local, mesh } of this.model.meshes) {
+        mesh.matrix.copy(matrices.get(owner)!).multiply(local)
+        mesh.matrixWorldNeedsUpdate = true
+      }
+      root.updateMatrixWorld(true)
+      if (!movingParts(doc, explode)) this.frozen = matrices
+    }
+    const view = this.film.camera ?? sampled ?? cameraAt(doc, time)
     if (doc.climate && this.film.model.living?.length) {
       this.cast ??= await restoreCast(this.film.model.living, root)
       this.lights.focus(view)
@@ -90,7 +98,8 @@ export class FilmStage {
     const camera = view.projection === 'perspective' ? this.perspective : this.ortho
     writeLens(camera, view, width / height)
     focusDepth(camera, root, camera.position.distanceTo(new T.Vector3(...view.target)))
-    this.batches.paint(this.scene, root, 1, () => this.lights.render(camera))
+    this.lights.outside(this.film.background ? undefined : doc.climate, time)
+    this.batches.paint(this.scene, root, 1, () => this.lights.render(camera), this.cast?.values())
     if (this.renderer.getContext().isContextLost())
       throw Error('Movie rendering lost its graphics context. Try Draft or a smaller resolution.')
     const timestamp = Math.round(pts * 1e6)

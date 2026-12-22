@@ -157,6 +157,17 @@ export const shotSchema = z.strictObject({
   from: cameraSchema,
   to: cameraSchema.optional(),
   transition: z.enum(['cut', 'linear', 'smooth']).optional(),
+  follow: z
+    .strictObject({
+      ids: z.array(idSchema).min(1).max(8),
+      mode: z.enum(['dolly', 'aim', 'group']),
+      anchor: z
+        .enum(['body', 'Head', 'LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'Hips', 'load', 'origin'])
+        .optional(),
+      offset: vec3Schema.optional(),
+      radius: z.number().min(0).max(10000000).optional(),
+    })
+    .optional(),
 })
 export type CameraShot = z.infer<typeof shotSchema>
 const bookmarkSchema = z.strictObject({ id: idSchema, name, camera: cameraSchema })

@@ -151,6 +151,7 @@ export class PhotoStudio {
         const camera = cell.camera.projection === 'perspective' ? this.perspective : this.ortho
         writeLens(camera, cell.camera, w / h)
         focusDepth(camera, this.model.root, camera.position.distanceTo(new T.Vector3(...cell.camera.target)))
+        this.lights.outside(plan.drawing ? undefined : climate, cell.time)
         this.lights.render(camera)
         if (this.renderer.getContext().isContextLost())
           throw Error('Capture context lost. Try fewer views or smaller pictures.')
