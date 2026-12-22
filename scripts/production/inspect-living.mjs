@@ -5,8 +5,7 @@ import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { strict as assert } from 'node:assert'
-const hz = 48000,
-  fps = 24
+const hz = 48000
 const [dir, ...titles] = process.argv.slice(2)
 const root = resolve(dir)
 const med = (v, p = 0.5) => v.slice().sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * p))]
@@ -93,6 +92,24 @@ function alignment(samples, ref, at) {
     }
     return q
   }
+  // A deliberately quiet lead or tail has no measurable delay. Check both
+  // channels of the decoded window instead of giving silence a correlation.
+  const range = (data) => data.subarray(2 * p, 2 * (p + length))
+  const referencePeak = range(ref).reduce((max, x) => Math.max(max, Math.abs(x)), 0)
+  if (referencePeak < 0.00003) {
+    const peak = range(samples).reduce((max, x) => Math.max(max, Math.abs(x)), 0)
+    assert.ok(peak < 0.00003, 'Unexpected sound during silent window ' + at + 's')
+    return {
+      at,
+      quiet: true,
+      referenceDb: db(referencePeak),
+      peakDb: db(peak),
+      lag: null,
+      ms: null,
+      zero: null,
+      corr: null,
+    }
+  }
   const zero = match(0, 1)
   if (zero < 0.9) {
     for (let i = -2400; i <= 2400; i += 4) match(i, 37)
@@ -105,7 +122,15 @@ function alignment(samples, ref, at) {
 async function inspect(title) {
   const base = title.split('-')[0],
     sub = title.slice(base.length)
-  const doc = JSON.parse(await readFile(resolve(root, 'projects', base + '.kinetic.json')))
+  const fps = base === 'cue' ? 60 : 24
+  const project = resolve(root, 'projects', base + (base === 'cue' ? '.kinetic' : '.kinetic.json'))
+  const file = await readFile(project)
+  const doc = JSON.parse(
+    file.toString('ascii', 0, 8) === 'KINETIC\0'
+      ? file.toString('utf8', 16, 16 + file.readUInt32LE(12))
+      : file.toString('utf8'),
+  )
+  const projectHash = await hash(project)
   const dir = resolve(root, 'logs')
   const film = resolve(root, 'films', title + '.mp4'),
     wav = resolve(root, 'films', title + '.wav')
@@ -129,7 +154,7 @@ async function inspect(title) {
     a = streams.find((s) => s.codec_type === 'audio')
   assert.deepEqual(
     [v.width, v.height, +v.duration, +v.nb_frames, +v.start_time, v.r_frame_rate],
-    [...expected, seconds, n, 0, '24/1'],
+    [...expected, seconds, n, 0, fps + '/1'],
   )
   assert.deepEqual([a.channels, +a.sample_rate, +a.start_time], [2, hz, 0])
   const stamps = probe(
@@ -216,7 +241,7 @@ async function inspect(title) {
   )
   for (const p of reports) {
     const r = JSON.parse(await readFile(resolve(dir, p)))
-    if (r.hash !== (await hash(resolve(root, 'projects', base + '.kinetic.json')))) continue
+    if (r.hash !== projectHash) continue
     if (r.events?.items?.length > events.length) events = r.events.items
   }
   if (!events.length)
@@ -229,8 +254,11 @@ async function inspect(title) {
       marker: e.marker,
       actor: e.strikes?.[0]?.sourceId,
     }))
+  const voiced = windows.filter((w) => !w.quiet)
+  assert.ok(voiced.length, 'No audible reference windows')
   const result = {
     title,
+    projectHash,
     sha256: await hash(film),
     reference: await hash(wav),
     streams,
@@ -250,9 +278,10 @@ async function inspect(title) {
     decodedAAC: audio,
     comparison: {
       windows: windows.length,
-      worstLagMs: Math.max(...windows.map((m) => Math.abs(m.ms))),
-      minCorrelation: Math.min(...windows.map((m) => m.corr)),
-      medianCorrelation: med(windows.map((m) => m.corr)),
+      quietWindows: windows.length - voiced.length,
+      worstLagMs: Math.max(...voiced.map((m) => Math.abs(m.ms))),
+      minCorrelation: Math.min(...voiced.map((m) => m.corr)),
+      medianCorrelation: med(voiced.map((m) => m.corr)),
       events: markers.length,
       eventMaxLagMs: markers.length ? Math.max(...markers.map((m) => Math.abs(m.ms))) : null,
     },
@@ -301,8 +330,8 @@ async function inspect(title) {
     maxVideoPtsMs > 0.025 ||
     maxAudioDiscontinuityMs > 0.025 ||
     Math.abs(result.audioEndDeltaMs) > 24 ||
-    result.comparison.worstLagMs > 1000 / 24 ||
-    result.comparison.eventMaxLagMs > 1000 / 24 ||
+    result.comparison.worstLagMs > 1000 / fps ||
+    result.comparison.eventMaxLagMs > 1000 / fps ||
     result.comparison.minCorrelation < 0.8 ||
     repeated.length
   )

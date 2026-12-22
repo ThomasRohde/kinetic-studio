@@ -14,7 +14,13 @@ for (const dir of ['projects', 'logs', 'stills', 'models', 'films'])
   await mkdir(resolve(root, dir), { recursive: true })
 const project = process.env.PROJECT || resolve(root, 'projects', title + '.kinetic.json')
 const bytes = await readFile(project)
-const doc = JSON.parse(bytes)
+// Only read the timeline and bookmarks for arranging the renders. The
+// original bytes still go through Studio's normal file picker and verifier.
+const doc = JSON.parse(
+  bytes.toString('ascii', 0, 8) === 'KINETIC\0'
+    ? bytes.toString('utf8', 16, 16 + bytes.readUInt32LE(12))
+    : bytes.toString('utf8'),
+)
 const context = await chromium.launchPersistentContext('', {
   channel: process.env.STUDIO_CHROME || 'chrome',
   args: ['--enable-features=WebMCP', '--enable-unsafe-swiftshader'],
@@ -509,7 +515,7 @@ try {
       const options = {
         width: wide ? 3840 : draft ? 960 : 1920,
         height: wide ? 2160 : draft ? 540 : 1080,
-        fps: 24,
+        fps: Number(process.env.VIDEO_FPS || 24),
         quality: draft ? 'draft' : process.env.QUALITY || 'high',
         container: 'mp4',
         includeSound: true,
