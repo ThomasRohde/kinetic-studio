@@ -1,0 +1,43 @@
+.localFiles {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  margin-block: 14px;
+}
+.localFiles button {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr) auto;
+  gap: 10px;
+  text-align: left;
+  height: auto;
+  padding: 12px;
+  background: #1b2024;
+  border: 1px solid var(--line);
+  white-space: normal;
+}
+.localFiles button:hover {
+  border-color: var(--mint);
+  background: #233632;
+}
+.localFiles small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  color: var(--mid);
+  margin-top: 5px;
+}
+.localFiles span {
+  overflow-wrap: anywhere;
+}
+.localFiles strong {
+  color: var(--mint);
+  font-size: 12px;
+}
+@media (max-width: 520px) {
+  .localFiles button {
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .localFiles strong {
+    grid-column: 2;
+  }
+}

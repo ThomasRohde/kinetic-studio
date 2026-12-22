@@ -417,6 +417,7 @@ export default function LivingWorlds() {
       ) : tab === 'Models' ? (
         <Suspense fallback={<p>Loading model browser…</p>}>
           <Models
+            initialFile={s.collectionModel}
             pool={s.assets}
             stage={s.view}
             assets={doc.assets ?? []}

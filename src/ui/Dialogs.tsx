@@ -567,6 +567,7 @@ function About({ studio: s }: { studio: Studio }) {
     </>
   )
 }
+const LocalCollection = lazy(() => import('./LocalCollection'))
 const LivingWorlds = lazy(() => import('./LivingWorlds'))
 const SurfaceBrowser = lazy(() => import('./SurfaceBrowser'))
 const ShotEditor = lazy(() => import('./Shots'))
@@ -642,6 +643,8 @@ export function Dialogs() {
       return <ProjectName copy={s.sheet === 'saveAs'} />
     case 'library':
       return <Library />
+    case 'collection':
+      return s.collectionKey ? tool('Local collection', <LocalCollection session={s.collectionKey} />) : null
     case 'examples':
       return <Examples />
     case 'add':

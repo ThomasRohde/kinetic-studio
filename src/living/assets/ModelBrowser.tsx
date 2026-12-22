@@ -43,6 +43,7 @@ import type { Delivery, ModelAsset, ModelOptions, ModelSource } from './schema'
 import './models.css'
 
 export interface ModelBrowserProps {
+  initialFile?: File
   pool: AssetPool
   assets: readonly ProjectAsset[]
   stage?: ModelStageView
@@ -647,6 +648,7 @@ function replacementDiff(old: ModelAsset, newAsset: ModelAsset) {
 }
 
 export function ModelBrowser({
+  initialFile,
   pool,
   assets,
   stage,
@@ -820,7 +822,8 @@ export function ModelBrowser({
     }
   }
   useEffect(() => {
-    if (project[0]) show(project[0], 'project-' + project[0].id)
+    if (initialFile) void load([initialFile])
+    else if (project[0]) show(project[0], 'project-' + project[0].id)
     else void acquire(catalog[0])
     return () => task.current?.abort()
   }, [])

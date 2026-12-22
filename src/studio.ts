@@ -39,6 +39,7 @@ export type ExportChoice = ExportFormat | 'video' | 'animated'
 export type Sheet =
   | 'new'
   | 'library'
+  | 'collection'
   | 'saveAs'
   | 'export'
   | 'shots'
@@ -226,9 +227,18 @@ export class Studio {
     })
     window.addEventListener('pagehide', this.onHide)
   }
+  collectionKey?: string
+  collectionModel?: File
   async start() {
     try {
       const url = new URL(location.href)
+      // Only a private desktop preview link enables the extra file source.
+      // Keep the session in this tab, out of history and portable files.
+      if (url.hostname === '127.0.0.1' && /^#collection=[a-f0-9-]{36}$/.test(url.hash)) {
+        this.collectionKey = url.hash.slice('#collection='.length)
+        url.hash = ''
+        history.replaceState(null, '', url)
+      }
       const demo = url.searchParams.get('example')
       const blank = url.searchParams.has('new')
       let doc: SceneDocument | undefined
@@ -401,6 +411,7 @@ export class Studio {
       this.events = []
       this.activity = false
       this.sheet = undefined
+      this.collectionModel = undefined
       this.sheetSelection = []
       this.tab = this.selected ? 'object' : 'scene'
       if (autoplay && !matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -437,14 +448,16 @@ export class Studio {
     const camera = galleryCamera(doc.camera, clientWidth / clientHeight, item.framingAspect)
     return this.open({ ...doc, camera, id: crypto.randomUUID(), revision: 0 }, true)
   }
-  async importFile(file: File) {
+  async importFile(file: File, signal?: AbortSignal) {
     const current = this.doc
-    const doc = await importProject(file, this.assets)
+    const doc = await importProject(file, this.assets, signal)
+    signal?.throwIfAborted()
     if (this.doc !== current)
       throw Error('Project changed during import. Review the current project before trying again.')
     await this.open({ ...doc, id: crypto.randomUUID(), revision: 0 })
   }
   show(sheet?: Sheet) {
+    if (sheet !== 'models') this.collectionModel = undefined
     if (sheet !== 'inspection') this.reading = undefined
     if (sheet !== 'export') this.production.review = undefined
     if (sheet !== 'leaveUnsaved') this.unsavedSwitch = undefined

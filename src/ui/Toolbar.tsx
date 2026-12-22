@@ -84,6 +84,9 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
             { name: 'New project', icon: FilePlus2, key: 'Ctrl Alt N', click: () => s.show('new') },
             { name: 'Open project…', icon: FolderOpen, key: 'Ctrl O', click: () => s.show('library') },
             { name: 'Import project file…', icon: FileUp, click: () => input.current?.click() },
+            ...(s.collectionKey
+              ? [{ name: 'Local collection…', icon: Files, click: () => s.show('collection') }]
+              : []),
             { name: 'Living Worlds…', icon: Leaf, click: () => s.show('world') },
             { name: 'Materials & images…', icon: SwatchBook, key: 'M', click: () => s.surfaces() },
             { name: 'Surface lab…', icon: SwatchBook, click: () => s.lab() },
