@@ -6,7 +6,8 @@ import { createDocument, SceneStore, applyCommands } from '../../core'
 import { AssetPool, importProject, exportProject } from '../../assets'
 import { needs, recover, relink, scan } from '../../assets/recovery'
 import { readProjectIndex } from '../../assets/package'
-import { modelSchema } from './schema'
+import { modelSchema, type ModelOptions } from './schema'
+import { livingRows } from '../schedule'
 import {
   catalog,
   candidateSource,
@@ -76,6 +77,41 @@ function wildlife(key: string) {
   return { file: new Blob([Uint8Array.from(bytes)]), candidate, source: candidateSource(candidate) }
 }
 describe('registered model pipeline', () => {
+  it('places trimmed and looping clip strips in Studio seconds at any playback rate', async () => {
+    const pool = new AssetPool()
+    const asset = await pool.registerModel(synth().glb(), 'Test')
+    const periods = (settings: Partial<ModelOptions>) => {
+      const doc = applyCommands(createDocument('Take', 'take'), [
+        { op: 'asset', asset },
+        {
+          op: 'create',
+          node: {
+            id: 'actor',
+            name: 'Actor',
+            living: { kind: 'model', options: { assetId: asset.id, clip: 0, ...settings } },
+          },
+        },
+        { op: 'timeline', patch: { fps: 24, duration: 4, loop: false } },
+      ])
+      return livingRows(doc)
+        .find((r) => r.id === 'actor')!
+        .periods.map((p) => [p.start, p.end])
+    }
+    const take = { start: 1.25, end: 2.75, speed: -2, loop: false }
+    expect(periods({ ...take, offset: 1.5 })).toEqual([[1.5, 2.25]])
+    expect(periods({ ...take, offset: -0.5 })).toEqual([[0, 0.25]])
+    expect(periods({ ...take, offset: -2 })).toEqual([])
+    expect(periods({ ...take, offset: 5 })).toEqual([])
+    expect(periods({ speed: 2, offset: 0.25 })).toEqual([
+      [0, 0.25],
+      [0.25, 1.25],
+      [1.25, 2.25],
+      [2.25, 3.25],
+      [3.25, 4],
+    ])
+    expect(periods({ speed: 0 })).toEqual([])
+  })
+
   it.each(['LINEAR', 'CUBICSPLINE', 'STEP'])(
     'preserves %s with a nonzero start, source names, nested frames and independently sampled times',
     async (method) => {

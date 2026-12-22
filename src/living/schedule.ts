@@ -136,13 +136,17 @@ export function livingRows(doc: SceneDocument, only = false) {
         if (clip && !m.retarget) {
           const length = ((m.end ?? clip.end) - (m.start ?? clip.start)) / Math.abs(m.speed ?? 1)
           if (Number.isFinite(length) && length > 0) {
-            const offset = ((((m.offset ?? 0) / Math.abs(m.speed ?? 1)) % length) + length) % length
-            for (let t = -offset; t < duration && row.periods.length < 96; t += length) {
-              row.periods.push({
-                start: Math.max(0, t),
-                end: Math.min(duration, t + length),
-                name: clip.name,
-              })
+            // clipTime subtracts the Studio offset before applying playback speed.
+            const onset = m.offset ?? 0
+            const phase = onset % length
+            const first = m.loop === false ? onset : phase > 0 ? phase - length : phase
+            const until = Math.min(duration, m.traverse?.duration ?? duration)
+            for (let i = 0; i < 96; i++) {
+              const t = first + i * length
+              if (t >= until) break
+              const start = Math.max(0, t)
+              const end = Math.min(until, t + length)
+              if (end > start) row.periods.push({ start, end, name: clip.name })
               if (m.loop === false) break
             }
           }
