@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  font:
+    16px/1.65 system-ui,
+    sans-serif;
+  background: #191c22;
+  color: #e8edf2;
+}
+body {
+  max-width: 680px;
+  margin: 6vh auto;
+  padding: 20px;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+a {
+  color: #6ae4c4;
+  text-underline-offset: 3px;
+}
+h1 {
+  font-size: 30px;
+  line-height: 1.2;
+}
+h2 {
+  font-size: 19px;
+  margin-top: 1.5em;
+}
