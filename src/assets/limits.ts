@@ -1,5 +1,6 @@
 import { invalid } from '../core/errors'
 import type { ProjectAsset } from '../core/schema'
+import { MODEL_MAX_BYTES, MODEL_MAX_PIXELS, MODEL_MAX_TRIANGLES } from '../living/assets/schema'
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
 export const MAX_ASSETS = 64
@@ -44,21 +45,30 @@ export function assertDimensions(width: number, height: number) {
 /** Check the whole manifest before reading or decoding any binary payloads. */
 export function assertAssetBudget(assets: readonly ProjectAsset[] = []) {
   if (assets.length > MAX_ASSETS)
-    invalid('A project can contain up to 64 images and recordings combined. Remove unused assets first.')
+    invalid('A project can contain up to 64 assets. Remove unused assets first.')
   const ids = new Set<string>()
   const hashes = new Set<string>()
   let bytes = 0,
     pixels = 0,
-    frames = 0
+    frames = 0,
+    modelTriangles = 0,
+    modelBytes = 0
   for (const asset of assets) {
     if (ids.has(asset.id)) invalid(`Duplicate asset ID “${asset.id}”.`)
     if (hashes.has(asset.hash))
       invalid(
-        `Duplicate ${'duration' in asset ? 'recording' : 'image'} “${asset.name}”. Reuse its existing asset ID.`,
+        `Duplicate ${'duration' in asset ? 'recording' : 'model' in asset ? 'model' : 'image'} “${asset.name}”. Reuse its existing asset ID.`,
       )
     ids.add(asset.id)
     hashes.add(asset.hash)
-    if ('duration' in asset) {
+    if ('model' in asset) {
+      if (!Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > MODEL_MAX_BYTES)
+        invalid('Choose a non-empty model and companions up to 32 MiB combined.')
+      if (asset.model.pixels > MODEL_MAX_PIXELS) invalid('Model textures exceed the decoded pixel budget.')
+      pixels += asset.model.pixels
+      modelTriangles += asset.model.triangles
+      modelBytes += asset.model.memory
+    } else if ('duration' in asset) {
       assertAudioSize(asset.size)
       assertAudioFormat(asset.channels, asset.sampleRate, asset.duration)
       frames += Math.round(asset.duration * AUDIO_RATE)
@@ -71,6 +81,8 @@ export function assertAssetBudget(assets: readonly ProjectAsset[] = []) {
   }
   if (bytes > MAX_TOTAL_ASSET_BYTES)
     invalid('Project assets exceed 48 MiB. Compress them or remove unused assets.')
+  if (modelTriangles > MODEL_MAX_TRIANGLES || modelBytes > 384 * 1024 ** 2)
+    invalid('Model resources exceed 2 million triangles or 384 MiB decoded. Remove an unused model or choose a lighter LOD.')
   if (pixels > MAX_TOTAL_ASSET_PIXELS)
     invalid('Project images exceed 33,554,432 pixels. Reduce their dimensions or remove unused images.')
   if (frames > MAX_TOTAL_AUDIO_SECONDS * AUDIO_RATE)

@@ -9,12 +9,15 @@ import {
 import { assertAssetBudget, assertImageSize, MAX_ASSETS } from './limits'
 import { decodeImage, inspectBytes, type ImageDataRecord } from './image'
 import { AudioSamples, inspectAudio, type AudioDataRecord } from './audio'
+import type { ModelAsset, ModelRecord, ModelSource } from '../living/assets/schema'
+import { inspectModel, equivalentInfo } from '../living/assets/stage'
+import { localSource } from '../living/assets/rights'
 
 type Manifest = Pick<SceneDocument, 'assets'>
-type AssetRecord = ImageDataRecord | AudioDataRecord
+type AssetRecord = ImageDataRecord | AudioDataRecord | ModelRecord
 
 function checkRecord(asset: ProjectAsset, record?: AssetRecord): AssetRecord {
-  const kind = isAudio(asset) ? 'recording' : 'image'
+  const kind = isAudio(asset) ? 'recording' : 'model' in asset ? 'model' : 'image'
   if (!record)
     throw new SceneError(
       'not_found',
@@ -24,7 +27,9 @@ function checkRecord(asset: ProjectAsset, record?: AssetRecord): AssetRecord {
     record.hash !== asset.hash ||
     record.blob.size !== asset.size ||
     record.mime !== asset.mime ||
-    (isAudio(asset)
+    ('model' in asset
+      ? !('model' in record) || !equivalentInfo(asset.model, record.model)
+      : isAudio(asset)
       ? !('duration' in record) ||
         record.duration !== asset.duration ||
         record.channels !== asset.channels ||
@@ -163,6 +168,30 @@ export class AssetPool {
     return this.audio.byteLength
   }
 
+  async registerModel(
+    input:Blob, name:string,
+    {id,signal,companions,source}: RegisterOptions & {companions?: readonly File[],source?:ModelSource} = {},
+  ):Promise<ModelAsset> {
+    return this.enqueue(async () => {
+      const verified = await inspectModel(input, companions, signal)
+      signal?.throwIfAborted()
+      const {blob,...metadata} = verified
+      const title = name.split(/[\\/]/).at(-1)?.trim().slice(0,128) || 'Model'
+      if (source && source.originalHash !== metadata.model.files[0].hash && !source.derivatives.includes(metadata.hash))
+        invalid('Model content differs from its pinned source. Keep the existing asset and review the new file.')
+      const asset:ModelAsset = Object.freeze({
+        ...metadata, id:id ?? crypto.randomUUID(), name:title, size:blob.size,
+        sources:[source ?? localSource(title,metadata.model.files[0].hash)],
+      })
+      const owner=[this.own(verified)]
+      this.owners.set(asset,owner)
+      // Source and licence edits create a new asset wrapper during preflight.
+      // Keep bytes alive while the shared measured metadata is still in use.
+      this.owners.set(asset.model,owner)
+      return asset
+    })
+  }
+
   /** Shared 48 kHz mono PCM. Treat as read-only and copy before transferring. */
   async samples(asset: AudioAsset, signal?: AbortSignal): Promise<Float32Array> {
     signal?.throwIfAborted()
@@ -189,6 +218,11 @@ export class AssetPool {
             `Missing saved bytes for “${asset.name}”. Try a recovery copy or a portable project.`,
           )
         if (input.size !== asset.size) invalid(`Incorrect payload size for “${asset.name}”.`)
+        if ('model' in asset) {
+          const record = await inspectModel(input, undefined, signal)
+          records.push(checkRecord(asset,record))
+          continue
+        }
         if (isAudio(asset)) {
           const record = await inspectAudio(input, signal)
           if (record.hash !== asset.hash)
