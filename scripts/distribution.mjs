@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { fetchChecked } from './sdt/sources.mjs'
 import { distributeSdt } from './sdt/distribute.mjs'
 import { distributeInterchange } from './interchange-source.mjs'
+import { distributeDecoders } from './decoder-source.mjs'
 import { join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 
@@ -140,6 +141,8 @@ const sdt = distributeSdt(noticesOnly ? undefined : out)
 notices += sdt.notices
 const interchange = distributeInterchange(noticesOnly?undefined:out)
 notices += interchange.notices
+const decoderSource = distributeDecoders(noticesOnly ? undefined : out)
+notices += decoderSource.notices
 notices = notices.replace(/[ \t]+$/gm, '')
 if (noticesOnly) {
   copyFileSync('LICENSE', gpl)
@@ -171,6 +174,7 @@ if (noticesOnly) {
     'runtime-packages.tar.gz',
     ...sdt.files,
     ...interchange.files,
+    ...decoderSource.files,
   ]
   const sums = downloads.map(
     (name) =>

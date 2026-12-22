@@ -2,7 +2,7 @@
 
 [Quaternius](https://quaternius.com/packs/ultimateanimatedanimals.html) released the Ultimate Animated Animal Pack in July 2021 under the [CC0 1.0 Universal dedication](https://creativecommons.org/publicdomain/zero/1.0/). The author's [download folder](https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk) includes the CC0 declaration in License.txt. The geometry, material colours, rigs and retained animation come from those three self-contained glTF files. These models contain no external textures.
 
-Studio keeps Walk, Idle, Eating and Gallop, reindexes referenced accessors, shares identical binary views and packs each file as a GLB. The [preparation script](https://github.com/ThomasRohde/kinetic-studio/blob/main/src/living/assets/prepare-wildlife.mjs) checks the source hashes before conversion. Its source is part of the GPL application. The wildlife files retain CC0.
+Studio keeps Walk, Idle, Eating and Gallop, reindexes referenced accessors, shares identical binary views and packs each file as a GLB. The [preparation script](https://github.com/ThomasRohde/kinetic-studio/blob/ace99020377ee2725e3dbcb38fe834663fe0f46e/src/living/assets/prepare-wildlife.mjs) checks the source hashes before conversion. Its source is part of the GPL application. The wildlife files retain CC0.
 
 | File | Original glTF SHA-256                                            | Prepared GLB SHA-256                                             |
 | ---- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |

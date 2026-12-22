@@ -9,6 +9,7 @@ import { once } from 'node:events'
 import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { archives } from './sdt/sources.mjs'
+import { decoders } from './decoder-source.mjs'
 
 const root = resolve(process.env.KINETIC_DIST || 'dist')
 const command = (cmd, ...args) =>
@@ -26,8 +27,11 @@ for (const name of ['LICENSE.txt', 'third-party.txt']) {
 const notices = read('third-party.txt')
 for (const subject of [
   'meshoptimizer 1.1',
+  'meshoptimizer 1.1.1',
   'MikkTSpace',
   'Sound Design Toolkit',
+  'Google Draco glTF decoder',
+  'Basis Universal KTX2 transcoder',
   '@dimforge/rapier3d-compat',
   'sculta-3d',
 ])
@@ -40,6 +44,8 @@ const names = [
   'rapier-0.21.0.tar.gz',
   'runtime-packages.tar.gz',
   'meshoptimizer-1.1.tar.gz',
+  'meshoptimizer-1.1.1.tar.gz',
+  ...decoders.map((pin) => pin.tag + '.tar.gz'),
   archives.sdt.file,
   archives.builder.file,
   archives.parser.file,
@@ -86,6 +92,14 @@ for (const file of [
   'examples/field-unit.kinetic',
   'examples/field-unit.webp',
   'examples/rigger.webp',
+  ...['operator', 'field', 'highline', 'herd'].flatMap((id) =>
+    ['.kinetic.json', '.webp'].map((ext) => 'examples/' + id + ext),
+  ),
+  'living/Deer.glb',
+  'living/Stag.glb',
+  'living/Wolf.glb',
+  'living/CREDITS.md',
+  'living/DECODER-NOTICES.txt',
   'examples/foundry.webp',
   'examples/aria.mp4',
   'examples/metamorphosis.mp4',
@@ -116,8 +130,23 @@ for (const path of files.sort()) {
     assert.equal(local.sha256, manifest.get(name), path)
     const contents = command('tar', '-tf', join(root, path)).split('\n')
     assert(contents.length, path)
+    const pin = decoders.find((d) => name === d.tag + '.tar.gz')
+    if (pin) {
+      for (const src of pin.files)
+        assert(
+          contents.some((c) => c.endsWith('/' + src) || c.endsWith('/' + src + '/')),
+          src,
+        )
+      assert(!contents.some((c) => /\.(glb|gltf|jpg|webp|mp4|wasm)$/i.test(c)), name)
+    }
     if (name === 'runtime-packages.tar.gz') {
-      for (const module of ['mikktspace.module.js', 'meshopt_simplifier.module.js'])
+      for (const [file] of decoders.flatMap((pin) => pin.pairs))
+        assert(contents.includes('node_modules/three/examples/jsm/libs/' + file), file)
+      for (const module of [
+        'mikktspace.module.js',
+        'meshopt_simplifier.module.js',
+        'meshopt_decoder.module.js',
+      ])
         assert(contents.includes('node_modules/three/examples/jsm/libs/' + module), module)
     }
     if (name === 'sdt-adapter.tar.gz')

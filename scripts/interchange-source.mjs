@@ -32,6 +32,24 @@ export function distributeInterchange(out) {
   }
   const addon = readFileSync('node_modules/three/examples/jsm/libs/meshopt_simplifier.module.js', 'utf8')
   assert.equal(packed(addon), packed(read('js/meshopt_simplifier.js')), 'Update meshoptimizer source pin')
+  // Three ships the decoder from the subsequent 1.1.1 patch. The SIMD
+  // payload changed independently of the simplifier.
+  const decoderRevision = 'b22872835dbabc56a6e4a366ea9917f62b7daf1a'
+  const decoderName = 'meshoptimizer-1.1.1.tar.gz'
+  const decoder = fetchChecked(
+    'https://codeload.github.com/zeux/meshoptimizer/tar.gz/' + decoderRevision,
+    join(cache, decoderName),
+    'c2429e87063faa9df628d45784c3a71ca236e72fee3828e03025a24034e589ab',
+  )
+  const decoderSource = (file) =>
+    execFileSync('tar', ['-xOf', decoder, 'meshoptimizer-' + decoderRevision + '/' + file], {
+      encoding: 'utf8',
+    }).replaceAll('\r\n', '\n')
+  const moduleSource = readFileSync('node_modules/three/examples/jsm/libs/meshopt_decoder.module.js', 'utf8')
+  assert(
+    moduleSource.replaceAll('\r\n', '\n').trim() === decoderSource('js/meshopt_decoder.mjs').trim(),
+    'Update meshoptimizer decoder source pin',
+  )
   // The JS port itself is present, complete with its original notice, inside
   // runtime-packages.tar.gz. Keep that notice available on the site as well.
   const tangent = readFileSync('node_modules/three/examples/jsm/libs/mikktspace.module.js', 'utf8')
@@ -44,14 +62,17 @@ export function distributeInterchange(out) {
   if (out) {
     mkdirSync(out, { recursive: true })
     copyFileSync(archive, join(out, name))
+    copyFileSync(decoder, join(out, decoderName))
   }
   return {
     notices:
       '\n\n=== meshoptimizer 1.1 · MIT · Three.js simplifier ===\n\n' +
       read('LICENSE.md').trimEnd() +
+      '\n\n=== meshoptimizer 1.1.1 · MIT · Three.js decoder ===\n\n' +
+      decoderSource('LICENSE.md').trimEnd() +
       '\n\n=== MikkTSpace · Three.js JavaScript port · zlib ===\n\n' +
       tangent +
       '\n',
-    files: [name],
+    files: [name, decoderName],
   }
 }

@@ -58,6 +58,15 @@
       >
       are included in the repository. Imported assets remain subject to their own terms.
     </p>
+    <p>
+      Living Worlds includes three prepared CC0 animal models from Quaternius.
+      The <a href="./living/CREDITS.md">wildlife credits</a> identify the files,
+      original hashes, provider, preparation steps and rights evidence. The four
+      Living Worlds gallery films use original Studio characters, motion, plants
+      and procedural sound. The separate Cue project in the source tree carries
+      a CC0 spoken sample with its own credit. Optional downloads and local
+      imports retain their individual terms.
+    </p>
     <h2>Build the studio</h2>
     <p>
       The <a href="https://github.com/ThomasRohde/kinetic-studio">studio repository</a> includes the editable
@@ -70,6 +79,16 @@
       dependency. Their individual license terms remain in effect.
     </p>
     <ul>
+      <li>
+        The on-demand model importers use
+        <a href="./living/DECODER-NOTICES.txt">Draco and Basis Universal</a>.
+        The source downloads include the glTF decoder from
+        <a href="https://github.com/google/draco/tree/9f856abaafb4b39f1f013763ff061522e0261c6f">Draco 1.5.6</a>
+        and the texture transcoder from
+        <a href="https://github.com/BinomialLLC/basis_universal/tree/051ad6d8a64bb95a79e8601c317055fd1782ad3e">Basis Universal 1.50.0</a>.
+        Three.js ships the original JS wrappers and WASM. Studio adapts the
+        wrappers in memory for an ES module and limits each decoder to 128 MiB.
+      </li>
       <li>
         The unmodified Sculta 0.4.7 WASM engine by wrong-nebula is GPL-3.0-or-later. Its
         <a href="https://github.com/wrong-nebula/sculta/tree/72f85d57e766fcaab7cf7d23e638c77cd653566a"
@@ -105,12 +124,14 @@
       </li>
       <li>
         The Three.js add-ons include the zlib-licensed JavaScript port of MikkTSpace for surface tangents
-        and the MIT-licensed meshoptimizer simplifier for distance models. The runtime package archive
-        contains both modules. The matching
+        and the MIT-licensed meshoptimizer simplifier and decoder. The runtime package archive
+        contains all three modules. The matching
         <a href="https://github.com/zeux/meshoptimizer/tree/dc9d09ed83e1004aef47a1c3c597e0ec64848a37"
           >meshoptimizer 1.1 sources</a
         >
-        and build scripts accompany them in a separate archive.
+        for the simplifier and
+        <a href="https://github.com/zeux/meshoptimizer/tree/b22872835dbabc56a6e4a366ea9917f62b7daf1a">1.1.1 decoder sources</a>
+        ship with their build scripts in separate archives.
       </li>
       <li>
         Mediabunny 1.66.8 is unmodified. Its TypeScript source is included in <code>mediabunny/src</code> in
