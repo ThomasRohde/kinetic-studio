@@ -283,7 +283,7 @@ try {
         await capture('sheet' + (i ? '-' + (i / batch + 1) : ''), {
           width: 480,
           height: 270,
-          columns: 3,
+          columns: Math.min(3, samples.length - i, batch),
           times: samples.slice(i, i + batch),
           labels: true,
         })

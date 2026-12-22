@@ -41,11 +41,12 @@ const voices: Record<Cue, number[]> = {
   ratchet: [0.26, 398, 2630, 0.64, 0.22],
   hook: [0.68, 182, 2850, 0.79, 0.19],
   latch: [0.42, 241, 2070, 0.77, 0.24],
-  wing: [0.32, 103, 988, 0.06, 0.12],
+  wing: [0.264, 103, 621, 0.021, 0.022],
   call: [1.35, 1810, 2460, 0.88, 0.08],
   groan: [1.79, 100, 620, 0.53, 0.2],
 }
 export function foleyHit(kind: Cue, hz: number, level: number, seed: number): MonoReader {
+  if (kind === 'hook' || kind === 'latch' || kind === 'ratchet') return hardware(kind, hz, level, seed)
   const [seconds, base, tone, metal, grain] = voices[kind],
     random = jitter(seed),
     length = sampleIndex(seconds)
@@ -77,7 +78,11 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
         grit *= 0.974
         high += (noise - high) * hiss
         low += (high - low) * bass
-        const pulse = bird ? Math.pow(0.5 - 0.5 * Math.cos(t * tau * 2.35), 2) : 1
+        const pulse = bird
+          ? Math.pow(0.5 - 0.5 * Math.cos(t * tau * 2.35), 2)
+          : kind === 'wing'
+            ? Math.sin(Math.PI * u) ** 1.4 * 1.85
+            : 1
         const vibrato = bird
           ? 0.09 * Math.sin(t * tau * 4.7) + 0.02 * Math.sin(t * tau * 23)
           : slow
@@ -119,6 +124,63 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
   }
 }
 
+/** The pawl excites a light steel spring. A seated latch adds a second
+ * low, delayed blow and a decaying housing resonance. Ring modes are
+ * intentionally inharmonic and preserve their pitch through each blow. */
+function hardware(kind: 'ratchet' | 'hook' | 'latch', hz: number, level: number, seed: number): MonoReader {
+  const rand = jitter(seed ^ 0x3e17),
+    click = kind === 'ratchet',
+    bolt = kind === 'latch'
+  const root = hz * (click ? 1.12 : bolt ? 0.61 : 0.57)
+  const seconds = click ? 0.041 : bolt ? 0.217 : 0.392
+  const body = (click ? [0.66, 1.67, 3.98, 7.23, 9.21] : [0.67, 1.17, 2.38, 4.27, 8.48, 15.8, 20.56]).map(
+    (f, i) => {
+      const omega = (tau * f * root * (1 + rand() * 0.015)) / rate
+      const radius = Math.exp(-(5.3 + i * (click ? 0.81 : 1.04)) / (seconds * rate))
+      const gain = (click ? [0.055, 0.09, 0.1, 0.13, 0.08] : [0.39, 0.24, 0.085, 0.1, 0.064, 0.055, 0.044])[i]
+      return {
+        gain: gain * Math.sin(omega),
+        a: 2 * radius * Math.cos(omega),
+        b: radius * radius,
+        prev: 0,
+        now: 0,
+      }
+    },
+  )
+  let i = 0,
+    v = 0,
+    w = 0
+  const bounce = sampleIndex((click ? 0.0061 : bolt ? 0.028 : 0.041) * (1 + 0.17 * rand()))
+  const length = sampleIndex(seconds)
+  return {
+    length,
+    read(out) {
+      for (let n = 0; n < out.length; n++, i++) {
+        const noise = rand()
+        v += (noise - v) * 0.37
+        w += (v - w) * 0.117
+        const spring =
+          i === 0 ? 1 : i === bounce ? (bolt ? 0.75 : 0.48) : i === Math.round(1.63 * bounce) ? 0.23 : 0
+        const t = i / rate
+        const snap =
+          Math.exp(-t * (click ? 441 : 181)) +
+          (i >= bounce ? 0.43 * Math.exp((-(i - bounce) / rate) * 431) : 0)
+        let y = 0
+        for (const m of body) {
+          const next = m.a * m.now - m.b * m.prev + m.gain * spring
+          m.prev = m.now
+          m.now = next
+          y += next
+        }
+        out[n] =
+          level *
+          (y * (click ? 0.71 : 0.62) + snap * ((v - w) * (click ? 2.16 : 1.3) + noise * 0.16)) *
+          Math.min(1, (length - i) / 150)
+      }
+    },
+  }
+}
+
 /** Continuous layers retain filter memory across mixer blocks. Drive pressure,
  * wind and orientation come from the same clock as the visible motion. */
 export function foleyLayer(s: Stream, seed: number): MonoReader {
@@ -138,10 +200,13 @@ export function foleyLayer(s: Stream, seed: number): MonoReader {
     swell = 0,
     phi = 0,
     spark = 0,
+    rustle = 0,
+    branch = 0,
+    pressure = 0,
     rub = 0,
     rattle = 0,
     i = 0
-  const band = cloth ? 0.084 : grass ? 0.48 : leaves ? 0.18 : flow ? 0.104 : line ? 0.185 : 0.038
+  const band = cloth ? 0.084 : grass ? 0.32 : leaves ? 0.123 : flow ? 0.104 : line ? 0.185 : 0.038
   return {
     length,
     read(out) {
@@ -158,8 +223,16 @@ export function foleyLayer(s: Stream, seed: number): MonoReader {
         swell += (low - swell) * 0.00067
         if (v > 0.99955) spark = 0.65 + random() * 0.45
         spark *= 0.9991
+        // Smooth both sides of rustling transients. An instantaneous
+        // noise gate makes a windy canopy sound like a chain of impacts.
+        const landscape = grass || leaves
+        if (landscape) {
+          rustle += (spark - rustle) * 0.0017
+          branch += (swell - branch) * 0.000141
+          pressure += (mid - low - pressure) * 0.024
+        }
         const shimmer = 0.65 + 0.24 * Math.cos(2.6 * t + 0.6 * speed) + 0.11 * Math.sin(13 * t)
-        const grit = (high - mid) * (1 + spark * 3.1)
+        const grit = (high - mid) * (landscape ? 0.82 + rustle * 0.98 : 1 + spark * 3.1)
         const airPressure = (low - swell) * 3.2 + (mid - low) * 0.4
         phi +=
           (tau *
@@ -189,8 +262,11 @@ export function foleyLayer(s: Stream, seed: number): MonoReader {
                 : air
                   ? airPressure * 1.42 + motion * 0.14
                   : grass
-                    ? grit * 0.28 * shimmer + mid * 0.33
-                    : airPressure + shimmer * grit * 0.38
+                    ? grit * 0.138 * shimmer + mid * 0.31 + pressure * 0.16
+                    : airPressure * (0.84 + 0.16 * shimmer) +
+                      shimmer * grit * 0.27 +
+                      (swell - branch) * 2.7 +
+                      pressure * 0.37
         out[n] = fade * s.gain * y * load
       }
     },
@@ -313,7 +389,7 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
           surface === 'steel' ? 'steelStep' : surface === 'grass' ? 'grassStep' : 'gravelStep',
           t,
           pos,
-          0.66 * (p.height / 1780),
+          0.55 * (p.height / 1780),
           joint + ' · ' + surface,
         )
         trigger('scuff', t - 0.087, pos, 0.104, joint + ' · roll')
@@ -390,7 +466,7 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
             time >= 34 ? 'latch' : time === 13 || time === 31 ? 'hook' : 'ratchet',
             t,
             (time >= 34 ? h.lock : h.load).point.toArray(),
-            time === 36.3 ? 0.83 : time === 31 ? 0.68 : time === 13 ? 0.61 : 0.3,
+            time === 36.3 ? 0.69 : time === 31 ? 0.68 : time === 13 ? 0.61 : 0.3,
             h.owner + (time >= 34 ? ' · lock' : ' · transfer'),
           )
         }
@@ -447,15 +523,18 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
           trigger('groan', t, [27500, 4750, 37000], 0.15 + 0.018 * windAt(climate, t), 'Wind load')
     } else if (r.kind === 'animal' && r.options.species === 'raven') {
       const a = r.options
+      // Inverse of the raven's piecewise cycle clock. Centre the
+      // downstroke at phase 0.5. Wind noise peaks just after the onset.
       if (a.motion === 'fly')
-        for (let t = a.takeoff; t < Math.min(d, a.takeoff + 5); t += 0.39 + random() * 0.04)
-          trigger(
-            'wing',
-            t,
-            animalView(a, t).position,
-            0.25 * Math.exp(-(t - a.takeoff) * 0.54),
-            'Wing downstroke',
-          )
+        for (let phase = 0.5; phase < 21; phase++) {
+          const age = phase <= 3.46 ? phase / 3.46 : (phase - 0.21) / 3.25
+          const t = a.takeoff + age
+          if (t >= d) break
+          const bird = animalView(a, t)
+          const u = clamp((0.5 + 0.5 * Math.cos(t * 1.33 + bird.variation) - 0.28) / 0.36)
+          const effort = 0.21 + 0.79 * u * u * (3 - 2 * u)
+          trigger('wing', t, bird.position, 0.34 * Math.exp(-age * 0.47) * effort, 'Wing downstroke')
+        }
     } else {
       const focus = r.kind === 'herd' ? 'member-' + r.options.hero : 'member-0'
       let last = -1,
