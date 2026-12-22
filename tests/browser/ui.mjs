@@ -11,6 +11,8 @@ export async function go(page, url = './?new=1') {
 export async function openGallery(page) {
   await button(page.locator('footer'), 'Examples').click()
   const modal = page.getByRole('dialog')
+  await expect(modal.locator('.productionGrid img')).toHaveCount(4)
+  await button(modal, 'Machines & studies').click()
   await expect(modal.locator('.examples img')).toHaveCount(9)
   for (const title of [
     'FIELD UNIT',

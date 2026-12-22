@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { createDocument } from '../core'
 import { impact } from '../core/impact'
-import { films, gallery } from '../examples'
+import { films, gallery, worlds } from '../examples'
 import { type Summary } from '../projects/library'
 import { type Studio, errorMessage } from '../studio'
 import { IconButton, Modal } from './controls'
@@ -194,6 +194,8 @@ function Library() {
 }
 function Examples() {
   const s = useStudio()
+  const [living, setLiving] = useState(true)
+  const [active, highlight] = useState(0)
   const [error, fail] = useState('')
   const [request, setRequest] = useState<AbortController>()
   useEffect(() => () => request?.abort(), [request])
@@ -211,32 +213,73 @@ function Examples() {
   }
   return (
     <Modal title="Examples" wide onClose={() => s.show()}>
-      <p>Choose a project to open a fresh, editable copy in this browser.</p>
-      <div className="examples">
-        {gallery.map((e) => (
-          <button key={e.id} disabled={s.loading || !!request} onClick={() => start(e.id)}>
-            <img alt="" src={import.meta.env.BASE_URL + 'examples/' + e.id + '.webp'} />
-            <strong>{e.name}</strong>
-            <span>{e.description}</span>
-          </button>
-        ))}
+      <div role="group" aria-label="Example collection" className="gallerySwitch">
+        <button aria-pressed={living} onClick={() => setLiving(true)}>
+          Living Worlds
+        </button>
+        <button aria-pressed={!living} onClick={() => setLiving(false)}>
+          Machines &amp; studies
+        </button>
+        <small>Open an editable copy</small>
       </div>
+      {living ? (
+        <div className="productionGrid" role="group" aria-label="Living Worlds productions">
+          {worlds.map((w, index) => (
+            <button
+              key={w.id}
+              disabled={s.loading || !!request}
+              onClick={() => start(w.id)}
+              onFocus={() => highlight(index)}
+              onPointerEnter={() => highlight(index)}
+              aria-describedby="galleryCue"
+            >
+              <img
+                src={import.meta.env.BASE_URL + 'examples/' + w.id + '.webp'}
+                alt=""
+                width={800}
+                height={450}
+              />
+              <div className="productionInfo">
+                <strong>{w.name}</strong>
+                <small>
+                  {w.seconds} s · {w.shots} shots
+                </small>
+                <span>{w.description}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="examples">
+          {gallery.map((e) => (
+            <button key={e.id} disabled={s.loading || !!request} onClick={() => start(e.id)}>
+              <img alt="" src={import.meta.env.BASE_URL + 'examples/' + e.id + '.webp'} />
+              <strong>{e.name}</strong>
+              <span>{e.description}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {(s.loading || request) && (
         <p role="status">{s.loading ? 'Building geometry…' : 'Loading project and assets…'}</p>
       )}
       {error && <pre role="alert">{error}</pre>}
       <div className="actions">
-        {films.map(({ id, name, filmSeconds }) => (
-          <a
-            key={id}
-            target="_blank"
-            rel="noreferrer"
-            href={import.meta.env.BASE_URL + 'examples/' + id + '.mp4'}
-          >
-            <Film />
-            Watch {name} · {filmSeconds} s
-          </a>
-        ))}
+        {living ? (
+          <p id="galleryCue">{worlds[active].cue}</p>
+        ) : (
+          films.map(({ id, name, filmSeconds }) => (
+            <a
+              key={id}
+              target="_blank"
+              rel="noreferrer"
+              href={import.meta.env.BASE_URL + 'examples/' + id + '.mp4'}
+            >
+              <Film />
+              Watch {name} · {filmSeconds} s
+            </a>
+          ))
+        )}
         <button className="secondary" disabled={s.loading || !!request} onClick={() => s.show('new')}>
           <SquareDashed />
           Start blank

@@ -396,7 +396,9 @@ export function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // Close while the element is still attached. Native focus restoration
+  // otherwise loses the opener when React removes this portal.
+  useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
     return () => el.close()

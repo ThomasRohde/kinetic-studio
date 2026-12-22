@@ -207,6 +207,7 @@ test('real first run, project menu and rendered example regressions', async ({ p
   ]) {
     if (name !== 'Atlas') {
       await button(page, 'Examples').click()
+      await button(page.getByRole('dialog'),'Machines & studies').click()
       await page
         .getByRole('dialog')
         .getByRole('button', { name: new RegExp(name) })
