@@ -1,7 +1,7 @@
 export * from './schema'
 export { makeTree, makeTerrain, makeTerrainAsync } from './woodland'
 export { groundAt, GroundField } from './ground'
-export { scatter, promoteSpecimen, lockSpecimen } from './scatter'
+export { scatter, promoteSpecimen, lockSpecimen, styleFamily, specimenRecipe } from './scatter'
 export { replant } from './terrainData'
 export { windDisplacement } from './wind'
 export { herdView, animalView, hoofEvents } from './paths'

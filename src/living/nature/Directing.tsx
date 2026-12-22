@@ -55,7 +55,7 @@ function Picker({ label, index, total, set }: Picker) {
   )
 }
 type TreeProps = { tree: Tree; onChange: Change<Tree> }
-function Branches({ tree: o, onChange }: TreeProps) {
+export function Branches({ tree: o, onChange }: TreeProps) {
   const arms = useMemo(() => branchRules(o), [o])
   const [picked, select] = useState(0)
   const index = Math.min(picked, arms.length - 1)
@@ -199,9 +199,53 @@ function StemEditor({ tree: o, onChange }: TreeProps) {
     </div>
   )
 }
-export function TreeControls(props: TreeProps) {
-  const { tree: o, onChange } = props
+export function TreeColours({ tree: o, onChange }: TreeProps) {
   const colors = defaultColors(o)
+  return (
+    <>
+      {' '}
+      {(['bark', 'foliage'] as const).map((slot) => {
+        if (slot === 'bark' && o.species === 'grass') return null
+        const label =
+          slot === 'bark'
+            ? o.species === 'rock'
+              ? 'Stone'
+              : 'Bark'
+            : o.species === 'rock'
+              ? 'Moss'
+              : 'Foliage'
+        const value = o[slot] ?? colors[slot]
+        return (
+          <div key={slot} className="lw-dir-swatch">
+            <label>
+              {label}
+              <input
+                type="color"
+                aria-label={label + ' colour'}
+                key={value}
+                defaultValue={value}
+                onBlur={(e) => {
+                  if (e.target.value !== value) onChange({ ...o, [slot]: e.target.value })
+                }}
+              />
+            </label>
+            <button
+              disabled={!o[slot]}
+              aria-label={'Restore ' + label + ' colour'}
+              onClick={() => onChange({ ...o, [slot]: undefined })}
+            >
+              Reset
+            </button>
+          </div>
+        )
+      })}
+      <small>Custom colours stay fixed through seasonal palette changes.</small>
+    </>
+  )
+}
+
+export function TreeControls(props: TreeProps) {
+  const { tree: o } = props
   const canopy = o.species !== 'rock' && o.species !== 'grass'
   return (
     <>
@@ -216,42 +260,7 @@ export function TreeControls(props: TreeProps) {
         </>
       )}
       <Group title="Surface colour" folded>
-        {(['bark', 'foliage'] as const).map((slot) => {
-          if (slot === 'bark' && o.species === 'grass') return null
-          const label =
-            slot === 'bark'
-              ? o.species === 'rock'
-                ? 'Stone'
-                : 'Bark'
-              : o.species === 'rock'
-                ? 'Moss'
-                : 'Foliage'
-          const value = o[slot] ?? colors[slot]
-          return (
-            <div key={slot} className="lw-dir-swatch">
-              <label>
-                {label}
-                <input
-                  type="color"
-                  aria-label={label + ' colour'}
-                  key={value}
-                  defaultValue={value}
-                  onBlur={(e) => {
-                    if (e.target.value !== value) onChange({ ...o, [slot]: e.target.value })
-                  }}
-                />
-              </label>
-              <button
-                disabled={!o[slot]}
-                aria-label={'Restore ' + label + ' colour'}
-                onClick={() => onChange({ ...o, [slot]: undefined })}
-              >
-                Reset
-              </button>
-            </div>
-          )
-        })}
-        <small>Custom colours stay fixed through seasonal palette changes.</small>
+        <TreeColours {...props} />
       </Group>
     </>
   )

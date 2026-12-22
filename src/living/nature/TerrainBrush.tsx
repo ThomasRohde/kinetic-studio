@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useEffect, type PointerEvent } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState, useEffect, type PointerEvent } from 'react'
 import { NumberField } from '../../ui/controls'
 import { GroundField } from './ground'
 import { prepareTerrain } from './prepareTerrain'
@@ -13,15 +13,24 @@ import {
   nearest,
   paintBase,
   paintZone,
+  paintThinning,
   preview,
   recordIndex,
   type Zone,
 } from './map'
-import type { Terrain, V2, Species } from './schema'
+import {
+  segmentCount,
+  maxDensitySegments,
+  type Terrain,
+  type DensityMask,
+  type V2,
+  type Species,
+} from './schema'
 import { clamp, DEG, TAU } from './mesh'
 import './brush.css'
 
-type Tool = 'clear' | 'move' | 'relief'
+const FamilyEditor = lazy(() => import('./FamilyEditor'))
+type Tool = 'clear' | 'move' | 'relief' | 'thin'
 type Props = {
   terrain: Terrain
   onChange: (options: Terrain) => unknown
@@ -35,6 +44,9 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
   const [error, fail] = useState('')
   const [mode, choose] = useState<Tool>('clear')
   const [offset, setOffset] = useState(550)
+  const [retain, setRetain] = useState(35)
+  const [falloff, setFalloff] = useState(60)
+  const [showFamily, setShowFamily] = useState(false)
   const [layer, setLayer] = useState<Zone['layer']>('all')
   const [radius, setRadius] = useState(() => Math.round(Math.min(o.width, o.depth) * 0.04))
   const [path, draw] = useState<V2[]>([[0, 0]])
@@ -43,7 +55,8 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
   const [busy, setBusy] = useState(false)
   const [tune, setTune] = useState<{ angle?: number; scale?: number; species?: Species }>({})
   const moving = mode === 'move',
-    shaping = mode === 'relief'
+    shaping = mode === 'relief',
+    thinning = mode === 'thin'
   const drag = useRef(false)
   const restore = useRef<string | null>(null)
   const cursor = path[path.length - 1]
@@ -75,20 +88,33 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
     }
   }, [selected, ready])
   const zones = useMemo(() => (moving ? [] : masks(path, radius, layer)), [moving, path, radius, layer])
-  const affected = useMemo(() => preview(rows, zones), [rows, zones])
-  const allowance = 64 - o.exclusions.length
+  const mask = useMemo<DensityMask>(
+    () => ({ path, radius, layer, retain: retain / 100, falloff: falloff / 100 }),
+    [path, radius, layer, retain, falloff],
+  )
+  const affected = useMemo(
+    () => preview(rows, zones, thinning ? { mask, seed: o.seed } : undefined),
+    [rows, zones, thinning, mask, o.seed],
+  )
+  const available = maxDensitySegments - segmentCount(o.densityMasks)
+  const allowance = thinning ? available : 64 - o.exclusions.length
   const noHills = shaping && o.hills.length >= 32
   const hill = { center: cursor, radius, delta: offset }
   const elevation =
     shaping && !noHills ? new GroundField({ ...o, hills: [...o.hills, hill] }).sample(...cursor) : undefined
   const dirty =
     selected && (selected.x !== cursor[0] || selected.y !== cursor[1] || Object.keys(tune).length > 0)
-  const zoneFull = mode === 'clear' && zones.length > allowance
+  const zoneFull = (mode === 'clear' || thinning) && zones.length > allowance
+  const unsupported = moving && !field.inside(...cursor)
+  const scale = tune.scale ?? selected?.scale ?? 1
+  const invalidScale = moving && (scale < 0.01 || scale > 16)
   const full = moving && o.overrides.length >= 512 && !o.overrides.some((p) => p.id === id)
   const disabled =
     !ready ||
     busy ||
     zoneFull ||
+    unsupported ||
+    invalidScale ||
     full ||
     noHills ||
     (shaping ? !offset : moving ? !selected || (!dirty && selected.locked) : !affected.cleared)
@@ -120,14 +146,39 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
       ctx.setLineDash([])
       ring(x, y, 9, '#f1f8f2')
     }
-    if (!moving)
+    if (thinning) {
+      paintThinning(ctx, proj, mask)
+      ctx.fillStyle = '#fff1c1'
+      const hits = affected.hits ?? []
+      const step = Math.max(1, Math.ceil(hits.length / 5000))
+      for (let i = 0; i < hits.length; i += step) {
+        const j = hits[i]
+        ctx.fillRect(proj.x(rows[j]) - 1, proj.y(rows[j + 1]) - 1, 2.25, 2.25)
+      }
+    } else if (!moving)
       for (const z of zones)
         paintZone(ctx, proj, z, shaping ? (offset > 0 ? '#d2f3be8a' : '#5693cc9c') : '#ffb98972')
     const r = moving ? 14 : Math.max(3, radius * proj.scale)
     ring(a, b, r + 2, '#0c1826b0')
-    ring(a, b, r, moving ? '#88ffe3' : '#ffce94')
+    ring(a, b, r, moving ? '#88ffe3' : thinning ? '#d6c6ff' : '#ffce94')
+    if (thinning && falloff > 0 && falloff < 100) ring(a, b, r * (1 - falloff / 100), '#d6c6ff7f')
     ring(a, b, 3, '#ffffff')
-  }, [bg, proj, moving, selected, cursor, radius, zones, shaping, offset])
+  }, [
+    bg,
+    proj,
+    moving,
+    selected,
+    cursor,
+    radius,
+    zones,
+    shaping,
+    offset,
+    thinning,
+    affected,
+    rows,
+    mask,
+    falloff,
+  ])
 
   function locate(e: PointerEvent<HTMLCanvasElement>) {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -193,6 +244,7 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
   function apply() {
     if (disabled) return
     if (shaping) return submit({ ...o, hills: [...o.hills, hill] })
+    if (thinning) return submit({ ...o, densityMasks: [...(o.densityMasks ?? []), mask] })
     if (!moving) return submit({ ...o, exclusions: [...o.exclusions, ...zones] })
     if (!selected) return
     const edit = lockSpecimen({ ...selected, ...tune, x: cursor[0], y: cursor[1] })
@@ -211,22 +263,26 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
         <button disabled={!ready} aria-pressed={mode === 'clear'} onClick={() => changeMode('clear')}>
           Clear
         </button>
+        <button disabled={!ready} aria-pressed={thinning} onClick={() => changeMode('thin')}>
+          Thin
+        </button>
         <button disabled={!ready} aria-pressed={moving} onClick={() => changeMode('move')}>
           Adjust
         </button>
         <button disabled={!ready} aria-pressed={shaping} onClick={() => changeMode('relief')}>
           Shape
         </button>
-        <div />
-        <button aria-label="Zoom out on terrain" onClick={() => zoom(0.5)} disabled={view.zoom === 1}>
-          −
-        </button>
-        <button aria-label="Fit entire terrain" onClick={() => setView(home)}>
-          {view.zoom}×
-        </button>
-        <button aria-label="Zoom in on terrain" onClick={() => zoom(2)} disabled={view.zoom === 16}>
-          +
-        </button>
+        <span className="lw-brush-zoom">
+          <button aria-label="Zoom out on terrain" onClick={() => zoom(0.5)} disabled={view.zoom === 1}>
+            −
+          </button>
+          <button aria-label="Fit entire terrain" onClick={() => setView(home)}>
+            {view.zoom}×
+          </button>
+          <button aria-label="Zoom in on terrain" onClick={() => zoom(2)} disabled={view.zoom === 16}>
+            +
+          </button>
+        </span>
       </div>
       <canvas
         ref={map}
@@ -280,9 +336,11 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
           ? 'Reading terrain…'
           : shaping
             ? 'Place a hill or hollow. Use negative height to lower the ground.'
-            : moving
-              ? 'Drag a plant or type an ID. Arrows nudge the target.'
-              : 'Click for a circle or drag a path. Zoom around the marker.'}
+            : thinning
+              ? 'Click or drag to thin this layer. Gold dots preview removals. Pins are protected.'
+              : moving
+                ? 'Drag a plant or type an ID. Arrows nudge the target.'
+                : 'Click for a circle or drag a path. Zoom around the marker.'}
       </small>
       <div className="lw-brush-grid">
         <NumberField
@@ -383,7 +441,7 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
         <label className="pair">
           Radius
           <NumberField
-            label={shaping ? 'Landform radius' : 'Clearing radius'}
+            label={shaping ? 'Landform radius' : thinning ? 'Thinning radius' : 'Clearing radius'}
             value={radius}
             min={shaping ? 10 : 1}
             max={shaping ? 1_000_000 : Math.max(o.width, o.depth)}
@@ -392,6 +450,38 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
             commit={setRadius}
           />
         </label>
+      )}
+      {thinning && (
+        <>
+          <label className="pair">
+            Retain
+            <NumberField
+              label="Density retained at centre"
+              value={retain}
+              min={0}
+              max={100}
+              step={5}
+              suffix="%"
+              commit={setRetain}
+            />
+          </label>
+          <label className="pair">
+            Falloff
+            <NumberField
+              label="Soft edge as a fraction of the brush radius"
+              value={falloff}
+              min={0}
+              max={100}
+              step={5}
+              suffix="%"
+              commit={setFalloff}
+            />
+          </label>
+          <small>
+            Retain sets the target density at the centre. Falloff softens the outer portion of the radius.{' '}
+            {available} of {maxDensitySegments} segments free.
+          </small>
+        </>
       )}
       {shaping && (
         <label className="pair">
@@ -418,25 +508,39 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
           : shaping
             ? 'Preview ' + Math.round(elevation!) + ' mm'
             : zoneFull
-              ? 'Remove a mask before clearing more.'
-              : full
-                ? 'Remove an override before pinning another.'
-                : moving
-                  ? selected
-                    ? dirty
-                      ? 'Previewing change'
-                      : selected.locked
-                        ? 'Pinned'
-                        : 'Generated'
-                    : 'Choose a visible ID.'
-                  : affected.cleared.toLocaleString() +
-                    ' to clear' +
-                    (affected.locked ? ' · ' + affected.locked + ' pinned' : '')}
+              ? thinning
+                ? 'Remove a stroke before thinning more.'
+                : 'Remove a mask before clearing more.'
+              : unsupported
+                ? 'Move the pin inside the landscape.'
+                : invalidScale
+                  ? 'Set a scale between 0.01 and 16 to pin.'
+                  : full
+                    ? 'Remove an override before pinning another.'
+                    : moving
+                      ? selected
+                        ? dirty
+                          ? 'Previewing change'
+                          : selected.locked
+                            ? 'Pinned'
+                            : 'Generated'
+                        : 'Choose a visible ID.'
+                      : affected.cleared.toLocaleString() +
+                        (thinning ? ' to remove' : ' to clear') +
+                        (affected.locked ? ' · ' + affected.locked + ' pinned' : '')}
         <span>{Math.round(field.sample(...cursor))} mm high</span>
       </div>
       <div className="lw-brush-grid">
         <button className="primary" disabled={disabled} onClick={apply}>
-          {busy ? 'Applying…' : shaping ? 'Apply shape' : moving ? 'Pin plant' : 'Apply clearing'}
+          {busy
+            ? 'Applying…'
+            : shaping
+              ? 'Apply shape'
+              : moving
+                ? 'Pin plant'
+                : thinning
+                  ? 'Apply thinning'
+                  : 'Apply clearing'}
         </button>
         <button className="secondary" onClick={reset}>
           Reset preview
@@ -458,7 +562,11 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
         </button>
       )}
       {moving && onPromote && (
-        <button className="secondary" disabled={!selected || !!dirty || busy} onClick={() => onPromote(id)}>
+        <button
+          className="secondary"
+          disabled={!selected || !!dirty || busy || full}
+          onClick={() => onPromote(id)}
+        >
           Promote to editable object
         </button>
       )}
@@ -483,6 +591,27 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
           Remove last mask · {o.exclusions.length}/64
         </button>
       )}
+      {thinning && !!o.densityMasks?.length && (
+        <button
+          disabled={busy}
+          onClick={() =>
+            submit({
+              ...o,
+              densityMasks: o.densityMasks!.length === 1 ? undefined : o.densityMasks!.slice(0, -1),
+            })
+          }
+        >
+          Remove last thinning stroke
+        </button>
+      )}
+      <details className="lw-brush-options" onToggle={(e) => setShowFamily(e.currentTarget.open)}>
+        <summary>Species styling</summary>
+        {showFamily && (
+          <Suspense fallback={<small>Opening species controls…</small>}>
+            <FamilyEditor terrain={o} busy={busy} onChange={submit} />
+          </Suspense>
+        )}
+      </details>
       <details className="lw-brush-options">
         <summary>Species mix and ranges</summary>
         <small>Weights are relative. At least one tree family needs positive weight.</small>

@@ -41,7 +41,30 @@ export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode
     }
     if (l.kind === 'herd') animals += l.options.count
     if (l.kind === 'animal') animals++
-    if (l.kind === 'terrain') plants += l.options.trees + l.options.groundCover + l.options.rocks
+    if (l.kind === 'terrain') {
+      // Count all possible sites before invoking a generator or uploading a
+      // batch. A pin can outlive a count reduction. Reserve its slot once.
+      const o = l.options
+      const industrial = o.preset === 'industrial' && o.width > 52000 && o.depth > 48000
+      const saplings = industrial && o.trees > 0 ? 8 : 0
+      const tufts = industrial ? Math.min(128, Math.floor(o.groundCover / 300)) : 0
+      const stone = (o.obstacle?.[2] ?? 0) > 0 ? 1 : 0
+      plants += o.trees + o.groundCover + o.rocks + saplings + tufts * 4 + stone
+      for (const pin of o.overrides) {
+        if (!pin.locked || pin.removed) continue
+        const [type, str] = pin.id.split('-'),
+          index = Number(str)
+        if (index < (type === 'tree' ? o.trees : type === 'rock' ? o.rocks : o.groundCover)) continue
+        if (type === 'rock' && stone && index === 200000) continue
+        if (
+          type === 'cover' &&
+          ((index >= 200000 && index < 200000 + saplings) ||
+            (index >= 201000 && index < 201512 && (index - 201000) % 128 < tufts))
+        )
+          continue
+        plants++
+      }
+    }
     if (l.kind === 'model') {
       const a = doc.assets?.find((a) => a.id === l.options.assetId)
       if (!a || !('model' in a))

@@ -1,4 +1,6 @@
-import type { Terrain, V2, Species } from './schema'
+import type { Terrain, V2, Species, DensityMask } from './schema'
+import { densityFilter, retainedAt } from './density'
+export { masks } from './density'
 import { GroundField, pathX } from './ground'
 import { clamp, vec, TAU } from './mesh'
 import { recordSize, recordSpecies, recordLayer } from './terrainData'
@@ -85,6 +87,7 @@ export function paintBase(field: GroundField, o: Terrain, records: Float64Array,
     c.setLineDash([])
   }
 
+  if (o.densityMasks) for (const m of o.densityMasks) paintThinning(c, proj, m)
   for (const z of o.exclusions) paintZone(c, proj, z, '#ce866466')
   // Cover sits beneath tree symbols. Every dot comes from the same
   // placement point used by the GPU batches.
@@ -184,12 +187,42 @@ export function recordIndex(records: Float64Array, id: string) {
     if (records[k + 4] === index && recordLayer(records, k) === type) return k
   return -1
 }
-export function masks(path: V2[], radius: number, layer: Zone['layer']): Zone[] {
-  return path.length === 1
-    ? [{ center: path[0], radius, layer }]
-    : path.slice(1).map((to, i) => ({ center: path[i], to, radius, layer }))
+// Each band is drawn with one round-joined path. Shared endpoints do
+// not receive extra opacity when the user pauses or turns the brush.
+export function paintThinning(c: CanvasRenderingContext2D, proj: Projection, m: DensityMask) {
+  const { path, radius, falloff } = m
+  const bands = falloff ? 10 : 1
+  c.save()
+  c.lineCap = c.lineJoin = 'round'
+  c.strokeStyle = c.fillStyle = '#b5a2ff'
+  let opacity = 0
+  for (let i = bands - 1; i >= 0; i--) {
+    const distance = radius * (1 - falloff + ((i + 0.5) * falloff) / bands)
+    const target = 0.65 * (1 - retainedAt(m, distance))
+    c.globalAlpha = (target - opacity) / (1 - opacity)
+    opacity = target
+    c.beginPath()
+    const [x, y] = path[0]
+    const r = Math.max(0.5, distance * proj.scale)
+    if (path.length === 1) {
+      c.arc(proj.x(x), proj.y(y), r, 0, TAU)
+      c.fill()
+    } else {
+      c.lineWidth = 2 * r
+      c.moveTo(proj.x(x), proj.y(y))
+      for (let k = 1; k < path.length; k++) c.lineTo(proj.x(path[k][0]), proj.y(path[k][1]))
+      c.stroke()
+    }
+  }
+  c.restore()
 }
-export function preview(records: Float64Array, zones: Zone[]) {
+export function preview(
+  records: Float64Array,
+  zones: Zone[],
+  stroke?: { mask: DensityMask; seed: number },
+): { cleared: number; locked: number; hits?: number[] } {
+  const thin = stroke && densityFilter(stroke.seed, [stroke.mask])
+  const hits = thin ? ([] as number[]) : undefined
   let cleared = 0,
     locked = 0
   if (!zones.length) return { cleared, locked }
@@ -208,9 +241,13 @@ export function preview(records: Float64Array, zones: Zone[]) {
     const x = records[k],
       y = records[k + 1]
     if (x < left || x > right || y < bottom || y > top) continue
-    if (!zones.some((z) => forbidden(z, x, y, recordLayer(records, k)))) continue
+    const layer = recordLayer(records, k)
+    if (thin ? !thin(x, y, layer, records[k + 4]) : !zones.some((z) => forbidden(z, x, y, layer))) continue
     if (records[k + 8] === 1) locked++
-    else cleared++
+    else {
+      cleared++
+      hits?.push(k)
+    }
   }
-  return { cleared, locked }
+  return hits ? { cleared, locked, hits } : { cleared, locked }
 }

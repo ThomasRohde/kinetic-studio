@@ -4,7 +4,8 @@ import { z } from 'zod'
 const unit = z.number().min(0).max(1)
 const distance = z.number().min(0).max(2_000_000)
 const coordinate = z.number().min(-2_000_000).max(2_000_000)
-const seed = z.int().min(0).max(0x7fffffff).default(1789)
+const seedValue = z.int().min(0).max(0x7fffffff)
+const seed = seedValue.default(1789)
 const quality = z.enum(['draft', 'standard', 'hero']).default('standard')
 const season = z.enum(['spring', 'summer', 'autumn', 'winter']).default('summer')
 const plant = z.enum(['birch', 'pine', 'oak', 'shrub', 'grass', 'rock'])
@@ -18,25 +19,34 @@ const branchEdit = z.strictObject({
   elevation: z.number().min(-75).max(85).optional(),
   length: z.number().min(0).max(2).optional(),
 })
+const height = z.number().min(20).max(60000)
+const diameter = z.number().min(1).max(4500)
+const taper = z.number().min(0.25).max(2.5)
+const branches = z.int().min(1).max(48)
+const crown = z.number().min(0.15).max(2)
+const lean = z.number().min(-30).max(30)
+const density = z.number().min(0).max(2)
+const leafShape = z.enum(['natural', 'round', 'lance'])
+const edits = z.array(branchEdit).max(48)
 export const treeSchema = z.strictObject({
   species: plant.default('birch'),
   seed,
   age: z.number().min(0.05).max(1).default(1),
-  height: z.number().min(20).max(60000).default(11400),
-  diameter: z.number().min(1).max(4500).default(350),
-  taper: z.number().min(0.25).max(2.5).default(0.97),
-  branches: z.int().min(1).max(48).default(24),
-  crown: z.number().min(0.15).max(2).default(1),
-  lean: z.number().min(-30).max(30).default(1),
-  density: z.number().min(0).max(2).default(1),
-  leafShape: z.enum(['natural', 'round', 'lance']).default('natural'),
+  height: height.default(11400),
+  diameter: diameter.default(350),
+  taper: taper.default(0.97),
+  branches: branches.default(24),
+  crown: crown.default(1),
+  lean: lean.default(1),
+  density: density.default(1),
+  leafShape: leafShape.default('natural'),
   bark: tint.optional(),
   foliage: tint.optional(),
   tone: z.tuple([unit, unit, unit]).optional(),
   season,
   windResponse,
   quality,
-  branchEdits: z.array(branchEdit).max(48).default([]),
+  branchEdits: edits.default([]),
   // User paths are local millimetres. Radius 0 is a collapsed tip.
   stem: z
     .array(z.tuple([coordinate, coordinate, coordinate, distance]))
@@ -44,10 +54,49 @@ export const treeSchema = z.strictObject({
     .max(64)
     .optional(),
 })
+// A family changes the shared mesh, never the positions, instance colour
+// or placement stream. Omitted values keep each family's own defaults.
+export const speciesStyleSchema = z.strictObject({
+  seed: seedValue.optional(),
+  height: height.optional(),
+  diameter: diameter.optional(),
+  taper: taper.optional(),
+  branches: branches.optional(),
+  crown: crown.optional(),
+  lean: lean.optional(),
+  density: density.optional(),
+  leafShape: leafShape.optional(),
+  bark: tint.optional(),
+  foliage: tint.optional(),
+  branchEdits: edits.optional(),
+})
+const styles = z.strictObject({
+  birch: speciesStyleSchema.optional(),
+  oak: speciesStyleSchema.optional(),
+  pine: speciesStyleSchema.optional(),
+})
+const layer = z.enum(['all', 'tree', 'cover', 'rock'])
+export const maxDensitySegments = 64
+const densityMask = z.strictObject({
+  path: z
+    .array(point)
+    .min(1)
+    .max(maxDensitySegments + 1),
+  radius: z.number().min(1).max(2_000_000),
+  layer,
+  retain: unit,
+  falloff: unit,
+})
+export type DensityMask = z.output<typeof densityMask>
+export type SpeciesStyle = z.output<typeof speciesStyleSchema>
+export type TreeFamily = keyof z.output<typeof styles>
+export function segmentCount(masks: DensityMask[] = []) {
+  return masks.reduce((sum, m) => sum + Math.max(1, m.path.length - 1), 0)
+}
 const exclusion = z.strictObject({
   center: point,
   radius: distance,
-  layer: z.enum(['all', 'tree', 'cover', 'rock']).default('all'),
+  layer: layer.default('all'),
   // A second endpoint turns the circle into a swept corridor.
   to: point.optional(),
 })
@@ -98,6 +147,15 @@ export const terrainSchema = z.strictObject({
   rotationRange: z.tuple([angle, angle]).default([0, 360]),
   exclusions: z.array(exclusion).max(64).default([]),
   overrides: z.array(override).max(512).default([]),
+  speciesStyles: styles.optional(),
+  densityMasks: z
+    .array(densityMask)
+    .max(maxDensitySegments)
+    .refine(
+      (m) => segmentCount(m) <= maxDensitySegments,
+      'A landscape can contain at most 64 thinning circles or segments.',
+    )
+    .optional(),
 })
 const duration = z.number().min(0.25).max(86400).default(36)
 const species = z.enum(['redDeer', 'elk'])

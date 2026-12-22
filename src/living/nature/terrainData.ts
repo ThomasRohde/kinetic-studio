@@ -3,6 +3,7 @@ import { GroundField, landBuffers } from './ground'
 import { TAU, hash, mix, vec } from './mesh'
 import { forbidden, clear, forest } from './scatter'
 import { crawlerGap } from './protection'
+import { densityFilter } from './density'
 import { scatterPlan, plantingBasis, plantingColor, siteKey, type Specimen, type Layer } from './scatter'
 import type { Terrain, Species, V3 } from './schema'
 
@@ -184,6 +185,7 @@ export function transfers(data: TerrainPacket) {
 export function replant(o: Terrain, rows: Float64Array, masks: Terrain['exclusions']): Terrain {
   const field = new GroundField(o)
   const patches: Specimen[] = []
+  const thin = densityFilter(o.seed, o.densityMasks)
   const occupied: Specimen[] = []
   const edits = new Map(o.overrides.map((p) => [p.id, p]))
   let remaining = 512 - edits.size
@@ -206,7 +208,8 @@ export function replant(o: Terrain, rows: Float64Array, masks: Terrain['exclusio
     const { layer, id } = item
     const zone = masks.find((m) => forbidden(m, item.x, item.y, layer))!
     const seed = siteKey(o, item) ^ o.seed ^ Math.floor(item.angle * 10000)
-    const rnd = (i: number) => hash(seed, Number(id.split('-')[1]), i)
+    const ordinal = Number(id.slice(layer.length + 1))
+    const rnd = (i: number) => hash(seed, ordinal, i)
     const species = layer === 'tree' ? forest(o, rnd(21)) : item.species
     const radius = Math.min(0.62 * zone.radius, layer === 'tree' ? 9500 : layer === 'rock' ? 3200 : 980)
     for (let i = 0; i < 8; i++) {
@@ -217,6 +220,7 @@ export function replant(o: Terrain, rows: Float64Array, masks: Terrain['exclusio
       if (
         !forbidden(zone, x, y, layer) ||
         !clear(o, x, y, layer) ||
+        thin?.(x, y, layer, ordinal) ||
         o.exclusions.some((m) => forbidden(m, x, y, layer))
       )
         continue
@@ -238,6 +242,7 @@ export function replant(o: Terrain, rows: Float64Array, masks: Terrain['exclusio
     const rotation = mix(...o.rotationRange, rnd(22))
     const variant = Math.floor(rnd(23) * (layer === 'tree' ? 3 : 2))
     edits.set(id, {
+      ...edits.get(id),
       id,
       position: [item.x, item.y],
       rotation,

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { GroundField, moorLane, pathX } from './ground'
 import { crawlerGap } from './protection'
+import { densityFilter, distanceSquared } from './density'
 import { DEG, TAU, clamp, hash, mix, noise } from './mesh'
 import {
   terrainSchema,
@@ -8,6 +9,8 @@ import {
   type Species,
   type Terrain,
   type TreeInput,
+  type TreeFamily,
+  type SpeciesStyle,
   type V2,
 } from './schema'
 
@@ -27,41 +30,48 @@ export type Specimen = {
 
 export function forbidden(z: Terrain['exclusions'][number], x: number, y: number, layer: Layer) {
   if (z.layer !== 'all' && z.layer !== layer) return false
-  let dx = x - z.center[0],
-    dy = y - z.center[1]
-  if (z.to) {
-    const vx = z.to[0] - z.center[0],
-      vy = z.to[1] - z.center[1]
-    const t = clamp((dx * vx + dy * vy) / Math.max(0.0001, vx * vx + vy * vy))
-    dx -= t * vx
-    dy -= t * vy
-  }
-  return dx * dx + dy * dy <= z.radius * z.radius
+  return distanceSquared(z, x, y) <= z.radius * z.radius
 }
 
 // Uniform cells for true point-to-point separation. A candidate competes
 // with at most its neighbours, never the entire population.
 class Spacing {
   cells = new Map<string, V2[]>()
-  constructor(private minimum: number) {}
+  private readonly cell: number
+  constructor(
+    private minimum: number,
+    private reportOnly = false,
+  ) {
+    // At extreme coordinates, a submicron pitch can otherwise produce
+    // cell indices so large that adding one no longer advances the loop.
+    // The true separation test below still uses the requested distance.
+    this.cell = Math.max(0.0001, minimum)
+  }
   private key(x: number, y: number) {
     return x + ',' + y
   }
   add(x: number, y: number) {
     const m = this.minimum
     if (!m) return true
-    const a = Math.floor(x / m),
-      b = Math.floor(y / m)
-    for (let i = a - 1; i <= a + 1; i++)
+    const a = Math.floor(x / this.cell),
+      b = Math.floor(y / this.cell)
+    let accepted = true
+    neighbours: for (let i = a - 1; i <= a + 1; i++)
       for (let j = b - 1; j <= b + 1; j++) {
         const row = this.cells.get(this.key(i, j))
-        if (row) for (const p of row) if ((x - p[0]) ** 2 + (y - p[1]) ** 2 < m * m) return false
+        if (row)
+          for (const p of row)
+            if ((x - p[0]) ** 2 + (y - p[1]) ** 2 < m * m) {
+              if (!this.reportOnly) return false
+              accepted = false
+              break neighbours
+            }
       }
     const key = this.key(a, b)
     const row = this.cells.get(key)
     if (row) row.push([x, y])
     else this.cells.set(key, [[x, y]])
-    return true
+    return accepted
   }
 }
 export function forest(o: Terrain, r: number): Species {
@@ -103,14 +113,16 @@ function candidate(o: Terrain, layer: Layer, seed: number, k: number): V2 {
 
 export function scatterPlan(o: Terrain, field: GroundField) {
   const overrides = new Map(o.overrides.map((v) => [v.id, v]))
+  const thin = densityFilter(o.seed, o.densityMasks)
   const items: Specimen[] = []
   const missing = { tree: 0, rock: 0, cover: 0 }
   const removed = { tree: 0, rock: 0, cover: 0 }
   const failed: { id: string; reason: string }[] = []
   const spacing = new Spacing(o.spacing)
-  const audit = new Spacing(o.spacing)
+  const audit = new Spacing(o.spacing, true)
   function add(item: Specimen) {
     const edit = overrides.get(item.id)
+    if (edit) overrides.delete(item.id)
     if (o.preset === 'industrial' && item.layer === 'cover' && item.species !== 'birch') {
       // Preserve the original placement sequence. Only an under-track
       // tuft draws from this independent, bounded stream of new sites.
@@ -141,12 +153,16 @@ export function scatterPlan(o: Terrain, field: GroundField) {
     const { x, y, id, layer } = item
     const outside = !field.inside(x, y)
     const excluded = o.exclusions.some((row) => forbidden(row, x, y, layer))
-    if (edit?.removed || ((excluded || outside) && !edit?.locked)) {
+    if (outside && edit?.locked && !edit.removed) failed.push({ id, reason: 'locked outside surface' })
+    if (
+      edit?.removed ||
+      outside ||
+      (!item.locked && (excluded || (thin && thin(x, y, layer, Number(id.slice(layer.length + 1))))))
+    ) {
       removed[layer]++
       return
     }
-    if (outside || excluded)
-      failed.push({ id, reason: outside ? 'locked outside surface' : 'locked inside exclusion' })
+    if (excluded) failed.push({ id, reason: 'locked inside exclusion' })
     if (layer === 'tree' && !audit.add(x, y)) failed.push({ id, reason: 'tree spacing after override' })
     if (
       o.preset === 'industrial' &&
@@ -257,6 +273,37 @@ export function scatterPlan(o: Terrain, field: GroundField) {
         locked: false,
       })
   }
+  // A pin made by the editor carries a complete local transform. Keep it
+  // even when a smaller population or a tighter spacing rule no longer
+  // reaches its ordinal. Never invent a transform for a partial override.
+  for (const edit of overrides.values()) {
+    if (!edit.locked || edit.removed) continue
+    const { id, position, species, variant, scale, rotation } = edit
+    const layer = id.split('-')[0] as Layer
+    if (
+      !position ||
+      !species ||
+      variant === undefined ||
+      scale === undefined ||
+      rotation === undefined ||
+      !/^(tree|rock|cover)-(0|[1-9]\d{0,5})$/.test(id)
+    ) {
+      failed.push({ id, reason: 'locked planting unavailable' })
+      continue
+    }
+    add({
+      id,
+      layer,
+      species,
+      variant,
+      scale,
+      angle: rotation * DEG,
+      x: position[0],
+      y: position[1],
+      z: 0,
+      locked: true,
+    })
+  }
   return { items, missing, removed, failed }
 }
 
@@ -265,6 +312,8 @@ export function scatter(input: TerrainInput) {
   return scatterPlan(o, new GroundField(o))
 }
 export function lockSpecimen(item: Specimen): Terrain['overrides'][number] {
+  if (!Number.isFinite(item.scale) || item.scale < 0.01 || item.scale > 16)
+    throw Error('A pin requires a scale between 0.01 and 16.')
   return {
     id: item.id,
     locked: true,
@@ -275,6 +324,17 @@ export function lockSpecimen(item: Specimen): Terrain['overrides'][number] {
     rotation: clamp(item.angle / DEG, -360, 360),
     removed: false,
   }
+}
+
+/** Patch one family without serializing inherited defaults or modifying
+ * its neighbours. Null restores the whole family to the built-in recipe. */
+export function styleFamily(o: Terrain, family: TreeFamily, patch: SpeciesStyle | null): Terrain {
+  const styles = { ...o.speciesStyles }
+  const next = patch === null ? {} : { ...styles[family], ...patch }
+  const entries = Object.entries(next).filter(([, v]) => v !== undefined && (!Array.isArray(v) || v.length))
+  if (entries.length) styles[family] = Object.fromEntries(entries)
+  else delete styles[family]
+  return { ...o, speciesStyles: Object.keys(styles).length ? styles : undefined }
 }
 
 export function specimenRecipe(o: Terrain, species: Species, variant: number): TreeInput {
@@ -290,7 +350,7 @@ export function specimenRecipe(o: Terrain, species: Species, variant: number): T
   // Slender, upright juvenile crown. Mature birch envelopes cannot fit
   // inside the clearance between paired trucks.
   const sapling = species === 'birch' && variant === 3
-  return {
+  const recipe: TreeInput = {
     species,
     height,
     diameter,
@@ -303,6 +363,21 @@ export function specimenRecipe(o: Terrain, species: Species, variant: number): T
       ? { crown: 0.35, lean: 0, diameter: 395, branches: 31, density: 1.55, leafShape: 'round' as const }
       : {}),
   }
+  const style =
+    species === 'birch' || species === 'oak' || species === 'pine' ? o.speciesStyles?.[species] : undefined
+  if (!style) return recipe
+  if (sapling) {
+    // The sheltered track gap has a calibrated geometry envelope. Only
+    // the surface palette follows adult birches here.
+    if (style.bark) recipe.bark = style.bark
+    if (style.foliage) recipe.foliage = style.foliage
+  } else {
+    for (const [k, v] of Object.entries(style))
+      if (v !== undefined && k !== 'seed') Object.assign(recipe, { [k]: v })
+    if (style.seed !== undefined)
+      recipe.seed = Math.floor(hash(style.seed + 173, variant, species.charCodeAt(0)) * 0x7fffffff)
+  }
+  return recipe
 }
 
 // Compose the same slope frame for an instance and its promoted occurrence.
@@ -338,6 +413,8 @@ export function siteKey(o: Terrain, item: Specimen) {
 
 export function promoteSpecimen(input: TerrainInput, id: string) {
   const o = terrainSchema.parse(input)
+  const remaining = o.overrides.filter((v) => v.id !== id)
+  if (remaining.length >= 512) throw Error('Restore a planting adjustment before promoting another specimen.')
   const field = new GroundField(o)
   const item = scatterPlan(o, field).items.find((v) => v.id === id)
   if (!item) throw Error('Select a visible planting ID in this population.')
@@ -354,6 +431,6 @@ export function promoteSpecimen(input: TerrainInput, id: string) {
     position: [item.x, item.y, item.z],
     rotation: [x / DEG, y / DEG, z / DEG],
     scale: [item.scale, item.scale, item.scale],
-    overrides: [...o.overrides.filter((v) => v.id !== id), { id, removed: true, locked: false }],
+    overrides: [...remaining, { id, removed: true, locked: false }],
   }
 }

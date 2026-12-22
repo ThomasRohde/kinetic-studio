@@ -12,8 +12,24 @@
   justify-content: space-between;
   gap: 3px;
 }
-.lw-brush-bar > div {
-  flex: 1;
+.lw-brush-zoom {
+  display: flex;
+  gap: 3px;
+  margin-inline-start: auto;
+}
+.lw-family {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.lw-family .tick {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 .lw-brush canvas {
   display: block;

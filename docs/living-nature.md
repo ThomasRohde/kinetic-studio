@@ -17,10 +17,34 @@ Start with [the crossing](#stage-a-crossing) or [a forest](#shape-the-forest). S
 
 - Change the crown width independently of the seed. In **Branches**, pick one arm, then adjust its elevation, azimuth or reach. A zero reach prunes only that arm. Under **Stem profile**, insert points and edit their local position and radius. A zero radius closes the tip. **Surface colour** can override season-specific colours.
 - On a landscape, open **Species mix and ranges**. The first three weights govern adult birch, pine and oak. Spacing applies to their centres. Density is controlled by the population counts for the selected dimensions. Saturated plots report missing placements.
+- Open **Local planting → Species styling** and choose silver birch, Scots pine or English oak. Adjust the mature trunk, crown, leaf shape, foliage amount or colours. **Separate shape seed** starts with the existing shape. Change this seed to grow new forms at the same sites. Under **Shared branches**, switch the diagram between the three variants. Pruning branch 4 affects branch 4 in each, while the other branches retain their individual variation. **Reset** on a colour restores the seasonal palette. The family reset restores all inherited settings.
+- Choose **Thin** to keep a fraction of a layer. For a graduated forest edge, choose **Trees**, set a 6,000 mm radius, **Retain** to 30% and **Falloff** to 50%. Click for a circle or drag a path. The inner 3,000 mm aims to retain 30% of sites and the outer 3,000 mm gradually returns to full density. Gold dots preview removals, sampled for very large edits. The count is exact. Use **Apply thinning** to commit or **Remove last thinning stroke** to undo a complete path.
 - On the map choose **Clear** and set a layer. Click for a circle or drag a corridor. Review the candidate count before **Apply clearing**. **Replant patch** tries new positions, orientation and variants within the same marked area. It respects paths, masks, pinned specimens and adult tree spacing. A crowded patch can retain some original sites. The limit is 512 sparse adjustments across the landscape, including earlier edits.
-- **Adjust** selects a specimen by click or ID. Move it, alter its scale or heading, then **Pin plant**. A pin keeps the site, species, variant, scale and heading through further local edits. Changing the landscape seed can change the underlying species shape and tint. **Promote to editable object** removes a site from the batch and makes an independent recipe with its original transform and tint. This is the way to freeze the seed and edit a single crown.
+- **Adjust** selects a specimen by click or ID. Move it, alter its scale or heading, then **Pin plant**. A pin keeps its site, species, variant, scale and heading through thinning and population reductions. Reducing the terrain dimensions can leave a pin outside the ground. It remains saved, hidden and reported until the ground expands or you restore the generated site. Pinned adults follow shared species styling. Changing the landscape seed can still change their tint and any shape that uses that seed. **Promote to editable object** removes a site from the batch and makes an independent recipe with its original transform and tint. This is the way to freeze the seed and edit a single crown.
 - **Shape** adds a hill with a positive height and a hollow with a negative one. A level pad can be displaced by these changes. Recheck the tracks, feet and rims against the surface after an edit.
 - The focused map accepts arrow keys, Shift for larger steps, + and − to zoom, Home to fit, Enter to apply and Escape to reset the preview. X and Y fields provide exact placement.
+
+### Reuse a species recipe
+
+To reuse a style in another landscape, copy its `speciesStyles` entry in **Recipe**. This optional fragment edits all adult birches while leaving the other species alone. Its shape seed is independent of the landscape seed. Each instance retains its placement, scale, tilt and local tint.
+
+```json
+{
+  "speciesStyles": {
+    "birch": {
+      "seed": 136,
+      "bark": "#d7d2c7",
+      "foliage": "#7a7c39",
+      "crown": 1.15,
+      "branchEdits": [{ "index": 4, "length": 0 }]
+    }
+  }
+}
+```
+
+Industrial track saplings inherit birch colours only. Their reserved growth profile fits between the paired tracks. Large crowns can reach beyond a tree's centre exclusion. Review the resulting clearance before rendering.
+
+The optional `densityMasks` array stores paths in local X and Y millimetres. Each entry has `path`, `radius`, `layer`, `retain` and `falloff`. Both fractions run from zero to one. Each site has a stable sample from its ID, layer and landscape seed. The lowest local retention target wins wherever strokes overlap, so retracing cannot double the effect. Small patches can differ from the requested percentage. A click uses one segment and a path uses one per adjacent pair of points, up to 64 segments across the landscape. Removing a stroke restores suppressed sites unless another mask or adjustment still affects them.
 
 ### Matched views
 
@@ -79,6 +103,8 @@ npm test -- src/living/nature --maxWorkers=1 --reporter=verbose
 ```
 
 ### Planting and wind
+
+The [landscape tests](../src/living/nature/landscape.test.ts) compare unstyled output against a digest recorded before family styles and thinning were introduced. Coverage includes four serialized terrain settings, the six plant types at all four recipe indices and a 2,240-site batch fixture with IDs, matrices and colour buffers. Edited fixtures exercise all three terrain detail levels, wind bounds, branch changes, overlap order, exact removal previews, sparse promotion limits, scale retention and recovery of off-plot pins.
 
 The industrial recipe at seed 516 produced 55,840 placements. This includes 1,050 adult trees, eight additional birch saplings, 53,453 tufts (512 in narrow track gaps), 659 shrubs and 670 rocks. The 550,725 adult pairs had a minimum centre distance of 4,201.320 mm against 4,200 requested. Float32 instance translations differed from the local double-precision sites by at most 0.0111 mm. A fresh seed replay and JSON round trip reproduced the SHA-256 digest `ac23965147d94bdf75d1cb5edd6f6e741c676f3861aab53e1df26287ccda9146` over the placement records.
 
