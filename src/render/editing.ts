@@ -46,7 +46,7 @@ class Halo {
   constructor() {
     this.layer.add(this.quad)
   }
-  render(view: Viewport, ids: string[]) {
+  render(view: Viewport, ids: string[], batches?: PreviewBatches) {
     if (!ids.length) return
     const {
       model,
@@ -78,7 +78,9 @@ class Halo {
       }
       r.shadowMap.autoUpdate = false
       r.setRenderTarget(this.mask)
-      r.render(model.root, camera)
+      if (batches)
+        batches.mask(model.root, model.generation, this.occluder, (layer) => r.render(layer, camera))
+      else r.render(model.root, camera)
     } finally {
       r.setRenderTarget(null)
       for (const [mesh, mat] of this.saved) mesh.material = mat
@@ -443,7 +445,12 @@ export class Editing {
       model.root.traverseVisible((o) => {
         if (o instanceof T.Mesh) o.material = this.saved.get(o)!
       })
-    if (!this.clean) this.halo.render(this.view, this.view.store.getSnapshot().selection)
+    if (!this.clean)
+      this.halo.render(
+        this.view,
+        this.view.store.getSnapshot().selection,
+        this.shading === 'studio' ? this.batches : undefined,
+      )
   }
   dispose() {
     const { canvas } = this.view

@@ -166,6 +166,52 @@ it('draws large rigid selections at the exact resolved world pose, falling back 
   pass.dispose()
 })
 
+it('retains the depth mask and exact selected sources across instancing, exceptions and replacement', () => {
+  const { root, pass, parts, paint } = layout()
+  for (let i = 0; i < 270; i++) {
+    const p = parts[0].clone()
+    p.position.x = parts.length * 2
+    root.add(p)
+    parts.push(p)
+  }
+  const glass = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial({ transparent: true }))
+  root.add(glass)
+  root.updateMatrixWorld(true)
+  const finish = parts[0].material
+  const shade = new T.MeshStandardMaterial({ color: 0 })
+  const focused = new T.MeshStandardMaterial()
+  let group!: T.InstancedMesh
+  paint((draw) => {
+    group = draw!
+  })
+  for (const p of parts) p.material = shade
+  parts[9].material = focused
+  parts[11].material = focused
+  expect(() =>
+    pass.mask(root, 0, shade, (layer) => {
+      expect(layer).not.toBe(root)
+      expect(layer.children).toEqual([glass, parts[9], parts[11], group])
+      expect(group.count).toBe(298)
+      expect(group.material).toBe(shade)
+      const m = new T.Matrix4()
+      group.getMatrixAt(10, m)
+      expect(m.equals(parts[12].matrixWorld)).toBe(true)
+      throw Error('interrupted mask')
+    }),
+  ).toThrow('interrupted mask')
+  expect(group.material).toBe(finish)
+  expect(group.count).toBe(300)
+  expect(parts.every((p) => p.visible && p.parent === root)).toBe(true)
+  for (const p of parts) p.material = finish
+  paint((draw) => {
+    const m = new T.Matrix4()
+    draw!.getMatrixAt(10, m)
+    expect(m.equals(parts[10].matrixWorld)).toBe(true)
+  })
+  pass.mask(root, 1, shade, (layer) => expect(layer).toBe(root))
+  pass.dispose()
+})
+
 it('can reuse an identical immutable finish without linking the underlying documents', async () => {
   const active = new SurfacePool(),
     next = new SurfacePool()

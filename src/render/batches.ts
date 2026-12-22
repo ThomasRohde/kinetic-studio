@@ -33,6 +33,7 @@ export class PreviewBatches {
   private groups: { sources: T.Mesh[]; draw: T.InstancedMesh }[] = []
   private layer = new T.Group()
   private singles?: T.Group
+  private silhouettes?: EvaluatedLayer
 
   private rebuild(model: T.Group, generation: number, actors: Iterable<{ frame: T.Group }>) {
     this.dispose()
@@ -99,8 +100,11 @@ export class PreviewBatches {
       // The drawing layer only borrows a reference. Keep real parents so
       // skin, attachment and camera calculations retain world coordinates.
       this.singles.children.push(...live)
+      this.silhouettes = new EvaluatedLayer()
+      this.silhouettes.children.push(...live)
       for (const source of meshes) {
         if (batched.has(source)) continue
+        this.silhouettes.children.push(source)
         const mesh = new T.Mesh(source.geometry, source.material)
         mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false
         mesh.matrixWorld = source.matrixWorld
@@ -155,7 +159,46 @@ export class PreviewBatches {
         if (draw.visible) for (const source of sources) source.visible = true
     }
   }
+  /**
+   * Immediately after paint, borrow its evaluated layers for the mask pass.
+   * Non-selected hardware still tests depth. Pull highlighted instances out of
+   * the occluder batch, preserving primary and secondary colours even at ties.
+   * No extra instance buffers or persistent changes to the part tree.
+   */
+  mask(root: T.Group, generation: number, occluder: T.Material, drawMask: (layer: T.Group) => void) {
+    const layer = this.silhouettes
+    if (!layer || generation !== this.generation || !this.groups.every((g) => g.draw.visible))
+      return drawMask(root)
+    const length = layer.children.length
+    const original: (T.Material | T.Material[])[] = []
+    try {
+      for (const { sources, draw } of this.groups) {
+        let n = 0
+        for (const mesh of sources) {
+          if (mesh.material !== occluder) layer.children.push(mesh)
+          else draw.setMatrixAt(n++, mesh.matrixWorld)
+        }
+        original.push(draw.material)
+        draw.count = n
+        draw.material = occluder
+        if (!n) continue
+        draw.instanceMatrix.needsUpdate = true
+        draw.boundingSphere = null
+        layer.children.push(draw)
+      }
+      drawMask(layer)
+    } finally {
+      layer.children.length = length
+      for (let i = 0; i < original.length; i++) {
+        const { draw, sources } = this.groups[i]
+        draw.material = original[i]
+        draw.count = sources.length
+        draw.boundingSphere = null
+      }
+    }
+  }
   dispose() {
+    this.silhouettes = undefined
     for (const { draw } of this.groups) draw.dispose()
     this.layer.clear()
     this.singles = undefined

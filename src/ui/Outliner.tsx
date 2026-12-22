@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   Box,
@@ -66,6 +66,106 @@ export function objectActions(s: Studio, n: SceneNode): Action[] {
   ]
 }
 
+const line = 29
+const TreeEntry = memo(function TreeEntry({
+  n,
+  depth,
+  hidden,
+  root,
+  master,
+  hasKids,
+  expanded,
+  selected,
+  current,
+  animated,
+  toggle,
+}: {
+  n: SceneNode
+  depth: number
+  hidden: boolean
+  root: boolean
+  master: boolean
+  hasKids: boolean
+  expanded: boolean
+  selected: boolean
+  current: boolean
+  animated: boolean
+  toggle: (id: string) => void
+}) {
+  const s = useStudio()
+  const Icon = root ? Link2 : master ? Layers3 : nodeIcon(n)
+  return (
+    <div>
+      <div
+        role="treeitem"
+        aria-level={depth + 1}
+        aria-expanded={hasKids ? expanded : undefined}
+        aria-selected={selected}
+        aria-current={current}
+        className={'treeRow' + (!n.visible || hidden ? ' faded' : '')}
+        style={{ paddingLeft: 6 + Math.min(depth * 14, 94), height: line }}
+      >
+        {hasKids ? (
+          <IconButton
+            className="chev"
+            icon={expanded ? ChevronDown : ChevronRight}
+            label={(expanded ? 'Collapse ' : 'Expand ') + n.name}
+            onClick={() => toggle(n.id)}
+          />
+        ) : (
+          <i className="chev" />
+        )}
+        <button
+          className="nodeName"
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('application/x-kinetic', n.id)
+          }}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes('application/x-kinetic')) e.preventDefault()
+          }}
+          onDrop={(e) => {
+            e.preventDefault()
+            const id = e.dataTransfer.getData('application/x-kinetic')
+            if (id && id !== n.id) void s.reparent(id, n.id)
+          }}
+          onDoubleClick={() => s.view.frame([n.id])}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            if (!s.doc.selection.includes(n.id)) s.select(n.id)
+            e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('[aria-haspopup]')?.click()
+          }}
+          onClick={(e) => s.select(n.id, e.shiftKey || e.ctrlKey || e.metaKey)}
+          title={n.name}
+        >
+          <Icon
+            className={
+              root || master ? 'assemblyLink' : n.sourceId ? 'instance' : !n.geometry ? 'folder' : ''
+            }
+          />
+          <span>{n.name}</span>
+        </button>
+        {animated && <Orbit className="moving" />}
+        <Menu right className="icon extra" label={'Options for ' + n.name} items={objectActions(s, n)}>
+          <MoreHorizontal />
+        </Menu>
+        <IconButton
+          label={(n.visible ? 'Hide ' : 'Show ') + n.name}
+          className="eye"
+          icon={n.visible ? Eye : EyeOff}
+          onClick={() =>
+            s.edit(
+              [{ op: 'visibility', ids: [n.id], mode: n.visible ? 'hide' : 'show' }],
+              'Toggle visibility',
+            )
+          }
+        />
+      </div>
+    </div>
+  )
+})
+
 function SceneTree() {
   const s = useStudio(),
     doc = s.doc
@@ -121,28 +221,34 @@ function SceneTree() {
     return () => obs.disconnect()
   }, [])
   const virtual = rows.length > 120
-  const line = 29
   const start = virtual ? Math.min(rows.length - 1, Math.max(0, Math.floor(top / line) - 8)) : 0
   const end = virtual ? Math.min(rows.length, Math.ceil((top + height) / line) + 8) : rows.length
-  const toggle = (id: string) => {
-    const copy = new Set(folded)
-    if (copy.has(id)) copy.delete(id)
-    else copy.add(id)
-    set(copy)
-  }
+  const toggle = useCallback(
+    (id: string) =>
+      set((current) => {
+        const copy = new Set(current)
+        if (copy.has(id)) copy.delete(id)
+        else copy.add(id)
+        return copy
+      }),
+    [],
+  )
   const sel = s.selected
   const reveal = useRef(false)
   useLayoutEffect(() => {
     if (!sel) return
-    const expanded = new Set(folded)
+    let expanded: Set<string> | undefined
     let n: SceneNode | undefined = sel
     while (n?.parentId) {
-      expanded.delete(n.parentId)
+      if (folded.has(n.parentId)) {
+        expanded ??= new Set(folded)
+        expanded.delete(n.parentId)
+      }
       const id: string = n.parentId
       n = byId.get(id)
     }
     reveal.current = true
-    if (expanded.size !== folded.size) set(expanded)
+    if (expanded) set(expanded)
   }, [doc.selection])
   useLayoutEffect(() => {
     if (!reveal.current || !sel || !tree.current) return
@@ -150,93 +256,13 @@ function SceneTree() {
     const el = tree.current
     if (i === -1) return
     reveal.current = false
-    if (i * line < el.scrollTop || (i + 1) * line > el.scrollTop + el.clientHeight) {
-      el.scrollTop = Math.max(0, i * line - el.clientHeight / 2)
-      scroll(el.scrollTop)
+    // Avoid a synchronous layout read on every selection while the inspector mounts.
+    if (i * line < top || (i + 1) * line > top + height) {
+      const target = Math.max(0, Math.min(rows.length * line - height, i * line - height / 2))
+      el.scrollTop = target
+      scroll(target)
     }
   }, [rows, sel, doc.selection])
-  const row = (n: SceneNode, depth: number, hidden = false): React.ReactNode => {
-    const Icon = roots.has(n.id) ? Link2 : masters.has(n.id) ? Layers3 : nodeIcon(n),
-      hasKids = !query && children.has(n.id),
-      expanded = !folded.has(n.id)
-    const selected = selectedIds.has(n.id)
-    return (
-      <div key={n.id}>
-        <div
-          role="treeitem"
-          aria-level={depth + 1}
-          aria-expanded={hasKids ? expanded : undefined}
-          aria-selected={selected}
-          aria-current={sel?.id === n.id}
-          className={'treeRow' + (!n.visible || hidden ? ' faded' : '')}
-          style={{ paddingLeft: 6 + Math.min(depth * 14, 94), height: line }}
-        >
-          {hasKids ? (
-            <IconButton
-              className="chev"
-              icon={expanded ? ChevronDown : ChevronRight}
-              label={(expanded ? 'Collapse ' : 'Expand ') + n.name}
-              onClick={() => toggle(n.id)}
-            />
-          ) : (
-            <i className="chev" />
-          )}
-          <button
-            className="nodeName"
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = 'move'
-              e.dataTransfer.setData('application/x-kinetic', n.id)
-            }}
-            onDragOver={(e) => {
-              if (e.dataTransfer.types.includes('application/x-kinetic')) e.preventDefault()
-            }}
-            onDrop={(e) => {
-              e.preventDefault()
-              const id = e.dataTransfer.getData('application/x-kinetic')
-              if (id && id !== n.id) void s.reparent(id, n.id)
-            }}
-            onDoubleClick={() => s.view.frame([n.id])}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              if (!s.doc.selection.includes(n.id)) s.select(n.id)
-              e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('[aria-haspopup]')?.click()
-            }}
-            onClick={(e) => s.select(n.id, e.shiftKey || e.ctrlKey || e.metaKey)}
-            title={n.name}
-          >
-            <Icon
-              className={
-                roots.has(n.id) || masters.has(n.id)
-                  ? 'assemblyLink'
-                  : n.sourceId
-                    ? 'instance'
-                    : !n.geometry
-                      ? 'folder'
-                      : ''
-              }
-            />
-            <span>{n.name}</span>
-          </button>
-          {moving.has(n.id) && <Orbit className="moving" />}
-          <Menu right className="icon extra" label={'Options for ' + n.name} items={objectActions(s, n)}>
-            <MoreHorizontal />
-          </Menu>
-          <IconButton
-            label={(n.visible ? 'Hide ' : 'Show ') + n.name}
-            className="eye"
-            icon={n.visible ? Eye : EyeOff}
-            onClick={() =>
-              s.edit(
-                [{ op: 'visibility', ids: [n.id], mode: n.visible ? 'hide' : 'show' }],
-                'Toggle visibility',
-              )
-            }
-          />
-        </div>
-      </div>
-    )
-  }
   return (
     <>
       <div className="filterRow">
@@ -267,7 +293,7 @@ function SceneTree() {
         role="tree"
         tabIndex={0}
         onScroll={(e) => {
-          if (virtual) scroll(e.currentTarget.scrollTop)
+          scroll(e.currentTarget.scrollTop)
         }}
         onKeyDown={(e) => {
           if (
@@ -305,7 +331,22 @@ function SceneTree() {
         {rows.length ? (
           <>
             {start > 0 && <div aria-hidden style={{ height: start * line }} />}
-            {rows.slice(start, end).map((r) => row(r.n, r.depth, r.hidden))}
+            {rows.slice(start, end).map(({ n, depth, hidden }) => (
+              <TreeEntry
+                key={n.id}
+                n={n}
+                depth={depth}
+                hidden={hidden}
+                root={roots.has(n.id)}
+                master={masters.has(n.id)}
+                hasKids={!query && children.has(n.id)}
+                expanded={!folded.has(n.id)}
+                selected={selectedIds.has(n.id)}
+                current={sel?.id === n.id}
+                animated={moving.has(n.id)}
+                toggle={toggle}
+              />
+            ))}
             {end < rows.length && <div aria-hidden style={{ height: (rows.length - end) * line }} />}
           </>
         ) : (
