@@ -196,8 +196,16 @@ function search() {
   $('matches').replaceChildren(...matches)
 }
 
+let exitBench: (() => void) | undefined
+function finishBench() {
+  exitBench?.()
+  exitBench = undefined
+}
 function start(value: boolean) {
-  if (value) releaseManual()
+  if (value) {
+    finishBench()
+    releaseManual()
+  }
   playing = value && !!active?.player.current
   if (playing && time >= Number(seek.max)) time = 0
   last = 0
@@ -319,6 +327,7 @@ async function install(files: Files, signal: AbortSignal, level?: Level) {
     if (bounds.isEmpty()) throw Error('The model has no visible surfaces.')
     const socketId = previous ? socket.value : ''
     const live = new ActorControls(rig)
+    finishBench()
     if (active) release(active)
     active = {
       live,
@@ -484,9 +493,28 @@ function events() {
     () => active?.live,
     invalidate,
     (id) => {
+      if (!id) {
+        finishBench()
+        return
+      }
+      if (!active) return
       start(false)
+      if (!exitBench) {
+        const restore = view.bookmark(),
+          before = { hidden, follow, selected, region }
+        exitBench = () => {
+          active?.live.restore()
+          follow = before.follow
+          choose(before.selected, before.region)
+          visible(before.hidden)
+          restore()
+          controls()
+        }
+      }
       choose(id)
-      fit(subtree(active!.rig, [id]))
+      const ids = subtree(active.rig, [id])
+      visible(new Set([...active.rig.parts.keys()].filter((k) => !ids.has(k))))
+      fit()
     },
   )
   button('open').onclick = () => input.click()
@@ -540,6 +568,7 @@ function events() {
   }
   button('reset').onclick = () => fit()
   seek.oninput = () => {
+    finishBench()
     releaseManual()
     time = Number(seek.value)
     last = 0

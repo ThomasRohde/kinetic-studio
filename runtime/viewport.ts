@@ -104,6 +104,20 @@ export class Viewport {
     this.camera.updateProjectionMatrix()
     this.invalidate()
   }
+  bookmark() {
+    const target = this.controls.target.clone(),
+      position = this.camera.position.clone()
+    const { minDistance, maxDistance } = this.controls
+    const radius = this.radius
+    return () => {
+      this.radius = radius
+      this.controls.target.copy(target)
+      this.camera.position.copy(position)
+      Object.assign(this.controls, { minDistance, maxDistance })
+      this.controls.update()
+      this.invalidate()
+    }
+  }
   frame(bounds: T.Box3, reset = true) {
     if (bounds.isEmpty()) return
     const target = bounds.getCenter(new T.Vector3())

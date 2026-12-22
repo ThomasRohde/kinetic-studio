@@ -59,7 +59,7 @@ export function releaseManual() {
 export function panelEvents(
   current: () => ActorControls | undefined,
   draw: () => void,
-  pause: (id: string) => void,
+  pause: (id?: string) => void,
 ) {
   for (const input of [walk, speed, manual, move, lever, travel])
     input.oninput = () => {
@@ -74,10 +74,11 @@ export function panelEvents(
     sync()
     const c = current(),
       index = drive.selectedIndex - 1
-    if (c && index >= 0) pause(c.drives[index].id)
+    pause(c && index >= 0 ? c.drives[index].id : undefined)
     draw()
   }
   hold.onclick = () => {
+    pause()
     releaseManual()
     draw()
   }
