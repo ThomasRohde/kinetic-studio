@@ -1,3 +1,4 @@
+import { stereo, generate, mixdown } from './mix'
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { parseDocument } from '../core/document'
@@ -65,4 +66,46 @@ test('the field crew keep their distinct rolls, landings and tool strokes on the
   expect(score.hits.filter((h) => h.kind === 'hook').map((h) => h.time)).toEqual([13, 31])
   expect(score.hits.filter((h) => h.kind === 'latch').map((h) => h.time)).toEqual([34, 36.3])
   expect(score.hits.filter((h) => h.marker?.startsWith('Return stroke')).length).toBe(14)
+})
+
+test('small contacts recede in wides and keep alignment in a cropped moving-camera mix', () => {
+  const doc = parseDocument(readFileSync('public/examples/herd.kinetic.json', 'utf8'))
+  const score = planSound(doc, {}, { production: true })
+  const voices = {
+    ...score,
+    streams: [],
+    hits: score.hits.filter((h) => h.kind === 'hoof' || h.kind === 'grassStep'),
+  }
+  expect(voices.hits.length).toBeGreaterThan(200)
+  // These voices are procedural and never invoke the mechanical strike module.
+  const stems = generate(voices, {} as WebAssembly.Module, {})
+  expect(stems.parts.every((p) => p.closeRange === 14000)).toBe(true)
+  const point = voices.hits[0].point
+  const near = {
+    ...doc.camera,
+    position: [point[0], point[1] - 3500, point[2]] as [number, number, number],
+    target: point,
+  }
+  const far = {
+    ...doc.camera,
+    position: [point[0], point[1] - 70000, point[2]] as [number, number, number],
+    target: point,
+  }
+  expect(stereo(near, point, 1, 14000)).toEqual(stereo(near, point, 1))
+  expect(stereo(far, point, 1, 14000)[0]).toBeLessThan(stereo(far, point, 1)[0] * 0.1)
+  expect(stereo(far, point, 0, 14000)).toEqual(stereo(far, point, 0))
+  const ref = mixdown(voices, stems, { spatial: 1, room: 0.17 })
+  const cropped = mixdown(
+    voices,
+    stems,
+    { spatial: 1, room: 0.17 },
+    undefined,
+    { start: 16, duration: 1, rate: 48000 },
+    { blockSize: 4703 },
+  )
+  for (const ch of ['left', 'right'] as const) {
+    expect(
+      Buffer.from(cropped[ch].buffer).equals(Buffer.from(ref[ch].slice(16 * 48000, 17 * 48000).buffer)),
+    ).toBe(true)
+  }
 })

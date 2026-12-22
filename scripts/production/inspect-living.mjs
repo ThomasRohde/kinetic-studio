@@ -235,17 +235,33 @@ async function inspect(title) {
     ]),
   ].sort((a, b) => a - b)
   const windows = tune.map((t) => alignment(decoded, ref, t))
-  let events = []
+  const filmHash = await hash(film),
+    pcmHash = await hash(wav)
+  let events = [],
+    report
   const reports = (await readdir(dir)).filter(
     (p) => p.startsWith(base + '-') && p.slice(0, -5).split('-').includes('report') && p.endsWith('.json'),
   )
   for (const p of reports) {
     const r = JSON.parse(await readFile(resolve(dir, p)))
-    if (r.hash !== projectHash) continue
-    if (r.events?.items?.length > events.length) events = r.events.items
+    // The same document can be rendered by different engine revisions with
+    // different event tracks. Bind all three hashes to one export receipt.
+    if (
+      r.hash !== projectHash ||
+      !r.files?.some((f) => f.sha256 === filmHash) ||
+      !r.files.some((f) => f.sha256 === pcmHash) ||
+      !r.events?.items
+    )
+      continue
+    assert.ok(r.events.nextOffset == null, 'Incomplete marker pagination')
+    if (report) assert.deepEqual(events, r.events.items, 'Conflicting timelines for identical exports')
+    events = r.events.items
+    report = p
   }
   if (!events.length)
-    throw Error('Run living.mjs with report against the same project before media inspection.')
+    throw Error(
+      'Use living.mjs to render video, reference WAV and report in the same pass before media inspection.',
+    )
   const markers = events
     .filter((e) => e.time >= start && e.time < seconds + start)
     .map((e) => ({
@@ -259,8 +275,9 @@ async function inspect(title) {
   const result = {
     title,
     projectHash,
-    sha256: await hash(film),
-    reference: await hash(wav),
+    report,
+    sha256: filmHash,
+    reference: pcmHash,
     streams,
     expectedFrames: n,
     decoded: hashes.length,

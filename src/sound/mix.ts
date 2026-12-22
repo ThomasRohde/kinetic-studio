@@ -48,7 +48,7 @@ function cameraAt(views: Score['cameras'], t: number): Camera {
 }
 /** Horizontal basis of the Z-up viewport. The center gain changes slowly
  * with camera range. Keep a direct sound on both channels even at the edge. */
-export function stereo(view: Camera, at: Vec3, space: number) {
+export function stereo(view: Camera, at: Vec3, space: number, closeRange?: number) {
   const [x, y, z] = view.position,
     dx = view.target[0] - x,
     dy = view.target[1] - y
@@ -57,7 +57,13 @@ export function stereo(view: Camera, at: Vec3, space: number) {
     length = Math.hypot(u, v, at[2] - z)
   const right = (u * dy - v * dx) / Math.max(0.001, Math.hypot(dx, dy))
   const pan = 0.88 * Math.tanh((2.5 * right) / Math.max(28, length)) * space
-  const gain = 1 + space * (clamp((820 / (350 + length)) ** 0.45, 0.42, 1.3) - 1)
+  let gain = 1 + space * (clamp((820 / (350 + length)) ** 0.45, 0.42, 1.3) - 1)
+  // Preserve the established machinery and room perspective. Soft footfalls
+  // recede into the wind in an aerial shot, with no abrupt hearing radius.
+  if (closeRange) {
+    const excess = Math.max(0, length / closeRange - 1)
+    gain *= 1 - space * (1 - 1 / (1 + excess * excess))
+  }
   return [Math.sqrt(0.5 - 0.5 * pan) * gain, Math.sqrt(0.5 + 0.5 * pan) * gain]
 }
 
@@ -128,7 +134,7 @@ function spatialVoice(
       const { a, b, u } = position.seek(t)
       at = a === b ? a.point : lerp(a.point, b.point, u)
     }
-    return stereo(view ?? cameraAt(score.cameras, t), at, space)
+    return stereo(view ?? cameraAt(score.cameras, t), at, space, segment.closeRange)
   }
   let [l, r] = gains(0)
   let i = 0,

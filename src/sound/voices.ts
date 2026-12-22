@@ -12,6 +12,8 @@ export interface Segment {
   id: string
   point: Vec3
   path?: Curve
+  /** Additional distance roll-off for small, quiet contacts (mm). */
+  closeRange?: number
   open: () => MonoReader
   /** Inspection of an individual dry source. The mixer uses open(). */
   readonly data: Float32Array
@@ -55,7 +57,7 @@ export function generate(
   cues.sort((a, b) => a.time - b.time)
   for (const cue of cues) {
     const { time } = cue
-    const put = (id: string, point: Vec3, render: () => MonoReader, path?: Curve) => {
+    const put = (id: string, point: Vec3, render: () => MonoReader, path?: Curve, closeRange?: number) => {
       let dry: Float32Array | undefined
       const open = () => {
         if (dry) return buffered(dry)
@@ -70,6 +72,7 @@ export function generate(
         id,
         point,
         path,
+        ...(closeRange ? { closeRange } : {}),
         open,
         get data() {
           return dry ?? collect(render())
@@ -90,7 +93,13 @@ export function generate(
         // A single, finite SDT strike measures its own peak before playback.
         // Its ringing tail is released when the voice ends.
         if ((!clip || clip.layer) && hit.marker)
-          put(id, hit.point, () => foleyHit(hit.kind as Cue, v.hz, v.strength, seed))
+          put(
+            id,
+            hit.point,
+            () => foleyHit(hit.kind as Cue, v.hz, v.strength, seed),
+            undefined,
+            hit.kind === 'hoof' || hit.kind === 'grassStep' ? 14000 : undefined,
+          )
         else if (!clip || clip.layer)
           put(id, hit.point, () => buffered((strikes ??= new Pickup(module)).strike(hit, v, inst, seed)))
       }
