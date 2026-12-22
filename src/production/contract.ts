@@ -5,6 +5,7 @@ export const actions = [
   'list',
   'status',
   'result',
+  'read',
   'review',
   'cancel',
   'resume',
@@ -17,4 +18,10 @@ export type ProductionRequest = {
   options?: unknown
   offset?: number
   limit?: number
+  byteOffset?: number
+  byteLength?: number
+  grantKey?: string
+  recipient?: string
+  resultId?: string
+  pinned?: boolean
 }

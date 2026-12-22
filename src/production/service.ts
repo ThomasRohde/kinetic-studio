@@ -7,6 +7,7 @@ import { StudyCheckpoints, geometryStamp } from './checkpoints'
 import { makeOutput, outputName, prepareWork } from './outputs'
 
 import type { ProductionRequest } from './contract'
+import { identity, Transfer } from './transfer'
 const warnings = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const page = <T>(items: T[], offset = 0, limit = 24) => ({
   items: items.slice(offset, offset + limit),
@@ -61,6 +62,7 @@ export function batchStatus(job: Job, studio: Studio) {
 }
 
 export class Production {
+  readonly transfer = new Transfer(() => this.studio.doc)
   readonly jobs: ProductionJobs
   readonly saved = new StudyCheckpoints()
   private recovering?: Promise<void>
@@ -72,6 +74,7 @@ export class Production {
       this.run,
       () => studio.notify(),
       async (id) => {
+        this.transfer.forgetId(id)
         try {
           await this.saved.remove(id)
         } catch (error) {
@@ -204,6 +207,7 @@ export class Production {
         }
       }
       const job = this.jobs.start(work)
+      this.transfer.claim(job)
       return { ...batchStatus(job, s), estimate: job.estimate }
     }
     if (format || options) invalid('A job already owns its settings. Use jobId without format or options.')
@@ -211,6 +215,10 @@ export class Production {
     if (job.projectId !== doc.id)
       throw new SceneError('stale', 'Switch to the owning project to manage this result.')
     switch (action) {
+      case 'read':
+        if (offset !== undefined || limit !== undefined)
+          invalid('Use byteOffset and byteLength for artifact reads.')
+        return this.transfer.read(job, args, signal)
       case 'review':
         this.show(job)
         break
@@ -227,6 +235,7 @@ export class Production {
         break
       case 'result':
         return {
+          artifact: await identity(job),
           ...batchStatus(job, s),
           summary: job.summary,
           estimate: job.estimate,
@@ -262,6 +271,7 @@ export class Production {
     throw new SceneError('not_found', 'This job has no downloadable output. Check its status.')
   }
   dispose() {
+    this.transfer.revoke()
     this.disposed = true
     this.jobs.dispose()
     this.saved.close()

@@ -849,7 +849,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'project_export',
-    'Estimate, queue or review exports and validation jobs. See studio_describe production. The user completes downloads.',
+    'Estimate, queue and review exports. Result is metadata only. Read one bounded chunk only with owner authorization through a trusted host. See studio_describe production. The user completes downloads.',
     false,
     z.strictObject({
       ...target,
@@ -857,6 +857,12 @@ export function tools(ports: AgentPorts): Tool[] {
       format: z.enum([...exportFormats, 'game', 'validation']).optional(),
       options: z.looseObject({}).optional(),
       jobId: idSchema.optional(),
+      byteOffset: z.int().nonnegative().optional(),
+      byteLength: z.int().min(1).max(49152).optional(),
+      grantKey: z.string().max(96).optional(),
+      recipient: z.string().max(64).optional(),
+      resultId: z.string().max(200).optional(),
+      pinned: z.boolean().optional(),
       offset: z.int().nonnegative().optional(),
       limit: z.int().min(1).max(100).optional(),
     }),

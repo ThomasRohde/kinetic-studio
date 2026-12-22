@@ -119,6 +119,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
     case 'production': {
       const stamp = { projectId: d.id, revision: d.revision }
       return {
+        transfer: 'Default denied. Use review or an owner-configured local collector. For game, project or wav use result.artifact.resultId with action read, jobId, recipient, grantKey, byteOffset and byteLength (1–49152). Never prompt for a key in chat. Verify nextByteOffset, totalBytes and SHA-256 before accepting. A different identity requires restarting at byte zero. A stale result also needs explicit pinned approval and pinned:true. A transfer never writes to a caller-supplied path.',
         use: 'Call project_export with current stamps. Estimate first. start returns a jobId immediately. list finds jobs for this project, including saved matching clearance studies. Poll status, then result. review opens the human delivery dialog. No tool starts a browser download or writes to a destination.',
         actions:
           'estimate, start or review use format and options. status, result, cancel, resume, release and review use jobId without format. Request fresh stamps after an edit. Results include their own source stamp and stale flag. Never apply old measurements to a changed rig.',

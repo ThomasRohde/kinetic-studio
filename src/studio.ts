@@ -200,6 +200,7 @@ export class Studio {
         if (this.joint && (previous.id !== this.doc.id || !this.doc.selection.includes(this.joint.id)))
           this.joint = undefined
         this.production.jobs.invalidate()
+        this.production.transfer.invalidate()
         // A competing edit can win while a replacement is staging geometry.
         // Its autosave must survive even if the project switch then fails.
         if (this.acceptedWorkingCopy) {
@@ -288,7 +289,10 @@ export class Studio {
         url.searchParams.delete('example')
         history.replaceState(null, '', url)
       }
-      if (doc || blank) await this.open(doc ?? createDocument())
+      if (import.meta.env.MODE === 'collector' && url.hostname === '127.0.0.1' && blank) {
+        const { collectInput } = await import('./production/collector')
+        await collectInput(this)
+      } else if (doc || blank) await this.open(doc ?? createDocument())
       else await this.demo(demo ?? 'atlas')
     } catch (e) {
       this.message('Could not restore project. ' + errorMessage(e), true)

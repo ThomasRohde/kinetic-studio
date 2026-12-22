@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:collector": "vite build --mode collector --outDir .test/collector --emptyOutDir",
+    "collect": "node scripts/game-ready/collect.mjs",
     "notices": "node scripts/distribution.mjs --notices",
     "bundle:source": "node scripts/distribution.mjs",
     "collection": "node scripts/desk.mjs",
