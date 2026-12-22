@@ -102,7 +102,9 @@ test('Stage a valve and engineer, edit a wardrobe and link an independently pose
   await button(page, 'Workwear').click()
   const helmet = page.getByRole('checkbox', { name: 'Helmet', exact: true })
   await expect(helmet).toBeChecked()
-  await helmet.uncheck()
+  // Studio commits a wardrobe change after rebuilding the actor. Playwright's
+  // uncheck() tests the DOM immediately, before that transaction can finish.
+  await helmet.click()
   await expect(helmet).not.toBeChecked()
   await button(page, 'Undo (Ctrl Z)').click()
   await expect(helmet).toBeChecked()
