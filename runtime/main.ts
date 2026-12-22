@@ -22,6 +22,7 @@ const choice = (id: string) => $<HTMLSelectElement>(id)
 const count = (n: number) => n.toLocaleString('en-US')
 const bytes = (n: number) => (n < 1048576 ? Math.round(n / 1024) + ' KiB' : (n / 1048576).toFixed(2) + ' MiB')
 const label = (v: string) => v[0].toUpperCase() + v.slice(1)
+const weather = $<HTMLInputElement>('weather')
 const canvas = $<HTMLCanvasElement>('canvas')
 const input = $<HTMLInputElement>('files'),
   seek = $<HTMLInputElement>('seek'),
@@ -359,6 +360,10 @@ async function install(files: Files, signal: AbortSignal, level?: Level) {
       trigger(0, !matchMedia('(prefers-reduced-motion: reduce)').matches)
     }
     if (!previous) shadows.checked = !!files.demo
+    const light = rig.asset.scene.userData.kineticLiving
+    $('weatherRow').hidden = !light?.climate
+    if (!previous) weather.checked = true
+    view.weather.configure(weather.checked ? light : undefined)
     view.ground(shadows.checked ? bounds : undefined)
     search()
     stats()
@@ -461,6 +466,7 @@ function render(now: number) {
     follow && timing
       ? (followCamera(perspective, rig.camera, timing, time) ?? followCamera(ortho, rig.camera, timing, time))
       : undefined
+  view.seconds = time + (timing?.sourceStart ?? 0)
   view.draw(
     rig,
     undefined,
@@ -603,6 +609,11 @@ function events() {
   choice('quality').onchange = () => {
     view.quality(Number(choice('quality').value))
     resetMeasurement()
+  }
+  weather.onchange = () => {
+    view.weather.configure(weather.checked ? active?.rig.asset.scene.userData.kineticLiving : undefined)
+    resetMeasurement()
+    invalidate()
   }
   shadows.onchange = () => {
     view.ground(shadows.checked && active ? partBounds(active.rig) : undefined)

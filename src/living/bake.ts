@@ -235,6 +235,16 @@ export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string
     h.scene.userData.kineticLiving = {
       version: 1,
       climate: doc.climate,
+      light: {
+        environment: doc.lighting.environment,
+        azimuth: doc.lighting.azimuth,
+        elevation: doc.lighting.elevation,
+        background: doc.lighting.background,
+        exposure: doc.lighting.exposure,
+        intensity: doc.lighting.intensity,
+        envIntensity: doc.lighting.envIntensity,
+        toneMapping: doc.lighting.rendering?.toneMapping,
+      },
       provenance: permissions.manifest,
       credits: permissions.credits,
     }

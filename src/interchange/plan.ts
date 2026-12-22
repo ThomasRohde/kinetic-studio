@@ -218,7 +218,9 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
     warnings.push(nodes - visible + ' hidden nodes omitted. Hidden drivers still contribute to the bake.')
   if (!clip && !collision)
     warnings.push(
-      'Lighting, environment, shadows and viewport effects are viewer settings. Recreate them in the destination.',
+      living.length
+        ? 'Lighting and weather are Kinetic metadata. The player recreates the sun, sky and haze with approximate reflections and optional shadows. Other viewers must supply lighting. Bloom and contact shading stay in Studio.'
+        : 'Lighting, environment, shadows and viewport effects are viewer settings. Recreate them in the destination.',
     )
   if (doc.sound)
     warnings.push('Audio stays in the project. Export a soundtrack separately for synchronized playback.')

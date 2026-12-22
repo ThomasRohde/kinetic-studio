@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Atmosphere } from './atmosphere'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { originalPart, type Rig } from './kinetic'
@@ -10,6 +11,8 @@ export class Viewport {
   readonly scene = new T.Scene()
   readonly camera = new T.PerspectiveCamera(35, 1, 0.001, 1000)
   readonly controls: OrbitControls
+  readonly weather: Atmosphere
+  seconds = 0
   readonly helper = new T.Group()
   private readonly sky: T.WebGLRenderTarget
   private readonly key = new T.DirectionalLight(0xffefd9, 2.4)
@@ -50,14 +53,9 @@ export class Viewport {
     this.floor.rotation.x = -Math.PI / 2
     this.floor.receiveShadow = true
     this.floor.visible = false
-    this.scene.add(
-      new T.HemisphereLight(0xe4efff, 0x554331, 0.5),
-      this.key,
-      this.key.target,
-      rim,
-      this.helper,
-      this.floor,
-    )
+    const fill = new T.HemisphereLight(0xe4efff, 0x554331, 0.5)
+    this.weather = new Atmosphere(this.scene, r, this.key, rim, fill)
+    this.scene.add(fill, this.key, this.key.target, rim, this.helper, this.floor)
     this.camera.position.set(1, 0.65, 1.35)
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.addEventListener('change', this.invalidate)
@@ -75,6 +73,7 @@ export class Viewport {
     floor.position.set(center.x, bounds.min.y - radius * 0.0001, center.z)
     key.target.position.copy(center)
     key.position.copy(center).addScaledVector(new T.Vector3(-1, 2.5, 1.8), radius)
+    this.weather.resetSun()
     const shadow = key.shadow
     shadow.mapSize.set(1536, 1536)
     shadow.radius = 4
@@ -166,6 +165,7 @@ export class Viewport {
     this.window = { x, y, width, height }
     r.info.reset()
     r.setScissorTest(false)
+    this.weather.sky(camera, this.seconds)
     r.setClearColor(0x101215)
     r.clear()
     r.setViewport(x, y, width, height)
@@ -206,6 +206,7 @@ export class Viewport {
     this.observer.disconnect()
     this.controls.removeEventListener('change', this.invalidate)
     this.controls.dispose()
+    this.weather.dispose()
     this.sky.dispose()
     this.key.dispose()
     this.floor.geometry.dispose()
