@@ -1,10 +1,43 @@
 import { it, expect } from 'vitest'
 import * as T from 'three'
 import { bakeFabric, fabric, fabricStatus } from './fabric'
-import { operatorMechanism, operatorPerson, personSchema, stationMechanism } from './schema'
+import { operatorMechanism, operatorPerson, personSchema, stationMechanism, stationPeople } from './schema'
+import { measure } from './math'
+import { evaluate, fabricMounts } from './pose'
 import { makeMechanism, makePerson } from './index'
 
 const wind = { direction: 146, key: 'laboratory', sample: (t: number) => 3 + 2 * Math.sin(t) }
+it('keeps the ponytail tied to the head through motion, wind, a wardrobe change and replay', async () => {
+  const person = personSchema.parse({ action: 'walk', hairstyle: 'ponytail', helmet: false, jacket: false })
+  const motion = fabric(person)
+  expect(motion.count).toBe(27)
+  const at = (t: number) => motion.sample(t, wind)[0].positions.map((p) => p.clone())
+  const first = at(0),
+    later = at(1)
+  expect(first.slice(0, 3)).toEqual(later.slice(0, 3))
+  expect(first.at(-1)!.distanceTo(later.at(-1)!)).toBeGreaterThan(1)
+  expect(at(0)).toEqual(first)
+  expect(at(1)).toEqual(later)
+  expect(motion.status().layers[0].depth).toBeLessThan(1e-8)
+  const bake = await bakeFabric(person, undefined, wind, 1)
+  expect(fabricStatus({ ...person, bake, hair: '#552211' }, undefined, wind).state).toBe('baked')
+  expect(fabricStatus({ ...person, bake, gaze: [0, 0, 1800] }, undefined, wind).state).toBe('stale')
+  for (const jacket of [true, false]) {
+    const actor = makePerson({ ...person, jacket })
+    actor.seek(0.43, 3)
+    const hair = actor.root.getObjectByName('Tied hair') as T.SkinnedMesh
+    actor.root.updateMatrixWorld(true)
+    expect(hair).toBeInstanceOf(T.SkinnedMesh)
+    expect(!!actor.root.getObjectByName('Storm flap and shoulder tag')).toBe(jacket)
+    const v = new T.Vector3()
+    let escaped = 0
+    for (let i = 0; i < hair.geometry.attributes.position.count; i++) {
+      hair.getVertexPosition(i, v)
+      escaped = Math.max(escaped, hair.boundingBox!.distanceToPoint(v))
+    }
+    expect(escaped).toBeLessThan(0.001)
+  }
+})
 it('checks portable fabric integrity, local input changes and unaffected colour changes', async () => {
   const link = { mechanism: operatorMechanism, matrix: new T.Matrix4() }
   const bake = await bakeFabric(operatorPerson, link, wind, 1)
@@ -72,6 +105,61 @@ it('preserves moving support inertia through checkpoints, reset, pause and arbit
   expect(record(pause, 4)).toEqual(snapshots.get(1.011))
   expect(record(pause, 2)).toEqual(snapshots.get(1.011))
 })
+
+it('matches a full pose when sampling fabric mounts alone, including layered FK and proportional extremes', () => {
+  const models = [
+    operatorPerson,
+    ...stationPeople,
+    personSchema.parse({ ...operatorPerson, hairstyle: 'ponytail', height: 1630, build: 0.92 }),
+    personSchema.parse({
+      ...operatorPerson,
+      pose: [{ bone: 'Chest', rotation: [6, 5, 4] }],
+      mirror: true,
+      hairstyle: 'ponytail',
+    }),
+  ]
+  for (const p of models) {
+    const m = measure(p)
+    const link = {
+      mechanism: p.action === 'operator' ? operatorMechanism : stationMechanism,
+      matrix: new T.Matrix4().makeTranslation(17, -4, 26),
+    }
+    for (const seconds of [0, 3.8, 6.51, 7.23, 9.245, 14.4, 16.75, 28.901, 31.495]) {
+      const expected = evaluate(p, seconds, link, m).frames
+      const { frames } = fabricMounts(p, seconds, link, m)
+      for (const parent of ['Spine', 'LeftUpperArm', ...(p.hairstyle === 'ponytail' ? ['Head'] : [])])
+        expect(frames[parent]).toEqual(expected[parent])
+    }
+  }
+})
+
+it('preserves unaffected fabric tracks when a linked machine moves, matching a clean replay at every seek', () => {
+  for (const recipe of [operatorPerson, ...stationPeople]) {
+    const p = personSchema.parse({ ...recipe, offset: 6, cloth: 'light' })
+    const engine = fabric(p)
+    const mechanism = p.action === 'operator' ? operatorMechanism : stationMechanism
+    const points = (run: ReturnType<typeof fabric>, t: number, x: number) =>
+      run
+        .sample(t, wind, { mechanism, matrix: new T.Matrix4().makeTranslation(x, 0, 0) })
+        .map((layer) => layer.positions.flatMap((q) => q.toArray()))
+    const original = points(engine, 3.104, 0)
+    const moved = points(engine, 3.104, 15)
+    expect(moved[0]).toEqual(original[0])
+    if (p.action === 'hoist') expect(moved[1]).toEqual(original[1])
+    else expect(moved[1]).not.toEqual(original[1])
+    for (const [t, x] of [
+      [3.104, 15],
+      [0.304, 15],
+      [3.104, -23],
+      [0.96, -23],
+      [4.12, -4],
+      [2.104, 0],
+      [0, 9],
+    ])
+      expect(points(engine, t, x)).toEqual(points(fabric(p), t, x))
+    expect(points(engine, 3.104, 0)).toEqual(original)
+  }
+}, 20000)
 
 it('cancels without returning partial samples and drops the simulation armature in static mode', async () => {
   const controller = new AbortController()

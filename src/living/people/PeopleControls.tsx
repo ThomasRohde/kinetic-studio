@@ -361,7 +361,9 @@ function FabricControls(props: Props) {
           <option value="off">Off</option>
         </select>
       </label>
-      {!base.layers.length && <small>Enable the jacket to add a flap and shoulder tag.</small>}
+      {!base.layers.length && (
+        <small>Enable the jacket for a flap and shoulder tag, or choose Ponytail for tied hair.</small>
+      )}
       {active && (
         <>
           <div className="lw-readings">

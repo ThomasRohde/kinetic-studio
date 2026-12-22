@@ -27,12 +27,20 @@ export function makePerson(options: PersonInput = {}) {
     extras.push({ name: 'Spanner', parent: 'Hips', rest: frame(holster.clone().add(vec(0, 0, m.hip))) })
   if (person.handProp) extras.push({ name: 'InstrumentCase', parent: 'RightHand', rest: frame(vec()) })
   const rig = buildRig(person, m, extras)
-  apparel(rig, person, m)
+  const fabricMap = apparel(rig, person, m)
   face(rig, person, m)
   if (person.handProp) caseShell(rig)
-  cloth.dress(rig)
+  cloth.dress(rig, fabricMap)
   const root = rig.root
-  const inspect = (seconds: number, link?: MechanismLink) => inspectPose(person, seconds, link)
+  const masks = root.children.flatMap((o) =>
+    o.userData.maskedTriangles
+      ? [{ surface: o.name, maskedTriangles: o.userData.maskedTriangles as Record<string, number> }]
+      : [],
+  )
+  const inspect = (seconds: number, link?: MechanismLink) => {
+    const pose = inspectPose(person, seconds, link)
+    return { ...pose, wardrobe: { ...pose.wardrobe, masks } }
+  }
   function seek(seconds: number, wind = 0, link?: MechanismLink, weather?: Weather) {
     const state = evaluate(person, seconds, link, m)
     if (person.handProp) state.frames.InstrumentCase = casePose(state.frames, m).center

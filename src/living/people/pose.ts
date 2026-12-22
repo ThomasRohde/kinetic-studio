@@ -309,6 +309,56 @@ function armGoal(p: Person, t: number, m: Measures, b: Stance, side: Side, shoul
   return { goal, target, pole, grip, weight, name }
 }
 
+function prepareAction(
+  p: Person,
+  seconds: number,
+  context: MechanismLink | undefined,
+  m: Measures,
+  clock: number,
+) {
+  const machine = context?.mechanism ?? fallback(p.action)
+  const equipmentTime = context ? seconds : clock
+  const h = hoist(equipmentTime, machine),
+    v = valve(equipmentTime, machine)
+  const state = { seconds, context, v, h }
+  const actions = stationAction(p.action)
+  const moment = clock === equipmentTime ? h : hoist(clock, machine)
+  const t = actions ? moment.phase : clock
+  const b = stance(clock, p, m, moment)
+  const phase = p.seed * 1.791
+  const noise = p.variation ? Math.sin(1.11 * t + phase) * 0.71 + 0.28 * Math.sin(2.81 * t + phase) : 0
+  const breathe = p.variation ? Math.sin(t * 1.66 + phase) * 2.2 : 0
+  const { frames, pivot, ankleTargets } = torso(b, m, p, breathe)
+  return { machine, state, actions, t, b, noise, frames, pivot, ankleTargets }
+}
+
+function solveArm(p: Person, t: number, m: Measures, b: Stance, side: Side, pivot: Frame, state: Timing) {
+  const shoulder = child(pivot, vec(side * m.acromion))
+  const { goal, target, pole, grip, weight, name } = armGoal(p, t, m, b, side, shoulder, state)
+  const ik = twoBones(shoulder.point, goal, pole, m.upper, m.lower, 148, b.base.turn)
+  return { target, grip, weight, name, ik }
+}
+
+/** During deterministic replay we need only transforms that drive fabric.
+ * Use the same torso and IK code as the full evaluator. An action stack
+ * or authored FK offset can couple branches, so keep its full evaluation. */
+export function fabricMounts(p: Person, seconds: number, context: MechanismLink | undefined, m: Measures) {
+  if (p.action === 'rest' || p.pose?.length || p.strips?.length)
+    return { frames: evaluate(p, seconds, context, m).frames, full: true, left: true }
+  const { state, t, b, noise, frames, pivot } = prepareAction(
+    p,
+    seconds,
+    context,
+    m,
+    seconds * p.speed + p.offset,
+  )
+  if (p.hairstyle === 'ponytail') gaze(frames, b.base, t, attention(p, t, b, m, state), m, noise)
+  if (!p.jacket) return { frames, full: false, left: false }
+  const { ik, weight } = solveArm(p, t, m, b, -1, pivot, state)
+  frames.LeftUpperArm = ik.first
+  return { frames, full: false, left: weight !== 0 }
+}
+
 function arm(
   p: Person,
   t: number,
@@ -321,9 +371,7 @@ function arm(
 ) {
   const n = sideName(side)
   frames[n + 'Shoulder'] = child(pivot, vec(side * m.acromion * 0.4))
-  const shoulder = child(pivot, vec(side * m.acromion))
-  const { goal, target, pole, grip, weight, name } = armGoal(p, t, m, b, side, shoulder, state)
-  const ik = twoBones(shoulder.point, goal, pole, m.upper, m.lower, 148, b.base.turn)
+  const { target, grip, weight, name, ik } = solveArm(p, t, m, b, side, pivot, state)
   frames[n + 'UpperArm'] = ik.first
   frames[n + 'LowerArm'] = ik.second
   frames[n + 'Hand'] = ik.end
@@ -372,18 +420,13 @@ function evaluateAction(
       clock,
     }
   }
-  const machine = context?.mechanism ?? fallback(p.action)
-  const equipmentTime = context ? seconds : clock
-  const h = hoist(equipmentTime, machine),
-    v = valve(equipmentTime, machine)
-  const state = { seconds, context, v, h }
-  const actions = stationAction(p.action)
-  const t = actions ? hoist(clock, machine).phase : clock
-  const b = stance(clock, p, m, hoist(clock, machine))
-  const phase = p.seed * 1.791
-  const noise = p.variation ? Math.sin(1.11 * t + phase) * 0.71 + 0.28 * Math.sin(2.81 * t + phase) : 0
-  const breathe = p.variation ? Math.sin(t * 1.66 + phase) * 2.2 : 0
-  const { frames, pivot, ankleTargets } = torso(b, m, p, breathe)
+  const { machine, state, actions, t, b, noise, frames, pivot, ankleTargets } = prepareAction(
+    p,
+    seconds,
+    context,
+    m,
+    clock,
+  )
   const look = attention(p, t, b, m, state)
   gaze(frames, b.base, t, look, m, noise)
   const targets = directions.map((side) => {
@@ -452,11 +495,12 @@ export function evaluate(p: Person, seconds: number, context?: MechanismLink, m 
   issues.push(...addPose(p, frames))
   // Keep the eye patch on a single line when the lids meet. Apply the
   // blink amount only to the ocular driver, never to the head or body.
-  if(channels.blink>0)for(const side of directions){
-    const key=sideName(side)+'Eye'
-    const neutral=child(frames.Head,vec(32*side*m.face,64,109).multiplyScalar(m.skull))
-    frames[key]=tween(frames[key],neutral,channels.blink)
-  }
+  if (channels.blink > 0)
+    for (const side of directions) {
+      const key = sideName(side) + 'Eye'
+      const neutral = child(frames.Head, vec(32 * side * m.face, 64, 109).multiplyScalar(m.skull))
+      frames[key] = tween(frames[key], neutral, channels.blink)
+    }
   const contacts = goals.map(({ joint, name, target, weight }) => {
     const hand = joint.endsWith('Hand')
     const left = joint.startsWith('Left')

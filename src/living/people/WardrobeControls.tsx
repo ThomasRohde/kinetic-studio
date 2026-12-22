@@ -80,6 +80,12 @@ export function WardrobeControls({ options: p, onChange }: Props) {
         {Object.values(review.coverage).map((text) => (
           <p key={text}>{text}</p>
         ))}
+        <small>
+          {p.helmet ? 'The helmet masks the crown and hair. ' : ''}
+          {p.jacket ? 'The jacket masks the top of the bib. ' : ''}
+          {p.gloves ? 'The cuffs mask the wrist ends. ' : ''}
+          Removing a layer restores its covered faces.
+        </small>
       </details>
       <small>
         Preview seam margins before changing Fit. Negative space indicates overlap between the knee pads.

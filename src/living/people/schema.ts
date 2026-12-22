@@ -183,7 +183,7 @@ export const personSchema = z.strictObject({
   skin: color.default('#b87754'),
   eyes: color.default('#504332'),
   hair: color.default('#342525'),
-  hairstyle: z.enum(['crop', 'bun', 'shaved']).default('crop'),
+  hairstyle: z.enum(['crop', 'bun', 'ponytail', 'shaved']).default('crop'),
   suit: color.default('#ef5c19'),
   helmetColor: color.default('#faf7ed'),
   textile: z.enum(['canvas', 'waxed', 'knit']).default('canvas'),

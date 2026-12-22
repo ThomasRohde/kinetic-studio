@@ -43,6 +43,8 @@ export function hoist(t: number, p: Mechanism, forceOwner?: Support) {
   // the lower hook, with a separate drum rotation for the resulting line.
   const hookZ = socketZ + 212 + 740 * (1 - windowAt(phase, 8.5, 13, 31.5, 35))
   const hook = frame(vec(0, guideY, hookZ))
+  const capture = windowAt(phase, 13.05, 13.84, 31.04, 31.46)
+  const pin = child(hook, vec(0, (1 - capture) * 64, -19))
   // Each receiver has a socket with a fixed mating transform. A hard
   // switch is valid because both parent frames agree at that instant.
   // forceOwner measures each side at *exactly* the transfer time.
@@ -66,8 +68,11 @@ export function hoist(t: number, p: Mechanism, forceOwner?: Support) {
     18 * windowAt(phase, 31.4, 32, 34.8, 35.2)
   const controller = frame(vec(-725, 1160, 980), rot(lever))
   const leverGrip = child(controller, vec(0, 0, 144), zrot(180).multiply(rot(90)))
-  const latch = smooth(phase, 34, 36.3) - 0.08 * windowAt(phase, 36.4, 36.8, 37.2, 37.8)
-  const socket = frame(vec(169, -1140, 810), rot(78 * latch))
+  const first = smooth(phase, 34, 34.88)
+  const second = smooth(phase, 35.4, 36.3)
+  const latch = 0.5 * (first + second)
+  const handleDegrees = 39 * (first - smooth(phase, 34.88, 35.4) + second - smooth(phase, 36.4, 37.22))
+  const socket = frame(vec(251, -1140, 810), rot(handleDegrees))
   const lock = child(socket, vec(0, 0, 135), zrot(90).multiply(rot(90)))
   return {
     phase,
@@ -75,6 +80,9 @@ export function hoist(t: number, p: Mechanism, forceOwner?: Support) {
     lift,
     slide,
     hook,
+    pin,
+    capture,
+    handleDegrees,
     length,
     drum,
     lever,
@@ -110,6 +118,9 @@ export function hoistInspection(t: number, options: Mechanism) {
     driver: h.owner,
     load: h.load.point.toArray(),
     hook: h.hook.point.toArray(),
+    clevisPin: h.pin.point.toArray(),
+    pinEngagement: h.capture,
+    driveDegrees: h.handleDegrees,
     length: h.length,
     drumDegrees: h.drum / deg,
     latchDegrees: h.latch * 78,

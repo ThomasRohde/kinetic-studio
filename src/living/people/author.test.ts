@@ -108,6 +108,20 @@ it('keeps the hoist event clock and the moving rig on the same nonlinear time ma
     const landed = events.find((e) => e.name === 'land')!
     expect(landed.time).toBeCloseTo(17 + seconds)
     expect(hoist(landed.time, mechanism).owner).toBe('base')
+    const at = (name: string) => hoist(events.find((e) => e.name === name)!.time, mechanism)
+    expect(at('ratchet-stroke').handleDegrees).toBeCloseTo(39)
+    expect(at('ratchet-reset').handleDegrees).toBeCloseTo(0)
+    expect(at('ratchet-reset').latch).toBeCloseTo(0.5)
+    expect(at('latch').latch).toBeCloseTo(1)
+    expect(at('ratchet-return').latch).toBeCloseTo(1)
+    expect(at('ratchet-return').handleDegrees).toBeCloseTo(0)
+    const control = actionWindows(stationPeople[1], 60, mechanism)[0].events
+    for (const [event, expected] of [
+      ['pin-engaged', 1],
+      ['pin-open', 0],
+    ] as const) {
+      expect(hoist(control.find((e) => e.name === event)!.time, mechanism).capture).toBeCloseTo(expected)
+    }
     for (const phase of [12, 17, 18.3, 25.9, 31, 40]) {
       expect(stationPhase(stationTime(phase, seconds), seconds)).toBeCloseTo(phase)
     }

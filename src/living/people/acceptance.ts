@@ -14,6 +14,7 @@ import {
   type Person,
 } from './schema'
 import { hoist, type Support } from './targets'
+import { dockingSweep } from './docking'
 
 const climate: Weather = {
   key: 'acceptance-wind-v1',
@@ -42,7 +43,10 @@ function dispose(root: T.Group) {
   root.traverse((o) => {
     if (o instanceof T.Mesh) {
       o.geometry.dispose()
-      for (const m of [o.material].flat()) m.dispose()
+      for (const m of [o.material].flat()) {
+        if (m instanceof T.MeshStandardMaterial) m.map?.dispose()
+        m.dispose()
+      }
     }
     if (o instanceof T.SkinnedMesh) rigs.add(o.skeleton)
   })
@@ -302,8 +306,11 @@ export async function benchmark() {
     ),
     handoff: handoffSweep(),
     retimed: handoffSweep({ ...stationMechanism, hoistTime: 10 }),
+    docking: dockingSweep(),
+    retimedDocking: dockingSweep({ ...stationMechanism, hoistTime: 10 }),
     crew: stationPeople.map((p) => contactSweep(p, stationMechanism, 42)),
     fabrics: {
+      hair: await fabricSweep({ ...operatorPerson, hairstyle: 'ponytail', helmet: false, jacket: false }),
       worker: await fabricSweep(operatorPerson),
       flag: await fabricSweep(stationMechanism),
       guard: await fabricSweep(operatorMechanism),

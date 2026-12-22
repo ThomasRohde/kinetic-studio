@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { it, expect } from 'vitest'
 import { benchmark, contactSweep, handoffSweep } from './acceptance'
 import { stationMechanism } from './schema'
+import { dockingSweep } from './docking'
 
 function hero(result: ReturnType<typeof contactSweep>) {
   expect(result.samples).toBe(1921)
@@ -32,6 +33,28 @@ it('changes the driver at a shared world pose for standard and retimed lifts', (
     }
   }
 })
+
+it.each([10, 14])(
+  'checks assembled docking clearances for a %i s hoist at 60 Hz',
+  (hoistTime) => {
+    const check = dockingSweep({ ...stationMechanism, hoistTime })
+    if (process.env.KINETIC_PEOPLE_AUDIT) console.log('DOCKING ' + JSON.stringify(check))
+    expect(check.engaged).toBe(60 * (3 + hoistTime) + 1)
+    expect(check.seated).toBe(661)
+    expect(check.clamped).toBeGreaterThan(300)
+    expect(check.minGap.mm, JSON.stringify(check.minGap)).toBeGreaterThan(0.1)
+    expect(check.freePin.mm).toBeGreaterThan(5)
+    expect(check.throughPin.mm).toBeGreaterThan(20)
+    // The actual Float32 bore samples have up to 0.000008 mm rounding.
+    expect(check.passingPin.mm).toBeGreaterThanOrEqual(-0.00001)
+    expect(check.loadGap).toBeLessThan(0.001)
+    expect(check.landing).toBeLessThan(0.001)
+    expect(check.locked).toBeLessThan(0.001)
+    expect(check.seatGap.mm).toBeGreaterThanOrEqual(0)
+    expect(check.plungerGap.mm).toBeGreaterThanOrEqual(0)
+  },
+  30000,
+)
 
 const destination = process.env.KINETIC_PEOPLE_REPORT
 if (destination || process.env.KINETIC_LIVING_AUDIT === '1') {

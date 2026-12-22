@@ -122,15 +122,19 @@ export class Panel {
     const gust = vec(-Math.sin(direction), -Math.cos(direction), 0.035).applyQuaternion(inverse)
     const air = drag * response * Math.min(6.5, 0.075 * magnitude * magnitude + 0.32 * magnitude)
     const acceleration = vec(),
-      d = vec()
+      d = vec(),
+      previousSupport = vec(),
+      currentSupport = vec()
     for (let i = columns + 1; i < p.length; i++) {
       before[i].copy(p[i])
       const support = this.rest[i]
       acceleration
-        .copy(localPoint(this.last, support))
+        .copy(support)
+        .applyQuaternion(this.last.turn)
+        .add(this.last.point)
         .multiplyScalar(2)
-        .sub(localPoint(this.old, support))
-        .sub(localPoint(attachment, support))
+        .sub(previousSupport.copy(support).applyQuaternion(this.old.turn).add(this.old.point))
+        .sub(currentSupport.copy(support).applyQuaternion(attachment.turn).add(attachment.point))
         .applyQuaternion(inverse)
         .clampLength(0, 6)
       const wave = Math.sin(seconds * 4.8 + 0.01 * support.x + 0.017 * support.z)

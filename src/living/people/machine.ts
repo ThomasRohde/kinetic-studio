@@ -240,6 +240,9 @@ function buildValve(root: T.Group, p: Mechanism) {
   rail.position.copy(grip.point)
   rail.quaternion.copy(grip.turn)
   root.add(rail)
+  rotor.userData.drive = 'wheel'
+  stem.userData.drive = 'stem'
+  needle.userData.drive = 'needle'
   return (time: number) => {
     const { wheel, opened, pressure } = valve(time, p)
     rotor.position.copy(wheel.point)
@@ -289,15 +292,21 @@ function station(parts: Hardware) {
     iBeam(base, x, y, 263, 99, 330, 526, blue)
     base.box([x, y, 22], [188, 445, 44], iron)
   }
-  base.box([0, y, 518], [423, 536, 84], iron)
-  base.box([0, y, 584], [408, 510, 61], blue)
-  metal.box([0, y, 623], [387, 474, 34], rim)
+  base.box([0, y, 518], [467, 536, 84], iron)
+  base.box([0, y, 584], [452, 510, 61], blue)
+  metal.box([0, y, 623], [437, 474, 34], rim)
+  // The foot of the cassette is 165.5 mm below its socket. The two
+  // elastomer strips close the remaining distance to the machined seat.
+  for (const x of [-69, 69]) {
+    parts.rubber.box([x, y, 647.25], [51, 291, 14.5], graphite, undefined, 3)
+    marks.box([x, y - 145, 647], [38, 2, 4], amber)
+  }
   for (const s of [-1, 1]) {
-    metal.box([-131, y + s * 110, 698], [47, 57, 132], rim)
+    metal.box([-183, y + s * 78, 698], [35, 57, 132], rim)
     metal.rod([151, y + s * 124, 640], [151, y + s * 124, 659], 19, brass)
   }
-  base.box([134, y - 90, 726], [34, 82, 178], blue, undefined, 6)
-  metal.rod([106, y - 90, 810], [154, y - 90, 810], 46, brass, undefined, 20)
+  base.box([192, y - 90, 726], [34, 82, 178], blue, undefined, 6)
+  metal.rod([175, y - 90, 810], [193, y - 90, 810], 46, brass, undefined, 20)
   enamel.box([0, y - 258, 583], [230, 7, 37], amber)
   for (let i = 0; i < 8; i++)
     marks.box([-89 + i * 26, y - 264, 583], [12, 4, 36], graphite, undefined, 1, rot(0, 21))
@@ -325,7 +334,9 @@ function cargo(parts: Hardware) {
     for (let i = -2; i <= 2; i++) base.box([0, s * 143, 18 + i * 32], [158, 16, 14], iron)
     marks.box([0, s * 150, -80], [127, 4, 21], amber)
   }
-  metal.torus([0, 0, 173], 41, 10, brass, undefined, yAxis, 32, 9)
+  // The receiving boss sits beneath the gear spindle at full seating.
+  metal.box([125, -90, -10], [38, 27, 42], brass, undefined, 3)
+  metal.torus([0, 0, 173], 41, 10, brass, undefined, yAxis, 40, 12)
 }
 
 function buildHoist(root: T.Group, p: Mechanism) {
@@ -373,29 +384,50 @@ function buildHoist(root: T.Group, p: Mechanism) {
   const hoisted = new Hardware()
   hoisted.base.rod([0, 0, 22], [0, 0, 100], 37, amber, undefined, 16)
   hoisted.steel.rod([0, 0, 96], [0, 0, 142], 19, rim, undefined, 8)
-  hoisted.rubber.rod([0, 0, 45], [0, 0, 66], 38, iron)
-  hoisted.steel.tube(
-    [
-      [0, 0, 28],
-      [0, 19, 13],
-      [0, 26, -4],
-      [0, 18, -20],
-      [0, 0, -26],
-      [0, -20, -20],
-      [0, -29, -6],
-      [0, -27, 9],
-    ],
-    10,
-    brass,
-    undefined,
-    12,
-  )
+  hoisted.rubber.rod([0, 0, 45], [0, 0, 66], 39, iron, undefined, 16)
+  // The fork descends around the eye. Its captive cross pin can only
+  // enter after the fork has settled and leaves before the hook rises.
+  for (const y of [-24, 24]) {
+    hoisted.base.box([0, y, 8], [25, 14, 55], amber, undefined, 5)
+    hoisted.steel.torus([0, y, -19], 14, 4, iron, undefined, yAxis, 24, 8)
+  }
+  hoisted.steel.rod([0, 27, -19], [0, 105, -19], 15, rim, undefined, 16)
+  hoisted.base.rod([0, 41, -19], [0, 81, -19], 17, amber, undefined, 16)
   const hook = hoisted.finish('Travel hook', root)
+  const keeper = new Hardware()
+  keeper.steel.rod([0, -40, 0], [0, 41, 0], 11, steel, undefined, 20)
+  keeper.enamel.rod([0, -43, 0], [0, -39, 0], 9, red, undefined, 16)
+  keeper.marks.rod([0, -44, 0], [0, -43, 0], 4, chalk, undefined, 12)
+  const pin = keeper.finish('Captive lifting pin', root)
   const part = new Hardware()
   cargo(part)
   const load = part.finish('Pump cassette', root)
   const lockParts = new Hardware()
-  lockParts.steel.rod([-99, 0, 0], [10, 0, 0], 37, steel, undefined, 18)
+  const gear = new Hardware()
+  gear.steel.rod([-66, 0, 0], [-10, 0, 0], 33, iron, undefined, 32)
+  gear.steel.rod([-47, 0, 0], [-35, 0, 0], 46, brass, undefined, 32)
+  for (let i = 0; i < 24; i++) {
+    const a = 15 * i
+    gear.steel.box(
+      [-41, -48 * Math.sin(a * deg), 48 * Math.cos(a * deg)],
+      [12, 7, 9],
+      steel,
+      undefined,
+      1,
+      rot(a),
+    )
+  }
+  gear.marks.box([-41, -52, 0], [13, 5, 10], red)
+  gear.base.rod([-30, -33, 0], [-30, -33, 45], 10, amber)
+  const gearDrive = gear.finish('Ratchet drive', root)
+  const plungerParts = new Hardware()
+  plungerParts.steel.rod([0, 0, 0], [65, 0, 0], 10, steel, undefined, 16)
+  plungerParts.enamel.rod([0, 0, 0], [5, 0, 0], 12, red, undefined, 16)
+  const plunger = plungerParts.finish('Locking plunger', root)
+  lockParts.steel.rod([-23, 0, 0], [10, 0, 0], 37, steel, undefined, 24)
+  lockParts.steel.rod([10, 0, 0], [15, 0, 0], 28, iron, undefined, 24)
+  lockParts.enamel.rod([15, 0, 0], [19, 0, 0], 15, red, undefined, 12)
+  lockParts.steel.box([-23, 0, 43], [26, 17, 9], iron, undefined, 2)
   lockParts.enamel.rod([0, 0, -15], [0, 0, 95], 19, red)
   lockParts.rubber.rod([0, 0, 79], [0, 0, 188], 16, graphite)
   lockParts.enamel.rod([0, 0, 183], [0, 0, 193], 17, red)
@@ -424,6 +456,8 @@ function buildHoist(root: T.Group, p: Mechanism) {
   confirmed.luminous.box([0, 0, 0], [66, 18, 25], '#82e1aa')
   const light = confirmed.finish('Seat confirmed', root)
   light.position.set(139, -1324, 586)
+  for (const [drive, node] of Object.entries({ command, load, hook, pin, car, hub, cable }))
+    node.userData.drive = drive
   return (time: number) => {
     const h = hoist(time, p)
     command.position.copy(h.controller.point)
@@ -431,6 +465,7 @@ function buildHoist(root: T.Group, p: Mechanism) {
     load.position.copy(h.load.point)
     load.userData.driver = h.owner
     hook.position.copy(h.hook.point)
+    pin.position.copy(h.pin.point)
     car.position.set(0, h.load.point.y, 2524)
     hub.position.set(94, h.load.point.y, 2490)
     hub.rotation.y = h.drum
@@ -438,6 +473,9 @@ function buildHoist(root: T.Group, p: Mechanism) {
     cable.scale.z = h.length
     latch.position.copy(h.socket.point)
     latch.quaternion.copy(h.socket.turn)
+    gearDrive.position.copy(h.socket.point)
+    gearDrive.rotation.x = h.latch * 78 * deg
+    plunger.position.set(178 - 34 * h.latch, h.socket.point.y, h.socket.point.z)
     light.scale.setScalar(Math.max(0.0001, h.latch))
   }
 }

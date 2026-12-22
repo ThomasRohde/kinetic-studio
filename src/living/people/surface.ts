@@ -8,6 +8,8 @@ export type Row = [number, number, number, number?, number?, number?]
 type Sample = {
   point: T.Vector3
   color: Paint
+  normal?: T.Vector3
+  coveredBy?: 'helmet' | 'jacket' | 'gloves'
   skin?: Skin
   strength?: number
   morph?: Record<string, T.Vector3>
@@ -41,19 +43,53 @@ export class Surface {
   private weights: number[] = []
   private morphs = new Map<string, number[]>()
   private seams: [number, number][] = []
+  private normals: [number, T.Vector3][] = []
+  private coverage: Sample['coveredBy'][] = []
 
   get count() {
     return this.positions.length / 3
   }
 
-  constructor(private index?: Index) {}
+  constructor(
+    private index?: Index,
+    private repeatMm?: number,
+  ) {}
+
+  // Measure each course and column in the rest pose. Averaging over a
+  // row keeps the warp parallel even where adjacent rings have different
+  // circumferences. A common yarn pitch survives scaling a garment.
+  private pattern(cols: number, rows: number, mm: number) {
+    const stride = cols + 1
+    const start = this.count - stride * (rows + 1)
+    const warp = new Float32Array(stride)
+    const weft = new Float32Array(rows + 1)
+    const a = vec(),
+      b = vec()
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= cols; i++) {
+        const idx = (start + j * stride + i) * 3
+        a.fromArray(this.positions, idx)
+        if (i) warp[i] += a.distanceTo(b.fromArray(this.positions, idx - 3)) / (mm * (rows + 1))
+        if (j) weft[j] += a.distanceTo(b.fromArray(this.positions, idx - stride * 3)) / (mm * stride)
+      }
+    for (let i = 1; i <= cols; i++) warp[i] += warp[i - 1]
+    for (let j = 1; j <= rows; j++) weft[j] += weft[j - 1]
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= cols; i++) {
+        const idx = (start + j * stride + i) * 2
+        this.uv[idx] = warp[i]
+        this.uv[idx + 1] = weft[j]
+      }
+  }
 
   private vertex(s: Sample, u: number, v: number) {
     const n = this.count
+    if (s.coveredBy) this.coverage[n] = s.coveredBy
+    if (s.normal) this.normals.push([n, s.normal])
     const c = pigment(s.color),
       gain = s.strength ?? 1
     this.positions.push(s.point.x, s.point.y, s.point.z)
-    this.colors.push(c.r * gain, c.g * gain, c.b * gain)
+    this.colors.push(clamp(c.r * gain, 0, 1), clamp(c.g * gain, 0, 1), clamp(c.b * gain, 0, 1))
     this.uv.push(s.u ?? u, s.v ?? v)
     if (this.index) {
       const blend = s.skin ?? 'Hips'
@@ -86,6 +122,9 @@ export class Surface {
     f: (a: number, b: number, i: number, j: number) => Sample,
     wrap = false,
     flip = false,
+    // Cells beyond the inseam have no fabric. Only their common boundary
+    // remains so the left and right panels can be sewn without overlap.
+    omitCell?: (column: number, row: number) => boolean,
   ) {
     for (let j = 0; j <= rows; j++) {
       const seam = this.count
@@ -93,7 +132,7 @@ export class Surface {
         const a = i / cols,
           b = j / rows
         this.vertex(f(a, b, i, j), a, b)
-        if (i > 0 && j > 0) {
+        if (i > 0 && j > 0 && !omitCell?.(i - 1, j - 1)) {
           const d = this.count - 1,
             c = d - 1,
             b = d - cols - 1,
@@ -104,6 +143,7 @@ export class Surface {
       }
       if (wrap) this.seams.push([seam, this.count - 1])
     }
+    if (this.repeatMm) this.pattern(cols, rows, this.repeatMm)
   }
 
   /** Rows in ascending z as [height, x radius, y radius, cx, cy,
@@ -304,6 +344,7 @@ export class Surface {
     // Zero-radius poles intentionally meet at a single point. Keep the
     // adjacent triangle and omit the zero-area half of its quad.
     const indices: number[] = []
+    const masked: Record<string, number> = {}
     const a = vec(),
       b = vec(),
       c = vec()
@@ -314,11 +355,25 @@ export class Surface {
       a.fromArray(this.positions, x * 3)
       b.fromArray(this.positions, y * 3).sub(a)
       c.fromArray(this.positions, z * 3).sub(a)
-      if (b.cross(c).lengthSq() > 1e-14) indices.push(x, y, z)
+      if (b.cross(c).lengthSq() <= 1e-14) continue
+      // Keep every source vertex and morph index. Clip only triangles
+      // strictly inside one covered region. The edge ring stays intact.
+      const owner = this.coverage[x]
+      if (owner && owner === this.coverage[y] && owner === this.coverage[z]) {
+        masked[owner] = (masked[owner] ?? 0) + 1
+      } else indices.push(x, y, z)
     }
+    if (Object.keys(masked).length) g.userData.maskedTriangles = masked
     g.setIndex(indices)
     g.computeVertexNormals()
     const normal = g.getAttribute('normal')
+    // A continuous surface can supply its own tangent-frame normal where
+    // the mesh has very different sample spacing on either side of a ring.
+    for (const [index, n] of this.normals) {
+      if (n.lengthSq() < 1e-10) continue
+      n.normalize()
+      normal.setXYZ(index, n.x, n.y, n.z)
+    }
     for (const [i, j] of this.seams) {
       const v = a.fromBufferAttribute(normal, i).add(b.fromBufferAttribute(normal, j)).normalize()
       normal.setXYZ(i, v.x, v.y, v.z)

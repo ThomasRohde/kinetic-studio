@@ -1,8 +1,9 @@
 import * as T from 'three'
+import { weavePeriod } from './textile'
 import { restPose, type Poses } from './hierarchy'
 import { frame, localPoint, measure, vec, type Frame } from './math'
 import { asFrame, clothRate, Panel, type Grid, type Weather } from './particles'
-import { evaluate } from './pose'
+import { fabricMounts } from './pose'
 import type { ExtraJoint, Rig } from './rig'
 import { simulationSchema, type FabricBake, type Mechanism, type Person } from './schema'
 import { shade, Surface } from './surface'
@@ -64,10 +65,37 @@ function definitions(p: Options): Grid[] {
       },
     ]
   }
-  if (!p.jacket) return []
   const m = measure(p)
   const h = m.shoulder - m.hip,
     w = m.width * p.fit
+  const hair: Grid[] =
+    p.hairstyle === 'ponytail'
+      ? [
+          {
+            id: 'Ponytail',
+            parent: 'Head',
+            columns: light ? 1 : 2,
+            rows: light ? 5 : 8,
+            drag: 0.43,
+            point: (u, v) =>
+              vec((2 * u - 1) * tailRadius(v), -130 - 25 * Math.sin(1.86 * v), 92 - 116 * v).multiplyScalar(
+                m.skull,
+              ),
+            tint: () => p.hair,
+            // Reserve room for the visible lock around the particle ribbon.
+            // The pinned root stays on its tie, and the lower envelope clears
+            // the collar in an ordinary head turn.
+            collide: (point, thickness) => {
+              const v = Math.max(0, Math.min(1, (92 - point.z / m.skull) / 116))
+              const wall = -(108 + 16 * v + tailRadius(v) * 0.72) * m.skull
+              const depth = Math.max(0, point.y - wall + thickness)
+              point.y -= depth
+              return depth
+            },
+          },
+        ]
+      : []
+  if (!p.jacket) return hair
   const back = (x: number) => Math.sqrt(Math.max(0.12, 1 - (x / (182 * w)) ** 2))
   const sleeve = (y: number) => Math.sqrt(Math.max(0.15, 1 - (y / (82 * w)) ** 2))
   return [
@@ -104,8 +132,11 @@ function definitions(p: Options): Grid[] {
         return depth
       },
     },
+    ...hair,
   ]
 }
+
+const tailRadius = (v: number) => 15 + 14 * Math.sin(Math.PI * v) ** 0.82 - 10 * v
 
 function bindPose(p: Options): Poses {
   return garment(p)
@@ -129,7 +160,7 @@ function tag(text: string) {
   return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0')
 }
 
-function inputs(p: Options, link: MechanismLink | undefined, weather: Weather) {
+function inputs(p: Options, link: MechanismLink | undefined, weather: Weather, ignorePlacement = false) {
   const shape = garment(p)
     ? {
         height: p.height,
@@ -138,6 +169,7 @@ function inputs(p: Options, link: MechanismLink | undefined, weather: Weather) {
         arms: p.arms,
         legs: p.legs,
         head: p.head,
+        ...(p.hairstyle === 'ponytail' ? { hairstyle: p.hairstyle, gaze: p.gaze } : {}),
         shoulders: p.shoulders,
         fit: p.fit,
         boots: p.boots,
@@ -179,7 +211,7 @@ function inputs(p: Options, link: MechanismLink | undefined, weather: Weather) {
       physics,
       weather.key,
       weather.direction,
-      link && [mechanism, link.matrix.elements],
+      link && [mechanism, ignorePlacement ? null : link.matrix.elements],
     ]),
   )
 }
@@ -195,7 +227,6 @@ function unpack(bake: FabricBake) {
   }
 }
 
-type Snapshot = ReturnType<Panel['save']>[]
 type Block = { panel: Panel; positions: T.Vector3[] }
 export type FabricStatus = {
   state: 'off' | 'live' | 'baked' | 'stale' | 'damaged' | 'outside bake'
@@ -219,27 +250,45 @@ export function fabric(options: Options) {
   const count = panels.reduce((n, p) => n + p.rest.length, 0)
   const sheets: Block[] = panels.map((panel) => ({ panel, positions: panel.rest.map((v) => v.clone()) }))
   let key = '',
-    current = -1,
+    profile = '',
     state: FabricStatus['state'] = 'live',
     lastTick = 0
   let baked: DataView | undefined
-  const checkpoints = new Map<number, Snapshot>()
-  const snapshot = () => panels.map((p) => p.save())
-  const restore = (values: Snapshot) => panels.forEach((p, i) => p.restore(values[i]))
-  const mounts = (at: number, link?: MechanismLink) =>
-    garment(options) ? evaluate(options, at, link, m).frames : rest
+  const tracks = panels.map((panel) => ({
+    panel,
+    current: -1,
+    checkpoints: new Map<number, ReturnType<Panel['save']>>(),
+    firstBound: Infinity,
+  }))
   const bake = options.bake
 
   function reset() {
     key = ''
-    current = -1
-    checkpoints.clear()
+    profile = ''
     baked = undefined
+    for (const track of tracks) {
+      track.current = -1
+      track.firstBound = Infinity
+      track.checkpoints.clear()
+    }
   }
+
   function ensure(weather: Weather, link?: MechanismLink) {
     const next = inputs(options, link, weather)
     if (next === key) return
-    reset()
+    const base = inputs(options, link, weather, true)
+    if (base === profile && link) {
+      // The equipment moved but the person, mechanism timing and weather
+      // did not. Discard only states at or after the first time this
+      // attachment was influenced by that relative transform.
+      for (const track of tracks) {
+        if (track.current >= track.firstBound) track.current = -1
+        for (const t of track.checkpoints.keys()) if (t >= track.firstBound) track.checkpoints.delete(t)
+        track.firstBound = Infinity
+      }
+      baked = undefined
+    } else reset()
+    profile = base
     key = next
     state = 'live'
     if (bake) {
@@ -250,29 +299,41 @@ export function fabric(options: Options) {
       }
     }
   }
-  function begin(weather: Weather, link?: MechanismLink) {
-    const mount = mounts(cfg.start, link)
-    for (const panel of panels) panel.start(mount[panel.grid.parent])
-    for (let i = -Math.floor(cfg.settle * clothRate); i < 0; i++)
-      for (const panel of panels) panel.advance(cfg.start, mount[panel.grid.parent], weather)
-    current = 0
-    checkpoints.set(0, snapshot())
-  }
+
   function advance(tick: number, weather: Weather, link?: MechanismLink) {
-    if (current === -1) begin(weather, link)
     const from = Math.floor(tick / 30) * 30
-    if (tick < current || (from > current && checkpoints.has(from))) {
-      let seek = from
-      while (seek > 0 && !checkpoints.has(seek)) seek -= 30
-      restore(checkpoints.get(seek)!)
-      current = seek
+    let first = tick + 1
+    for (const track of tracks) {
+      if (tick < track.current || from > track.current) {
+        let seek = from
+        while (seek >= 0 && seek > track.current && !track.checkpoints.has(seek)) seek -= 30
+        if (seek > track.current || tick < track.current) {
+          // A backward seek can land in a valid prefix whose final block
+          // was never simulated. Use the nearest earlier stored boundary.
+          while (seek >= 0 && !track.checkpoints.has(seek)) seek -= 30
+          if (seek >= 0) track.panel.restore(track.checkpoints.get(seek)!)
+          track.current = seek
+        }
+      }
+      first = Math.min(first, track.current + 1)
     }
-    while (current < tick) {
-      current++
-      const at = cfg.start + current / clothRate
-      const pose = mounts(at, link)
-      for (const panel of panels) panel.advance(at, pose[panel.grid.parent], weather)
-      if (current % 30 === 0) checkpoints.set(current, snapshot())
+    for (let i = first; i <= tick; i++) {
+      const at = cfg.start + i / clothRate
+      const pose = garment(options) ? fabricMounts(options, at, link, m!) : undefined
+      for (const track of tracks) {
+        if (track.current >= i) continue
+        const { panel } = track
+        const parent = panel.grid.parent
+        const mount = (pose?.frames ?? rest)[parent]
+        if (link && pose && (pose.full || parent === 'Head' || (parent === 'LeftUpperArm' && pose.left)))
+          track.firstBound = Math.min(i, track.firstBound)
+        if (!i) {
+          panel.start(mount)
+          for (let j = 0; j < Math.floor(cfg.settle * clothRate); j++) panel.advance(at, mount, weather)
+        } else panel.advance(at, mount, weather)
+        track.current = i
+        if (i % 30 === 0) track.checkpoints.set(i, panel.save())
+      }
     }
   }
   function sample(time: number, weather: Weather = constant(0), link?: MechanismLink) {
@@ -310,8 +371,8 @@ export function fabric(options: Options) {
     return {
       state,
       frames: bake?.frames ?? 0,
-      cacheBytes: checkpoints.size * (count * 9 + panels.length * 14) * 8,
-      checkpoints: checkpoints.size,
+      cacheBytes: tracks.reduce((n, t) => n + t.checkpoints.size * (t.panel.rest.length * 9 + 14) * 8, 0),
+      checkpoints: Math.max(0, ...tracks.map((t) => t.checkpoints.size)),
       storageBytes: bake?.data.length ?? 0,
       tick: lastTick,
       layers: sheets.map(({ panel, positions }) => panel.read(positions)),
@@ -329,8 +390,9 @@ export function fabric(options: Options) {
           })),
         )
   function sew(index?: Map<string, number>) {
-    const surface = new Surface(index)
+    const surface = new Surface(index, index ? weavePeriod : undefined)
     for (const panel of panels) {
+      if (panel.grid.id === 'Ponytail') continue
       const { columns: c, rows: r, tint, parent } = panel.grid
       surface.sheet(c, r, (u, v, x, y) => {
         const id = (c + 1) * y + x
@@ -343,9 +405,43 @@ export function fabric(options: Options) {
     }
     return surface
   }
-  function dress(rig: Rig) {
+  function dress(rig: Rig, map?: T.Texture) {
     if (!panels.length) return
-    rig.dress('Storm flap and shoulder tag', sew(rig.index), { side: T.DoubleSide, roughness: 0.82 })
+    rig.dress('Storm flap and shoulder tag', sew(rig.index), { side: T.DoubleSide, roughness: 0.82, map })
+    const tail = panels.find((p) => p.grid.id === 'Ponytail')
+    if (!tail || !m || !garment(options)) return
+    const lock = new Surface(rig.index)
+    const { columns: c, rows: r } = tail.grid
+    // A skinned volume around the simulated guide ribbon. Its elliptical
+    // cross section follows the changing normals of the guide particles.
+    lock.sheet(
+      42,
+      r + 1,
+      (u, _v, _i, j) => {
+        const v = Math.min(1, j / r)
+        const a = u * Math.PI * 2
+        const end = j === r + 1
+        const twist = 0.81 * Math.sin(7 * a - 6 * v) + 0.28 * Math.cos(13 * a + 5 * v)
+        const radius = end ? 0 : tailRadius(v) * (1 + 0.047 * twist)
+        const point = tail.grid.point(0.5, v)
+        point.x += Math.cos(a) * radius * m.skull
+        point.y += Math.sin(a) * radius * m.skull * 0.72
+        point.z += end ? -5 * m.skull : twist * v * m.skull * 1.7
+        const row = Math.min(j, r)
+        const col = c * (1 + (end ? 0 : Math.cos(a))) * 0.5
+        const first = tail.names[row * (c + 1) + Math.floor(col)]
+        const second = tail.names[row * (c + 1) + Math.ceil(col)]
+        return {
+          point: localPoint(rest.Head, point),
+          color: options.hair,
+          strength: 0.92 + 0.11 * twist + 0.15 * Math.sin(16 * a - 5 * v),
+          skin: options.cloth === 'off' ? 'Head' : [first, second, col - Math.floor(col)],
+        }
+      },
+      true,
+      true,
+    )
+    rig.dress('Tied hair', lock, { roughness: 0.72 })
   }
   function drive(poses: Poses, time: number, wind: number, link?: MechanismLink, weather?: Weather) {
     if (options.cloth === 'off') {

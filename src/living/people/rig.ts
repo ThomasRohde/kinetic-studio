@@ -186,6 +186,7 @@ export function buildRig(p: Person, m: Measures, extra: ExtraJoint[] = []) {
     mesh.name = name
     mesh.castShadow = mesh.receiveShadow = true
     mesh.userData.wardrobe = name
+    if (g.userData.maskedTriangles) mesh.userData.maskedTriangles = g.userData.maskedTriangles
     if (mesh.morphTargetInfluences?.length) expressions.push(mesh)
     updateBounds.push(bounds(mesh))
     root.add(mesh)

@@ -33,6 +33,25 @@ Use **Rest** for a standing reference. Turn off the helmet, choose Shaved and le
 
 Keep one named occurrence as a source. Duplicate it for a separately posed actor, or use Studio’s linked occurrences when sharing an existing definition. Edit the individual occurrence when a change should apply only there. For a scale comparison, place 1580, 1780 and 1950 mm occurrences along X at −850, 0 and 850 mm. Use the same lighting, lens, **Rest** action and suit. For an equipment comparison, show one at a time at the same origin. Leave the machine, camera and support fixed.
 
+### Reproduce the scale comparison
+
+[The scale recipe](../src/living/people/scale.ts) creates four editable Studio projects. The first places all three adults, without headgear, against a millimetre gauge at the same camera depth. The chart uses the actual crown height with a horizontal marker. The other three use the same roof, step heights, handrail, valve placement, lighting and camera. Each installation keeps the full 32-second action. Only the operator changes. The measured neutral dimensions are in millimetres.
+
+| Stature | Eye height | Arm span | Grip reach | Rail gap | Rim gap | Planted drift | Ground intrusion |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1580 | 1466.0 | 1644.8 | 587.8 | <0.001 | <0.001 | <0.001 | 1.50 |
+| 1780 | 1659.0 | 1831.2 | 655.9 | <0.001 | <0.001 | <0.001 | 1.50 |
+| 1950 | 1823.4 | 1988.7 | 713.5 | <0.001 | <0.001 | <0.001 | 1.50 |
+
+Run this command from the repository root in PowerShell after installing the development dependencies. The optional destination receives the four project files plus `measurements.json` with unrounded contact peaks, sample counts and time of the worst gap on each marker.
+
+```powershell
+$env:KINETIC_SCALE_PROJECTS = '.test/scale/projects'
+npm test -- src/living/people/scale.test.ts
+```
+
+Open **File and projects → Import project file** and choose `scale.kinetic.json`. Then compare `bay-1580.kinetic.json`, `bay-1780.kinetic.json` and `bay-1950.kinetic.json` at 8.4, 19 and 24.8 seconds. The 19 s frame shows both grip targets in the shared bay. Keep the master camera fixed between imports.
+
 ## Inspect joints and match a pose
 
 **Rig** lists each joint with its parent. Search for `RightLowerArm` or pick a visible joint marker. The selected joint shows local XYZ rotations and the available bind orientation. The colour axes are red X, green Y and blue Z. **Weights** overlays the actual skin influences on the affected meshes, from blue at zero to red at one. **Trace** samples the selected native body joint or contact marker around the playhead for up to two seconds at 30 Hz. It is local to the actor. The trace holds the linked origin fixed. A later selection or dismissal releases these overlays.
@@ -76,9 +95,9 @@ For custom supports use `support` keys with time, position and XYZ rotation. Pla
 Place **Field hoist** and three people on the same origin. Choose that hoist in each **Equipment** field. Give the 1840 mm Field rig the Carry action, the 1640 mm engineer Hoist and the 1760 mm installer Receive. Use 42 seconds for the default take. The [example parameters](../src/living/people/schema.ts) include three body shapes and distinct workwear.
 
 - The carrier brings the cassette into position by 8 s. The receiver’s opposite handles engage at 10 s.
-- At 11 s ownership passes to the receiver. The carrier releases at 13 s and steps back. At 14 s the hook takes ownership.
+- At 11 s ownership passes to the receiver. The carrier releases at 13 s and steps back. The fork lowers around the eye. Its captive cross pin slides through from 13.05 to 13.84 s. At 14 s the hoist takes ownership.
 - At 17 s lifting begins. The trolley moves between 21 and 27 s. The load touches down at 31 s and the base takes ownership.
-- The installer crouches, takes the latch and seats it at 36.3 s. The confirming light follows the latch.
+- The pin withdraws from 31.04 to 31.46 s. The installer crouches and grips the ratchet at 33.85 s. The first 39° stroke runs 34–34.88 s and returns by 35.4 s. The second runs 35.4–36.3 s. The gear holds on both recoveries as the plunger closes 34 mm against the receiving boss. The handle returns from 36.4 to 37.22 s. The confirming light follows the lock.
 
 Change **Hoist time** from 14 to 10 seconds. The command, hook, drum, hand targets, walking phase, lowering, release and latch share the same phase map. Landing moves to 27 s. Initial transfers remain at 11 and 14 s. For slower lifts, extend the timeline by the added travel time. Independent shot cuts and explicitly keyed facial cues retain their scene seconds.
 
@@ -93,6 +112,10 @@ The imported driver measures segment lengths and source rolls, retains intermedi
 ## Dress and fit
 
 **Workwear** toggles the storm shell, gloves, helmet, footwear and belt tool. **Wardrobe fit** provides canvas, knit and waxed finish responses, independent tape, glove, boot and trouser colours, and round, pointing or precision grips. Switching the storm shell off keeps the utility coveralls. The glove layer substitutes a protected hand surface. Disabling it regenerates the bare hand around the same joints. The boot switch changes the ankle height, shoe upper, laces and overlapping trouser hem. Original imported meshes remain separate assets.
+
+The jacket, shoulder guards and coveralls carry a repeating woven base colour with UVs measured in the rest pose. A 256 × 256 tile spans about 124 mm. Panel seams, zip hardware and the badge follow the same armature. Woven colour is an ordinary embedded PNG in the exported GLB. The eyes use one coloured surface per opening, with a moving inner region. Blink and smile morphs share the same boundary with the lids. A closed eye collapses to a line, including during a gaze change.
+
+Coverage masks suppress only triangles whose three vertices lie within the same protected region. They retain the original vertex and morph order. The hard hat covers the crown and hair, the storm jacket covers the upper bib and the gauntlet cuffs cover the wrist ends. Turn a layer off to restore its covered triangles. **Coverage and attachments** shows the affected regions. A living pose inspection returns counts under `wardrobe.masks` for the native actor.
 
 Use **Fit preview** to inspect the bind-pose shoulder overlap, cuff margin, hem overlap and space between knee pad envelopes. Negative knee space indicates an overlap in a narrow stance. Review the warnings before applying the fit. These are pattern measurements. They cannot detect every triangle intersection during a crouch or every combination of extreme proportions.
 
@@ -114,11 +137,11 @@ For this release the native approach keeps stature, garment construction, correc
 
 ## Fabric and secondary movement
 
-Enable the jacket for the storm flap and shoulder tag. The service platform has a flexible guard near a rigid pipe. The hoist carries a hanging flag. **Full** uses finer grids and seven constraint passes. **Light** uses coarser folds and three passes. **Off** keeps a coarse static surface attached to the relevant body or equipment and removes particle bones.
+Enable the jacket for the storm flap and shoulder tag. Under **Face & hands**, choose **Ponytail** for tied hair. A strand volume follows a simulated guide anchored to the head, independently of the jacket. The service platform has a flexible guard near a rigid pipe. The hoist carries a hanging flag. **Full** uses finer grids and seven constraint passes. **Light** uses coarser folds and three passes. **Off** keeps a coarse static surface attached to the relevant body or equipment and removes particle bones.
 
 The solver advances at 60 Hz in the moving attachment frame. A fixed edge pins each grid. Separate warp, weft, diagonal and bend constraints preserve its pattern. Directional strain limiting, damping, gravity, wind and attachment acceleration drive the motion. Cloth vertices keep their rest UVs. Each moving control updates its local orientation from neighbouring samples so shading follows the folds.
 
-Body panels project against curved back and sleeve envelopes. The flag and guard project against cylindrical equipment proxies. Thickness adds clearance and friction dissipates contact motion. These bounded proxies keep the small grids affordable. They do not model self-collision, seams colliding with one another or arbitrary objects passing through the garment. Very fast attachment changes and unconventional poses can expose the approximation. Inspect the actual shot in addition to the reported clearance.
+Body panels project against curved back and sleeve envelopes. The ponytail uses a head-local clearance envelope at the nape. Check a deep head turn for collar contact. The flag and guard project against cylindrical equipment proxies. Thickness adds clearance and friction dissipates contact motion. These bounded proxies keep the small grids affordable. They do not model self-collision, seams colliding with one another or arbitrary objects passing through the garment. Very fast attachment changes and unconventional poses can expose the approximation. Inspect the actual shot in addition to the reported clearance.
 
 **Pause** holds the simulation from the playhead. **Reset** starts there with no pre-roll. **Settle** runs one second of pre-roll on a stationary attachment. Set a simulation range up to 120 seconds. **Check** reports maximum extension and intrusion into the collision margin. Use **Bake fabric** for a portable recording. Cancellation leaves the previous recording intact. **Clear bake** restores live computation.
 
@@ -128,7 +151,7 @@ Checkpoints retain both attachment poses, positions, prior samples and velocitie
 
 ### Primary contacts and transfer
 
-[Contact and deformation probes](../src/living/people/acceptance.ts) evaluate the posed Three.js armature and equipment sockets independently of the displayed analytic gap. The operator sweep covers both endpoints at 60 Hz, with 1,921 poses through 32 seconds. Only the full lock counts toward an active grip. A boot is excluded during its documented swing and roll. The sweep probes 128 outsole vertices per sample against the controlled deck and stair heights, including the 1.5 mm anti-slip pads.
+[Contact and deformation probes](../src/living/people/acceptance.ts) evaluate the posed Three.js armature and equipment sockets independently of the displayed analytic gap. The operator sweep covers both endpoints at 60 Hz, with 1,921 poses through 32 seconds. Only the full lock counts toward an active grip. A boot is excluded during its documented swing and roll. The sweep probes 128 outsole vertices per sample for the reference adult and 178 for the shortest adult against the controlled deck and stair heights, including the 1.5 mm anti-slip pads.
 
 | Test | Result |
 |---|---|
@@ -146,39 +169,54 @@ An earlier support test showed 18.01 mm of drift. The swing was calculated from 
 
 At each handoff, the probe evaluates both possible parents at the identical instant and measures their resulting world transforms. The largest position difference was below 0.000001 mm and the orientation difference was 0°. Velocity was estimated separately one 60 Hz interval before and after the switch. The first two transfers were stationary. The incoming landing speeds were 2.44 mm/s at 31 s and 4.77 mm/s at 27 s after retiming. Both outgoing speeds were zero.
 
+The [docking sweep](../src/living/people/docking.ts) recovers connected components from the actual indexed meshes, then measures each moving part in world coordinates. It checks the load against the receiving station, fork, drive and tool with conservative bounding boxes. The lifting eye uses its measured aperture and shaft radius because the shaft passes inside the ring. These checks cover named contacts at 60 Hz. They cannot rule out every collision between frames or elsewhere in the scene.
+
+| Check | Default lift and retimed lift |
+|---|---|
+| Full path | 2,521 samples over 42 s and 2,281 samples over 38 s |
+| Clearance to unrelated docking components | At least 5.50 mm on a separating axis |
+| Cross pin through load eye | 30 mm extension on each side under load. Maximum radial residual below 0.000007 mm |
+| Base to both 14.5 mm support strips | Zero gap throughout 661 seated samples |
+| Plunger to its receiving boss | Zero gap and alignment error after the second stroke |
+
 ### Wind, seeking and portable samples
 
 Each row covers 1,801 samples over 30 s, a second complete clean run, 20 nonsequential time requests and a replay from a freshly decoded bake. Affected area is the time-integrated sample patch area at or within 0.25 mm of the proxy margin, divided by total sampled area. It includes ordinary contact. Cache bytes count numerical checkpoint payload only. Seek time is the single slowest reconstruction on this run. Timing is machine-dependent.
 
 | Grid | Particles | Peak extension | Affected area | Checkpoint bytes | Bake text bytes | Slowest seek |
 |---|---:|---:|---:|---:|---:|---:|
-| Jacket and shoulder tag | 56 | 2.45% | 37.74% | 259,616 | 806,848 | 2.69 ms |
-| Flag | 63 | 5.10% | 6.75% | 283,528 | 907,704 | 2.93 ms |
-| Guard sheet | 56 | 1.52% | 5.60% | 252,784 | 806,848 | 2.35 ms |
-| Light workwear | 30 | 1.55% | 37.75% | 145,424 | 432,240 | 2.43 ms |
+| Jacket and shoulder tag | 56 | 2.45% | 37.74% | 259,616 | 806,848 | 15.18 ms |
+| Ponytail guide | 27 | 3.82% | 74.26% | 125,416 | 389,016 | 6.35 ms |
+| Flag | 63 | 5.10% | 6.75% | 283,528 | 907,704 | 6.51 ms |
+| Guard sheet | 56 | 1.52% | 5.60% | 252,784 | 806,848 | 2.79 ms |
+| Light workwear | 30 | 1.55% | 37.75% | 145,424 | 432,240 | 3.05 ms |
 
 The clean runs and nonsequential probes matched exactly. The largest reconstructed position difference after quantization was 0.05373 mm, below the 0.055 mm test limit. Maximum proxy-margin intrusion was below 0.000001 mm. The probe found no physical overlap area with the supported proxy shapes.
 
+### Scale after GLB export
+
+The [calibration test](../src/living/people/roundtrip.test.ts) combines an analytical 1 m cube with the 1780 mm adult in Rest and two reference markers. It preserves separate local transforms during static GLB export. An independent GLTFLoader decodes the GLB and measures actual vertices back in Studio coordinates. The largest cube and marker dimension error and centre displacement were zero at the reported precision. The reloaded adult measured 1780.0000000000005 mm from sole to crown. The marker-to-marker distance error was zero for centres at (381206.937, −918244.119, 26475.931) and (−812492.843, 870210.357, 4162.950) mm. This exercise measures decoded CPU transforms. GPU rasterization and downstream tools that flatten to single-precision coordinates can introduce other errors.
+
 ### Reloaded articulated GLB
 
-[The interchange test](../src/living/people/roundtrip.test.ts) sends two six-second native takes through the application’s articulated exporter. A separate GLTFLoader decodes the resulting binary. It compares all joints in Studio coordinates and samples deformed positions across every wardrobe mesh. The Standard take includes a loaded valve approach and a fading face strip. Field combines walking, a carried case, a fading arm override and keyed mouth movement. Both include wind, cloth, morphs and placement away from the origin.
+[The interchange test](../src/living/people/roundtrip.test.ts) sends two six-second native takes through the application’s articulated exporter. A separate GLTFLoader decodes the resulting binary. It compares all joints in Studio coordinates and samples deformed positions across every wardrobe mesh. The Standard take includes a loaded valve approach and a fading face strip. Field combines walking, a carried case, a fading arm override and keyed mouth movement. Both include wind, cloth, morphs and placement away from the origin. The test decodes the woven PNG, compares every RGBA byte with the original and verifies a repeating sRGB sampler.
 
 For each rig and rate the audit visits 121 exported poses out of order, 151 seeded random times, 14 transition and grip probes and every half-frame. The 240 Hz audit includes 1,605 interpolated samples per rig. Across all rates the worst on-key joint, orientation and vertex errors stayed below 0.001 mm, 0.00011° and 0.001 mm. Off-grid maxima follow.
 
 | Rig | Sample rate | Joint position | Joint orientation | Deformed vertex |
 |---|---:|---:|---:|---:|
 | Standard | 24 Hz | 1.9581 mm | 7.2753° | 1.9581 mm |
-| Standard | 120 Hz | 0.0137 mm | 0.0898° | 0.0569 mm |
-| Standard | 240 Hz | 0.0035 mm | 0.0239° | 0.0145 mm |
-| Field | 24 Hz | 11.0647 mm | 1.9430° | 11.2238 mm |
-| Field | 120 Hz | 0.7446 mm | 0.0962° | 0.7471 mm |
-| Field | 240 Hz | 0.7078 mm | 0.0893° | 0.7184 mm |
+| Standard | 120 Hz | 0.0136 mm | 0.0898° | 0.0488 mm |
+| Standard | 240 Hz | 0.0035 mm | 0.0238° | 0.0124 mm |
+| Field | 24 Hz | 11.0647 mm | 1.9429° | 11.4254 mm |
+| Field | 120 Hz | 0.7446 mm | 0.0962° | 0.7309 mm |
+| Field | 240 Hz | 0.7077 mm | 0.0893° | 0.7070 mm |
 
-Use **120 or 240 Hz** for precision exports of these motions. Both rates met the 1 mm, 0.25° and 2 mm targets. The 24 Hz interpolation missed the targets on a rapidly changing shoulder tag and knee bend. At 240 Hz the largest position and orientation residuals occurred on the left lower and upper leg at 1.81042 s. The worst sampled vertex was coverall vertex 5082 at 1.31042 s. These results measure export fidelity. Retargeting to a differently proportioned character is a separate operation.
+Use **120 or 240 Hz** for precision exports of these motions. Both rates met the 1 mm, 0.25° and 2 mm targets. The 24 Hz interpolation missed the targets on a rapidly changing shoulder tag and knee bend. At 240 Hz the largest position and orientation residuals occurred on the left lower and upper leg at 1.81042 s. The worst sampled vertex was coverall vertex 8901 at 1.31042 s. These results measure export fidelity. Retargeting to a differently proportioned character is a separate operation.
 
 ### Reproduce the checks
 
-From the repository root in PowerShell, run the focused suite. The audit switch adds the complete support, body-size, cloth and export-rate matrices. The optional report path writes the contact, transfer and fabric measurements. Per-rate GLB results are emitted as JSON lines prefixed with `PEOPLE`.
+From the repository root in PowerShell, run the focused suite. The audit switch adds the complete support, body-size, cloth and export-rate matrices. The optional report path writes the contact, transfer, docking and fabric measurements. The calibration and per-rate GLB results are emitted as JSON lines prefixed with `CALIBRATION` and `PEOPLE`.
 
 ```powershell
 $env:KINETIC_LIVING_AUDIT = '1'
