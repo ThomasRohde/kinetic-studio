@@ -44,6 +44,7 @@ export type Sheet =
   | 'saveAs'
   | 'export'
   | 'shots'
+  | 'actions'
   | 'inspection'
   | 'shortcuts'
   | 'tools'

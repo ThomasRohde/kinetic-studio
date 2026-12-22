@@ -148,6 +148,7 @@ export class Viewport {
     split = 0.5,
     camera: T.Camera = this.camera,
     aspect?: number,
+    overlay?: Pick<Rig, 'asset'>,
   ) {
     this.active = camera
     this.controls.enabled = camera === this.camera
@@ -175,9 +176,22 @@ export class Viewport {
       r.setScissor(x + left * width, y, (right - left) * width, height)
       r.setClearColor(0x252930)
       r.clear()
-      this.scene.add(rig.asset.scene)
-      r.render(this.scene, camera)
-      this.scene.remove(rig.asset.scene)
+      const restore = [rig, ...(overlay && overlay !== rig ? [overlay] : [])].map((item) => {
+        const node = item.asset.scene,
+          { parent, visible } = node
+        this.scene.add(node)
+        node.visible = true
+        return () => {
+          node.removeFromParent()
+          node.visible = visible
+          parent?.add(node)
+        }
+      })
+      try {
+        r.render(this.scene, camera)
+      } finally {
+        for (const back of restore) back()
+      }
     }
     draw(a, 0, b ? split : 1)
     if (b) draw(b, split, 1)

@@ -24,6 +24,7 @@ import { deliver } from '../production/delivery'
 import { shotSize } from '../production/framing'
 import { type Studio, errorMessage } from '../studio'
 import { GameEstimate } from './GameExport'
+import { GameInspector } from './GameInspector'
 import type { GamePreflight } from '../interchange/plan'
 import { FramePreview, SettingsPanel } from './OutputSettings'
 import { JobLog, Progress, size } from './Jobs'
@@ -198,6 +199,7 @@ export function ExportDialog() {
     [format]: request?.options ?? defaults(s, format),
   }))
   const [job, watch] = useState<Job | undefined>()
+  const [inspection, reviewGame] = useState<Job>()
   const [focus, select] = useState(request?.job)
   const [error, fail] = useState('')
   const [editing, edit] = useState(false)
@@ -252,12 +254,13 @@ export function ExportDialog() {
     if (job) controller.jobs.cancel(job)
     watch(undefined)
   }
-  function start(download: boolean) {
+  function start(download: boolean, inspect = false) {
     if (format === 'jobs' || busy || stale || editing || editingRights) return
     fail('')
     try {
       const task = controller.start(format, options)
-      if (!download) {
+      if (inspect) reviewGame(task)
+      else if (!download) {
         close()
         s.message('Queued ' + task.title + ' · Review in Jobs')
       } else if (format === 'validation') {
@@ -310,6 +313,7 @@ export function ExportDialog() {
     format === 'game'
   return (
     <Modal title="Export" wide onClose={close}>
+      {inspection && <GameInspector job={inspection} close={() => reviewGame(undefined)} />}
       <div className="production">
         <nav aria-label="Production options" ref={nav}>
           {tabs.map(([key, label, ext, Icon]) => {
@@ -408,9 +412,25 @@ export function ExportDialog() {
       </div>
       {(error || estimate.error || stale) && format !== 'jobs' && (
         <pre role="alert">
-          {stale
-            ? 'The project changed. Close and reopen Export to use the current revision.'
-            : error || estimate.error}
+          {stale ? (
+            <>
+              The project changed.{' '}
+              {format === 'game' ? (
+                <button
+                  onClick={() => {
+                    reviewRevision({ projectId: s.doc.id, revision: s.doc.revision })
+                    fail('')
+                  }}
+                >
+                  Review current revision
+                </button>
+              ) : (
+                'Close and reopen Export to use the current revision.'
+              )}
+            </>
+          ) : (
+            error || estimate.error
+          )}
         </pre>
       )}
       {busy && <Progress job={job} />}
@@ -432,6 +452,15 @@ export function ExportDialog() {
             <button onClick={close}>{format === 'jobs' ? 'Done' : 'Cancel'}</button>
             {format !== 'jobs' && (
               <>
+                {format === 'game' && (
+                  <button
+                    className="secondary"
+                    disabled={editing || editingRights || !!estimate.error || stale}
+                    onClick={() => start(false, true)}
+                  >
+                    Inspect result
+                  </button>
+                )}
                 <button
                   className="secondary"
                   disabled={editing || editingRights || !!estimate.error || stale}

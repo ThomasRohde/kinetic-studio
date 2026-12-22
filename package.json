@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "build:collector": "vite build --mode collector --outDir .test/collector --emptyOutDir",
     "collect": "node scripts/game-ready/collect.mjs",
+    "test:collector": "node scripts/game-ready/native.mjs",
     "adapter:pack": "node scripts/game-ready/adapter.mjs",
     "adapter:verify": "node scripts/game-ready/consumer.mjs",
     "notices": "node scripts/distribution.mjs --notices",

@@ -119,7 +119,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
     case 'production': {
       const stamp = { projectId: d.id, revision: d.revision }
       return {
-        transfer: 'Default denied. Use review or an owner-configured local collector. For game, project or wav use result.artifact.resultId with action read, jobId, recipient, grantKey, byteOffset and byteLength (1–49152). Never prompt for a key in chat. Verify nextByteOffset, totalBytes and SHA-256 before accepting. A different identity requires restarting at byte zero. A stale result also needs explicit pinned approval and pinned:true. A transfer never writes to a caller-supplied path.',
+        transfer:
+          'Default denied. Use review or an owner-configured local collector. For game, project or wav use result.artifact.resultId with action read, jobId, recipient, grantKey, byteOffset and byteLength (1–49152). Never prompt for a key in chat. Verify nextByteOffset, totalBytes and SHA-256 before accepting. A different identity requires restarting at byte zero. A stale result also needs explicit pinned approval and pinned:true. A transfer never writes to a caller-supplied path.',
         use: 'Call project_export with current stamps. Estimate first. start returns a jobId immediately. list finds jobs for this project, including saved matching clearance studies. Poll status, then result. review opens the human delivery dialog. No tool starts a browser download or writes to a destination.',
         actions:
           'estimate, start or review use format and options. status, result, cancel, resume, release and review use jobId without format. Request fresh stamps after an edit. Results include their own source stamp and stale flag. Never apply old measurements to a changed rig.',
@@ -522,6 +523,12 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         studio: 'Kinetic Studio',
         version: '2.4.1',
         discovery,
+        gameReady: {
+          profiles: ['runtime', 'bundle', 'articulated', 'static', 'collision', 'clip'],
+          actions: d.timeline.actions?.length ?? 0,
+          guide:
+            'See topic runtime. Author timeline.actions with stable IDs and binding masks via scene_apply. Use project_export format game, estimate then start. Poll status and result. Inspect encoded owners, colliders and actions with action inspect. Interactive review is the default. Byte reads require a separate scoped owner grant, maximum 49152 bytes per request. Use a fresh result identity after changes.',
+        },
         format: d.version,
         topics,
         name: d.name,

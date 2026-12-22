@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { ActionEditor } from './GameActions'
 import {
   FilePlus2,
   Leaf,
@@ -675,6 +676,8 @@ export function Dialogs() {
       return <Tools />
     case 'export':
       return <ExportDialog />
+    case 'actions':
+      return <ActionEditor close={() => s.show()} />
     case 'shots':
       return tool('Shot editor', <ShotEditor />)
     case 'shortcuts':

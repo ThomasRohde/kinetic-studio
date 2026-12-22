@@ -1,0 +1,193 @@
+dialog.wide:has(.gameResult) {
+  width: min(1270px, 96vw);
+}
+.gameResult {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(295px, 32vw, 385px);
+  grid-template-rows: minmax(0, 1fr);
+  height: min(75dvh, 820px);
+  gap: 16px;
+  min-height: 0;
+}
+.gameResult canvas {
+  grid-area: 1/1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #15191e;
+  border-radius: 8px;
+  touch-action: none;
+}
+.gameClip canvas[hidden] {
+  display: none;
+}
+.gameReadings .gameRow label:has(select[aria-label='Display']) {
+  flex: 1.55 1 152px;
+}
+.gameReadings,
+.gameAuthor,
+.gameFacts,
+.gameGrant[open],
+.gameStamp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.gameReadings {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 0 10px 0 1px;
+}
+.gameReadings > * {
+  flex-shrink: 0;
+}
+.gameRow,
+.bindingList,
+.gameCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: end;
+  min-width: 0;
+}
+.gameAuthor label,
+.gameReadings label,
+.gameGrant label {
+  display: grid;
+  gap: 5px;
+  color: var(--mid);
+  min-width: 0;
+}
+.gameRow label {
+  flex: 1 1 98px;
+}
+.gameRow select,
+.gameRow input,
+.gameReadings select,
+.gameReadings input,
+.gameAuthor input,
+.gameGrant input {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.gameCheck,
+.gameReadings label.gameCheck,
+.gameGrant label.gameCheck {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 27px;
+}
+.gameCheck input[type='checkbox'] {
+  width: 14px;
+  min-width: 14px;
+  accent-color: var(--mint);
+}
+.bindingList,
+.gameFacts,
+.gameCounts,
+.gameGrant[open] {
+  border: 1px solid var(--line);
+  background: var(--tile);
+  border-radius: 8px;
+  padding: 10px;
+  gap: 7px;
+}
+.gameAuthor h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.gameAuthor small,
+.gameReadings small,
+.gameGrant small,
+.bindingList {
+  color: var(--muted);
+}
+.bindingList {
+  overflow: auto;
+  max-height: 150px;
+  min-height: 42px;
+}
+.bindingList button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  height: auto;
+  padding: 5px 8px;
+}
+.gameReadings button,
+.gameAuthor button,
+.gameGrant button {
+  border: 1px solid var(--line);
+  min-height: 28px;
+}
+.gameReadings button[aria-pressed='true'] {
+  color: var(--mint);
+  border-color: currentColor;
+}
+.gameCounts,
+.gameStamp {
+  font-variant-numeric: tabular-nums;
+  gap: 6px;
+  color: var(--mint);
+}
+.gameCounts {
+  justify-content: space-between;
+  font-size: 11px;
+}
+.gameStamp small {
+  font-size: 11px;
+  line-height: 1.4;
+  user-select: all;
+}
+.gameGrant summary,
+.gameReadings summary {
+  cursor: pointer;
+  color: var(--mid);
+}
+.gameFacts,
+.gameShape {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.gameShape {
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+  display: grid;
+  gap: 5px;
+}
+.gameShape strong {
+  color: var(--mint);
+}
+.gameClip pre,
+.gameReadings pre,
+.gameAuthor pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gameRow input[type='range'],
+.gameReadings input[type='range'] {
+  accent-color: var(--mint);
+}
+@media (max-width: 780px) {
+  .gameResult {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 40%) minmax(0, 1fr);
+    height: 73dvh;
+    gap: 10px;
+  }
+  .gameAuthor .actions,
+  .productionFooter {
+    flex-wrap: wrap;
+  }
+  .gameReadings {
+    padding-right: 3px;
+  }
+  .gameAuthor .gameRow label {
+    flex: 1 1 130px;
+  }
+}

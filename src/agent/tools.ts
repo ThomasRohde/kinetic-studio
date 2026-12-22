@@ -423,7 +423,7 @@ export function tools(ports: AgentPorts): Tool[] {
   }
   add(
     'studio_describe',
-    'Start here. Search and reuse before modeling real objects. Get stamps, workflow and examples.',
+    'Start here. Search and reuse before modeling real objects. Get stamps, game actions, optimization, result inspection and delivery guidance. See runtime for game assets.',
     true,
     z.strictObject({ topic: z.enum(topics).default('overview') }),
     (args) => guide(args.topic, get()),

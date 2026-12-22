@@ -19,6 +19,7 @@ import {
   Eye,
   EyeOff,
   Clapperboard,
+  Layers,
 } from 'lucide-react'
 import { usePlayback, useStudio, short, humanize } from './state'
 import { IconButton, Menu, NumberField } from './controls'
@@ -363,6 +364,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
         </strong>
         <Transport />
         <div className="timelineEnd">
+          <IconButton icon={Layers} label="Game actions" onClick={() => s.show('actions')} />
           <IconButton icon={Clapperboard} label="Shot editor" onClick={() => s.show('shots')} />
           <Menu
             right

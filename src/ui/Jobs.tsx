@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { GameInspector } from './GameInspector'
+import { Grant } from './Grant'
 import {
   CircleCheck,
   CircleDashed,
@@ -86,6 +88,7 @@ export function JobLog({
 }) {
   const s = useStudio()
   const { jobs } = s.production
+  const [game, review] = useState<Job>()
   const [other, showOther] = useState(selected && selected.projectId !== s.doc.id)
   const mine = jobs.list.filter((j) => j.projectId === s.doc.id)
   const others = jobs.list.filter((j) => j.projectId !== s.doc.id)
@@ -217,7 +220,14 @@ export function JobLog({
             </div>
           ) : null}
           {j.artifact && j.rights && <JobRights review={j.rights} />}
+          {game && <GameInspector job={game} close={() => review(undefined)} />}
+          {j.artifact && !foreign && <Grant job={j} />}
           <div className="jobActions">
+            {j.format === 'game' && j.artifact && !foreign && (
+              <button disabled={busy} onClick={() => review(j)}>
+                Inspect result
+              </button>
+            )}
             {active(j) ? (
               <button
                 className="secondary"

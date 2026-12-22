@@ -11,6 +11,7 @@ import {
 } from '../interchange/schema'
 import type { compare, Variant } from '../interchange/compare'
 import { Modal, TextField } from './controls'
+import { ActionEditor } from './GameActions'
 import './game-export.css'
 export { SemanticEditor } from '../interchange/SemanticEditor'
 
@@ -325,6 +326,11 @@ export function GameExport({
   const { doc, model } = studio
   const { explode } = studio.view.timeline()
   const [preview, open] = useState(false)
+  const [author, editActions] = useState(false)
+  const [budgetLevel, setLevel] = useState<'full' | 'medium' | 'distant' | 'collision'>('full')
+  const optimization = options.optimization
+  const budgets = optimization?.budgets ?? { onExceeded: 'warn' as const }
+  const current = budgets[budgetLevel] ?? {}
   const profile = options.profile ?? defaults.profile
   const detailed = profile === 'runtime' || profile === 'static' || profile === 'bundle'
   const collision = profile === 'collision' || profile === 'bundle'
@@ -361,10 +367,17 @@ export function GameExport({
         <label className="gameParam">
           Profile
           <select
+            aria-label="Profile"
             value={profile}
             onChange={(e) =>
               patch({
                 profile: e.target.value as GameProfile,
+                actionIds:
+                  e.target.value === 'static'
+                    ? undefined
+                    : e.target.value === 'clip'
+                      ? options.actionIds?.slice(0, 1)
+                      : options.actionIds,
                 ...(e.target.value === 'static' ? { start: undefined, end: undefined } : {}),
               })
             }
@@ -377,6 +390,151 @@ export function GameExport({
           </select>
         </label>
         <small>{profileText[profile][1]}</small>
+        {profile !== 'static' && (
+          <details>
+            <summary>Actions · {options.actionIds?.length ?? 0} selected</summary>
+            <small>
+              {profile === 'clip'
+                ? 'Choose one standalone action or leave empty for the full take.'
+                : 'Leave empty to keep the legacy take. Each selection adds a named animation.'}
+            </small>
+            {(doc.timeline.actions ?? []).map((a) => (
+              <label key={a.id} className="gameCheck">
+                <input
+                  type="checkbox"
+                  checked={!!options.actionIds?.includes(a.id)}
+                  onChange={(e) => {
+                    const ids = (profile === 'clip' ? [] : (options.actionIds ?? [])).filter(
+                      (id) => id !== a.id,
+                    )
+                    if (e.target.checked) ids.push(a.id)
+                    patch({ actionIds: ids.length ? ids : undefined })
+                  }}
+                />
+                {a.name} · {a.bindings.length} bindings
+              </label>
+            ))}
+            <div className="row">
+              <button onClick={() => editActions(true)}>Edit game actions</button>
+              {profile !== 'clip' && !!doc.timeline.actions?.length && (
+                <button onClick={() => patch({ actionIds: doc.timeline.actions!.map((a) => a.id) })}>
+                  Include all
+                </button>
+              )}
+            </div>
+          </details>
+        )}
+        {author && <ActionEditor close={() => editActions(false)} />}
+        {profile !== 'clip' && (
+          <details>
+            <summary>Optimization &amp; limits</summary>
+            <label className="gameParam">
+              Policy
+              <select
+                aria-label="Policy"
+                value={optimization?.policy ?? ''}
+                onChange={(e) =>
+                  patch({
+                    optimization: e.target.value
+                      ? {
+                          ...optimization,
+                          policy: e.target.value as NonNullable<GameOptions['optimization']>['policy'],
+                          instancing: optimization?.instancing ?? 'auto',
+                        }
+                      : undefined,
+                  })
+                }
+              >
+                <option value="">Legacy</option>
+                <option value="balanced">Balanced</option>
+                <option value="low-draw">Low draw count</option>
+                <option value="low-memory">Low memory</option>
+              </select>
+            </label>
+            {optimization && (
+              <>
+                {detailed && (
+                  <label className="gameCheck">
+                    <input
+                      type="checkbox"
+                      checked={optimization.instancing === 'auto'}
+                      onChange={(e) =>
+                        patch({
+                          optimization: { ...optimization, instancing: e.target.checked ? 'auto' : 'off' },
+                        })
+                      }
+                    />
+                    Instance compatible solids
+                  </label>
+                )}
+                <small>
+                  Auto uses EXT_mesh_gpu_instancing when repeated geometry saves memory. Turn it off for
+                  readers without this extension. Limits are checked on encoded files.
+                </small>
+                <label className="gameParam">
+                  If over budget
+                  <select
+                    value={budgets.onExceeded}
+                    onChange={(e) =>
+                      patch({
+                        optimization: {
+                          ...optimization,
+                          budgets: { ...budgets, onExceeded: e.target.value as 'warn' | 'block' },
+                        },
+                      })
+                    }
+                  >
+                    <option value="warn">Warn</option>
+                    <option value="block">Block delivery</option>
+                  </select>
+                </label>
+                <Numeric
+                  label="Delivery bytes"
+                  min={1}
+                  max={536870912}
+                  value={budgets.deliveryBytes}
+                  step={1}
+                  empty="No limit"
+                  commit={(v) =>
+                    patch({ optimization: { ...optimization, budgets: { ...budgets, deliveryBytes: v } } })
+                  }
+                />
+                <label className="gameParam">
+                  Budget level
+                  <select
+                    value={budgetLevel}
+                    onChange={(e) => setLevel(e.target.value as typeof budgetLevel)}
+                  >
+                    {Object.entries(labels).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {(['modelDraws', 'triangles', 'geometryBytes'] as const).map((field, i) => (
+                  <Numeric
+                    key={field + budgetLevel}
+                    label={['Model draws', 'Triangles', 'Geometry bytes'][i]}
+                    min={1}
+                    max={536870912}
+                    value={current[field]}
+                    step={1}
+                    empty="No limit"
+                    commit={(v) =>
+                      patch({
+                        optimization: {
+                          ...optimization,
+                          budgets: { ...budgets, [budgetLevel]: { ...current, [field]: v } },
+                        },
+                      })
+                    }
+                  />
+                ))}
+              </>
+            )}
+          </details>
+        )}
         {detailed && profile !== 'bundle' && (
           <div className="row gameActions">
             Detail
