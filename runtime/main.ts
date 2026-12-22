@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { csv, summarize, type Reading } from './metrics'
 import { ActorControls } from './actors'
 import { attachPanel, crossfade, panelEvents, releaseManual, samplePanel } from './panel'
 import { collect, example, levels, type Files, type Level } from './files'
@@ -63,7 +64,8 @@ let request = 0,
   last = 0,
   frames = 0,
   previousStats = 0
-let benchmark: number[] | undefined
+let benchmark: Reading[] | undefined
+const saveTiming = button('timingCsv')
 let view: Viewport
 
 function notice(text: string, error = false) {
@@ -203,6 +205,7 @@ function finishBench() {
   exitBench = undefined
 }
 function start(value: boolean) {
+  if (!value && benchmark) resetMeasurement()
   if (value) {
     finishBench()
     releaseManual()
@@ -214,6 +217,7 @@ function start(value: boolean) {
 }
 
 function trigger(index: number, auto: boolean) {
+  if (benchmark) resetMeasurement()
   if (!active) return
   const next = active.list[index]
   active.live.restore()
@@ -393,29 +397,36 @@ async function load(make: (signal: AbortSignal) => Promise<Files>, level?: Level
 }
 
 function resetMeasurement() {
+  saveTiming.hidden = true
+  saveTiming.onclick = null
   benchmark = undefined
   measure.textContent = 'Measure playback'
   $('result').textContent = ''
 }
-function report(samples: number[]) {
-  const sorted = samples.slice(0).sort((a, b) => a - b)
-  const percentile = (p: number) => sorted[Math.floor((sorted.length - 1) * p)].toFixed(1)
-  const fps = (1000 * samples.length) / samples.reduce((a, b) => a + b, 0)
-  $('result').textContent =
-    canvas.width +
-    ' × ' +
-    canvas.height +
-    ' · ' +
-    fps.toFixed(1) +
-    ' fps · ' +
-    samples.length +
-    ' frames · Median ' +
-    percentile(0.5) +
-    ' ms · P95 ' +
-    percentile(0.95) +
-    ' ms · Load ' +
-    active!.loadMs.toFixed(0) +
-    ' ms'
+function report(samples: Reading[]) {
+  const { fps, frame, cpu, stalls, draws, triangles } = summarize(samples)
+  const ms = (n: number) => n.toFixed(1) + ' ms'
+  $('result').textContent = [
+    canvas.width + ' × ' + canvas.height,
+    fps.toFixed(1) + ' fps',
+    samples.length + ' frames',
+    'Median ' + ms(frame.median),
+    'P95 ' + ms(frame.p95),
+    'Peak ' + ms(frame.peak),
+    stalls + ' over 50 ms',
+    'CPU submit P95 ' + ms(cpu.p95),
+    'Median ' + count(draws.median) + ' calls',
+    count(triangles.median) + ' triangles',
+    'Load ' + ms(active!.loadMs),
+  ].join(' · ')
+  saveTiming.hidden = false
+  saveTiming.onclick = () => {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([csv(samples)], { type: 'text/csv;charset=utf-8' }))
+    link.download = 'Kinetic-playback.csv'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  }
   measure.textContent = 'Measure again'
 }
 
@@ -423,6 +434,7 @@ function invalidate() {
   if (!request && !document.hidden) request = requestAnimationFrame(render)
 }
 function render(now: number) {
+  const before = benchmark ? performance.now() : 0
   request = 0
   if (!active) return
   const { player, rig, radius } = active
@@ -485,7 +497,8 @@ function render(now: number) {
     previousStats = now
   }
   if (benchmark && delta > 0) {
-    benchmark.push(delta)
+    const { calls, triangles } = view.renderer.info.render
+    benchmark.push({ seconds: time, interval: delta, cpu: performance.now() - before, calls, triangles })
     if (benchmark.length >= 210) {
       report(benchmark.slice(30))
       benchmark = undefined
@@ -569,11 +582,13 @@ function events() {
     controls()
   }
   camera.onclick = () => {
+    if (benchmark) resetMeasurement()
     follow = !follow
     controls()
   }
   button('reset').onclick = () => fit()
   seek.oninput = () => {
+    if (benchmark) resetMeasurement()
     finishBench()
     releaseManual()
     time = Number(seek.value)
@@ -623,6 +638,7 @@ function events() {
   measure.onclick = () => {
     if (benchmark) resetMeasurement()
     else {
+      resetMeasurement()
       benchmark = []
       $('result').textContent = 'Warming up and sampling 180 frames…'
       measure.textContent = 'Cancel measurement'
@@ -638,6 +654,7 @@ function events() {
   document.addEventListener('visibilitychange', () => {
     last = previousStats = 0
     if (document.hidden) {
+      if (benchmark) resetMeasurement()
       cancelAnimationFrame(request)
       request = 0
     } else invalidate()

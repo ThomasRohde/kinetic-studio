@@ -1,5 +1,6 @@
 // Real browser test of the standalone Three.js application. Local files only.
 // OUT=<root> STATIC=<build> node scripts/production/player.mjs field field-bundle.zip field-hook.kinetic.clip.json
+import { playback } from './measure-player.mjs'
 import { chromium, expect } from '@playwright/test'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -7,6 +8,7 @@ import { resolve, relative } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const [title, ...args] = process.argv.slice(2)
+const measure = process.env.MEASURE === '1'
 const root = resolve(process.env.OUT || '.test/living'),
   base = resolve(process.env.STATIC || 'dist')
 const modelDir = resolve(root, 'models'),
@@ -85,65 +87,69 @@ try {
     if ((await get('camera').getAttribute('aria-pressed')) === 'false') await get('camera').click()
     await range('seek', t)
   }
-  await shot('camera')
-  if (rec.clips.length > 1) {
-    await expect(get('blend')).toBeChecked()
-    await select('take', '1')
-    await delay(420)
-    await pause()
-    await expect(get('time')).not.toHaveText('0.00')
-    await range('seek', Number(process.env.ALT || 1))
-    await shot('switched')
-    await select('take', '0')
-    await delay(360)
-    await pause()
-    await range('seek', t)
-  }
-  const who = title === 'field' ? 'maya' : title === 'operator' ? 'lin' : ''
-  if (who) {
-    await get('find').fill(who)
-    await get('find').press('Tab')
-    await expect(get('isolate')).toBeEnabled()
-    await get('frame').click()
-    await get('isolate').click()
-    await select('walk', who)
-    await range('move', 100)
-    await select('prop', { index: who === 'maya' ? 3 : 1 })
-    await shot('equipped')
-    await get('hide').click()
-    await get('show').click()
-    await range('move', 0)
-    await select('prop', { index: 0 })
-    await get('reset').click()
-    await select('drive', '0')
-    await expect(get('show')).toBeEnabled()
-    await get('frame').click()
-    if (title === 'field') await range('travel', 100)
-    await range('lever', 10)
-    await expect(get('response')).toContainText(title === 'field' ? 'Cable' : 'Stem')
-    const low = await get('response').innerText()
-    await shot('lower')
-    await range('lever', 95)
-    await expect(get('response')).not.toHaveText(low)
-    if (title === 'field') await range('travel', 40)
-    await shot('raise')
-    await get('hold').click()
-    await expect(get('show')).toBeDisabled()
-    await expect(get('machine')).toBeHidden()
-  }
-  if (await get('windPanel').isVisible()) {
-    await get('manual').check()
-    await range('wind', 0)
-    await shot('still')
-    await range('wind', 16)
-    await shot('breeze')
-  }
-  for (const key of ['medium', 'distant', 'collision', 'full']) {
-    const b = page.locator('[data-level="' + key + '"]')
-    if (!(await b.isEnabled()) || (await b.getAttribute('aria-pressed')) === 'true') continue
-    await b.click()
-    await expect(b).toHaveAttribute('aria-pressed', 'true', { timeout: 35000 })
-    await shot(key)
+  if (measure) {
+    await playback(page, title, root, t, rec, pause, range)
+  } else {
+    await shot('camera')
+    if (rec.clips.length > 1) {
+      await expect(get('blend')).toBeChecked()
+      await select('take', '1')
+      await delay(420)
+      await pause()
+      await expect(get('time')).not.toHaveText('0.00')
+      await range('seek', Number(process.env.ALT || 1))
+      await shot('switched')
+      await select('take', '0')
+      await delay(360)
+      await pause()
+      await range('seek', t)
+    }
+    const who = title === 'field' ? 'maya' : title === 'operator' ? 'lin' : ''
+    if (who) {
+      await get('find').fill(who)
+      await get('find').press('Tab')
+      await expect(get('isolate')).toBeEnabled()
+      await get('frame').click()
+      await get('isolate').click()
+      await select('walk', who)
+      await range('move', 100)
+      await select('prop', { index: who === 'maya' ? 3 : 1 })
+      await shot('equipped')
+      await get('hide').click()
+      await get('show').click()
+      await range('move', 0)
+      await select('prop', { index: 0 })
+      await get('reset').click()
+      await select('drive', '0')
+      await expect(get('show')).toBeEnabled()
+      await get('frame').click()
+      if (title === 'field') await range('travel', 100)
+      await range('lever', 10)
+      await expect(get('response')).toContainText(title === 'field' ? 'Cable' : 'Stem')
+      const low = await get('response').innerText()
+      await shot('lower')
+      await range('lever', 95)
+      await expect(get('response')).not.toHaveText(low)
+      if (title === 'field') await range('travel', 40)
+      await shot('raise')
+      await get('hold').click()
+      await expect(get('show')).toBeDisabled()
+      await expect(get('machine')).toBeHidden()
+    }
+    if (await get('windPanel').isVisible()) {
+      await get('manual').check()
+      await range('wind', 0)
+      await shot('still')
+      await range('wind', 16)
+      await shot('breeze')
+    }
+    for (const key of ['medium', 'distant', 'collision', 'full']) {
+      const b = page.locator('[data-level="' + key + '"]')
+      if (!(await b.isEnabled()) || (await b.getAttribute('aria-pressed')) === 'true') continue
+      await b.click()
+      await expect(b).toHaveAttribute('aria-pressed', 'true', { timeout: 35000 })
+      await shot(key)
+    }
   }
   expect(rec.network).toEqual([])
   expect(rec.errors).toEqual([])
@@ -158,6 +164,9 @@ try {
   await shot('fail').catch(() => {})
   throw e
 } finally {
-  await writeFile(resolve(root, 'logs', title + '-player.json'), JSON.stringify(rec, null, 2))
+  await writeFile(
+    resolve(root, 'logs', title + (measure ? '-player-measure.json' : '-player.json')),
+    JSON.stringify(rec, null, 2),
+  )
   await browser.close()
 }
