@@ -21,7 +21,7 @@ export class ContactMatte {
     void main() {
           #include <morphinstance_vertex>
     #include <skinbase_vertex>
-    
+
     #include <begin_vertex>
     #include <morphtarget_vertex>
     #include <skinning_vertex>

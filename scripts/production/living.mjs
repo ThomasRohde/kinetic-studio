@@ -129,7 +129,13 @@ try {
   const picking = page.waitForEvent('filechooser')
   await choose(page, 'File and projects', 'Import project file')
   await (await picking).setFiles(project)
-  await button(page, doc.name).waitFor()
+  await page
+    .locator('.toast.error')
+    .or(button(page, doc.name.replace(/\s+/g, ' ')))
+    .first()
+    .waitFor()
+  if (await page.locator('.toast.error').isVisible())
+    throw Error('Rejected ' + (await page.locator('.toast.error').innerText()))
   await page.locator('.saveState.saved').waitFor()
   rec.open = await get()
   expect(rec.open.nodes).toBe(doc.nodes.length)
@@ -137,7 +143,132 @@ try {
   const at = Number(process.env.AT ?? Math.min(14, doc.timeline.duration))
   await seek(at)
   for (const id of jobs) {
-    if (id === 'still') {
+    if (id === 'light') {
+      const width = Number(process.env.WIDTH ?? 880)
+      const times = (process.env.TIMES ?? String(at)).split(',').map(Number)
+      let { lighting, climate } = doc
+      for (const [name, patch, mist] of [
+        ['standard', {}, climate.mist],
+        [
+          'without',
+          { shadows: false, rendering: { ...lighting.rendering, occlusion: 0, contactShadows: 0 } },
+          climate.mist,
+        ],
+        [
+          'clear',
+          {
+            envIntensity: 0.34,
+            intensity: 1.55,
+            azimuth: 119,
+            elevation: 44,
+            rendering: { quality: 'high', occlusion: 0.86, contactShadows: 0.78 },
+          },
+          0.134,
+        ],
+        [
+          'angle',
+          {
+            envIntensity: 0.25,
+            intensity: 1.45,
+            azimuth: 22,
+            elevation: 29,
+            rendering: { quality: 'high', occlusion: 0.86, contactShadows: 0.78 },
+          },
+          0.134,
+        ],
+      ]) {
+        if (name !== 'standard')
+          await edit('Lighting test ' + name, [
+            { op: 'lighting', patch: { ...lighting, ...patch } },
+            { op: 'climate', climate: { ...climate, mist } },
+          ])
+        for (const t of times)
+          await capture('lighting-' + name + '-' + t, {
+            width,
+            height: Math.round((width * 9) / 16),
+            time: t,
+          })
+        console.log('Lighting', name)
+      }
+    } else if (id === 'frames' || id === 'panels' || id === 'cuts') {
+      const samples =
+        id === 'panels'
+          ? (doc.shots ?? []).map((s) => (s.start + s.end) / 2)
+          : id === 'cuts'
+            ? (doc.shots ?? []).flatMap((s) => [s.start, s.end - 1 / 24])
+            : (process.env.TIMES ?? String(at)).split(',').map(Number)
+      const batch = Number(process.env.SHEET ?? 3)
+      const camera = process.env.MARK
+        ? doc.bookmarks.find((b) => b.id === process.env.MARK).camera
+        : undefined
+      for (let i = 0; i < samples.length; i += batch) {
+        const width = Number(process.env.WIDTH ?? 512)
+        const times = samples.slice(i, i + batch)
+        let name = (process.env.LABEL ?? id) + (i ? '-' + (i / batch + 1) : '')
+        await capture(name, {
+          camera,
+          width,
+          height: Math.round((width * 9) / 16),
+          columns: Math.min(Number(process.env.COLS ?? 3), times.length),
+          times,
+          labels: process.env.LABELS !== '0',
+        })
+        console.log('Frame strip:', name, times.join(' '))
+      }
+    } else if (id === 'crew') {
+      const lift = doc.nodes.find((o) => o.id === 'lift')
+      const replace = (hoistTime) =>
+        edit('Retime hoist to ' + hoistTime + 's', [
+          {
+            op: 'update',
+            id: lift.id,
+            patch: { living: { ...lift.living, options: { ...lift.living.options, hoistTime } } },
+          },
+        ])
+      rec.retime = []
+      for (const hoistTime of [14, 12, 14]) {
+        if (rec.retime.length) await replace(hoistTime)
+        const transfer = []
+        for (const t of [11, 14, 17 + hoistTime, 22.3 + hoistTime]) {
+          const state = await api('scene_inspect', {
+            detail: 'living',
+            ids: ['omar', 'ivar', 'maya', 'lift'],
+            time: t,
+          })
+          transfer.push({
+            t,
+            items: state.items.map((i) => ({
+              id: i.id,
+              contacts: i.pose?.contacts,
+              pose: i.id === 'lift' ? i.pose : undefined,
+            })),
+          })
+        }
+        const study = { hoistTime, transfer }
+        rec.retime.push(study)
+        if (rec.retime.length < 3)
+          for (const id of ['omar', 'maya', 'ivar']) {
+            const range = (
+              await api('scene_inspect', { detail: 'living', ids: [id], time: 0, end: 42, hz: 60 })
+            ).items[0].range
+            console.log(id, range.worstMm, range.worstAngle)
+            study[id] = range
+          }
+      }
+      expect(rec.retime[2].transfer).toEqual(rec.retime[0].transfer)
+      await capture('change-hands', {
+        camera: doc.bookmarks.find((b) => b.id === 'handoff').camera,
+        times: [11 - 1 / 24, 11, 11 + 1 / 24, 14 - 1 / 24, 14, 14 + 1 / 24],
+        columns: 3,
+        width: 512,
+        height: 288,
+        labels: true,
+        fixedFrame: true,
+      })
+    } else if (id === 'editor') {
+      await delay(600)
+      await shot('editor-' + at)
+    } else if (id === 'still') {
       await shot('reopened')
       await render(
         'still',
@@ -146,13 +277,62 @@ try {
         'stills',
         title + '-at-' + at + '.png',
       )
-      await capture('sheet', {
-        width: 480,
-        height: 270,
-        columns: 3,
-        times: (doc.shots ?? []).slice(0, 12).map((s) => (s.start + s.end) / 2),
-        labels: true,
+      const samples = (doc.shots ?? []).map((s) => (s.start + s.end) / 2)
+      const batch = Number(process.env.SHEET ?? (title === 'herd' ? 6 : 12))
+      for (let i = 0; i < samples.length; i += batch)
+        await capture('sheet' + (i ? '-' + (i / batch + 1) : ''), {
+          width: 480,
+          height: 270,
+          columns: 3,
+          times: samples.slice(i, i + batch),
+          labels: true,
+        })
+    } else if (id === 'fabric') {
+      const events = (rec.fabric = [])
+      const control = async (action, options = {}) => {
+        const reply = await api('simulation_control', { action, ...stamp, ...options })
+        const r = reply.fabric
+        if (action !== 'inspect' || r?.state !== 'running')
+          events.push({ action, revision: reply.revision, ...r })
+        if (reply.revision !== undefined) stamp.revision = reply.revision
+        return r
+      }
+      const simulate = async () => {
+        const { previewId } = await control('fabric', { ids: ['lin'] })
+        for (let i = 0; i < 620; i++) {
+          const r = await control('inspect', { previewId })
+          if (r.state === 'failed') throw Error(r.error)
+          if (r.state === 'review') {
+            console.log(r.review)
+            return previewId
+          }
+          await delay(165)
+        }
+        throw Error('Timed out waiting for review.')
+      }
+      const first = await control('fabric', { ids: ['lin'] })
+      expect((await control('cancel', { previewId: first.previewId })).state).toBe('cancelled')
+      const stale = await simulate()
+      const a = doc.nodes.find((o) => o.id === 'lin')
+      await edit('Change name', [{ op: 'update', id: 'lin', patch: { name: a.name + ' · stale' } }])
+      expect((await control('inspect', { previewId: stale })).state).toBe('stale')
+      const refused = await page.webmcp.callTool('simulation_control', {
+        ...stamp,
+        action: 'bake',
+        previewId: stale,
       })
+      expect(refused.ok).toBe(false)
+      rec.refused = refused
+      await control('discard', { previewId: stale })
+      await edit('Restore name', [{ op: 'update', id: 'lin', patch: { name: a.name } }])
+      const fresh = await simulate()
+      expect((await control('bake', { previewId: fresh })).state).toBe('baked')
+      expect(events.filter((e) => e.review).at(-1).review.checksum).toBe(
+        events.find((e) => e.review).review.checksum,
+      )
+      await page.locator('.saveState.saved').waitFor()
+      rec.baked = await api('scene_inspect', { detail: 'living', ids: ['lin'], time: at })
+      await shot('baked')
     } else if (id === 'study') {
       const a = doc.nodes.find((o) => o.id === 'lin').living,
         m = doc.nodes.find((o) => o.id === 'wheel').living

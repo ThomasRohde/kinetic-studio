@@ -39,6 +39,22 @@ export function livingContact(m: T.Material) {
     prior = m.customProgramCacheKey()
   m.onBeforeCompile = function (shader, renderer) {
     original.call(this, shader, renderer)
+    // The broad studio environment otherwise gives the ground under a
+    // dense canopy as much sky energy as an open clearing.
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <shadowmap_pars_fragment>',
+        '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+      float skyAccess = getShadowMask();
+      reflectedLight.indirectDiffuse *= mix(.74,1.,skyAccess);
+      reflectedLight.indirectSpecular *= mix(.66,1.,skyAccess);
+    `,
+      )
+    featherKey(shader, renderer)
     if (contactVariant(m)) applyContact(shader, renderer)
   }
   m.customProgramCacheKey = () => prior + (contactVariant(m) ? '.body-contact' : '.body')
@@ -50,6 +66,16 @@ export function enableContact(m: T.Material) {
   }
 }
 
+export function featherKey(shader: T.WebGLProgramParametersWithUniforms, renderer: T.WebGLRenderer) {
+  if (renderer.shadowMap.type !== T.PCFShadowMap) return
+  // Feather the orthographic map border in light coordinates. Only the
+  // directional PCF overload uses this kernel in the studio.
+  const patch = T.ShaderChunk.shadowmap_pars_fragment.replace(
+    'return mix( 1.0, shadow, shadowIntensity );',
+    'vec2 d = abs(shadowCoord.xy - 0.5); return mix( 1.0, shadow, shadowIntensity * (1.0 - smoothstep(.33, .495, max(d.x,d.y))) );',
+  )
+  shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', patch)
+}
 export function applyContact(shader: T.WebGLProgramParametersWithUniforms, renderer: T.WebGLRenderer) {
   const state = receiver(renderer)
   shader.uniforms.uContactField = state.image

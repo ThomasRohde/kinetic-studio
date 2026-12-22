@@ -575,6 +575,7 @@ export function Dialogs() {
       return <SelectionSets />
     case 'inspection':
       return tool('Inspect model', <Inspection />)
+    case 'weather':
     case 'world':
     case 'models':
       return tool('Living Worlds', <LivingWorlds />)

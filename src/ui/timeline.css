@@ -367,3 +367,96 @@
     display: none;
   }
 }
+
+.liveTrack {
+  --cast-color: #5ac8b5;
+}
+.liveTrack.lens {
+  --cast-color: #8ebdf5;
+}
+.liveTrack.strip {
+  --cast-color: #c3a2f9;
+}
+.liveTrack.weather {
+  --cast-color: #89c8db;
+}
+.liveTrack.machine {
+  --cast-color: #deb77b;
+}
+.liveTrack .trackName small {
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liveTrack.strip .trackName {
+  padding-left: 26px;
+}
+.liveBand {
+  touch-action: none;
+}
+.liveBand .baseBand,
+.liveInterval,
+.liveClip {
+  position: absolute;
+  top: 4px;
+  height: 19px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--cast-color) 12%, transparent);
+}
+.liveBand .baseBand {
+  border-inline: 2px solid color-mix(in srgb, var(--cast-color) 45%, transparent);
+  pointer-events: none;
+}
+.liveBand .liveInterval,
+.liveBand .liveClip {
+  background: color-mix(in srgb, var(--cast-color) 22%, #171c24);
+  color: var(--cast-color);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 4px;
+  min-width: 0;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: inset 2px 0 var(--cast-color);
+  text-indent: 1px;
+}
+.liveInterval:nth-child(odd) {
+  filter: brightness(0.91);
+}
+.liveBand .liveClip {
+  cursor: grab;
+  touch-action: none;
+}
+.liveBand .liveClip:active {
+  cursor: grabbing;
+}
+.liveBand .liveCue {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  width: 9px;
+  height: 20px;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+.liveCue::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 4px;
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--cast-color);
+  box-shadow: 0 0 2px #15181a;
+}
+.liveBand button:hover,
+.liveBand button:focus-visible {
+  background: #375868;
+  color: #fff;
+  z-index: 2;
+}

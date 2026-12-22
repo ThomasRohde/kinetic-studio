@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { applyContact, contactVariant } from './lighting/receiver'
+import { applyContact, featherKey, contactVariant } from './lighting/receiver'
 import type { Lighting } from '../core/schema'
 
 /** PBR is still driven by the document's color, roughness and metalness.
@@ -68,6 +68,7 @@ export function machined<TMaterial extends T.MeshStandardMaterial>(surface: TMat
       reflectedLight.indirectSpecular*=mix(1.,.52+glint*.93,face);
     `,
       )
+    featherKey(shader, renderer)
     if (contactVariant(surface)) applyContact(shader, renderer)
   }
   surface.customProgramCacheKey = () =>

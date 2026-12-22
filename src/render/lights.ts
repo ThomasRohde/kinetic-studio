@@ -182,6 +182,7 @@ export class LightStage {
     this.radius = r
     this.context.copy(center)
     this.focusWidth = 0
+    this.renderer.shadowMap.type = this.fallback ? T.PCFShadowMap : T.VSMShadowMap
     if (this.settings?.quality !== light.rendering?.quality) this.failedGate = ''
     this.settings = light.rendering
     this.key.shadow.bias = -0.00015
@@ -259,13 +260,14 @@ export class LightStage {
    * do not swim across grass, sleeves or mechanical edges. */
   focus(view: Camera) {
     if (!this.key.castShadow) return
+    this.renderer.shadowMap.type = T.PCFShadowMap
     const target = new T.Vector3(...view.target)
     const range = target.distanceTo(new T.Vector3(...view.position))
     const span = 2 * range * Math.tan((view.fov * Math.PI) / 360)
     const r = this.radius,
       shadow = this.key.shadow,
       cam = shadow.camera
-    const width = Math.min(r * 2.8, Math.max(6200, Math.ceil((span * 4.25) / 2000) * 2000))
+    const width = Math.min(r * 2.8, Math.max(9400, Math.ceil((span * 5.2) / 4000) * 4000))
     const pitch = width / shadow.mapSize.x
     const z = this.direction.clone().normalize()
     const x = new T.Vector3().crossVectors(cam.up, z).normalize()
@@ -280,8 +282,8 @@ export class LightStage {
     this.focusWidth = width
     this.key.target.position.copy(target)
     this.key.position.copy(this.direction).add(target)
-    shadow.normalBias = pitch * 0.36
-    shadow.bias = (-0.27 * pitch) / (cam.far - cam.near)
+    shadow.normalBias = pitch * 0.44
+    shadow.bias = (-0.43 * pitch) / (cam.far - cam.near)
     shadow.radius = shadow.mapSize.x >= 2048 ? 1.55 : 1.15
     cam.right = cam.top = width / 2
     cam.left = cam.bottom = -width / 2
@@ -324,7 +326,16 @@ export class LightStage {
         const gate = report.fieldWidth + 'x' + report.fieldHeight
         if (report.fieldWidth && gate !== this.failedGate) {
           this.field ??= new SurfaceContacts(this.renderer)
-          if (!this.field.write(this.scene, camera, this.key, { radius, occlusion, contact }, report)) {
+          if (
+            !this.field.write(
+              this.scene,
+              camera,
+              this.key,
+              { radius, occlusion, contact },
+              report,
+              !!this.focusWidth,
+            )
+          ) {
             this.failedGate = gate
           }
         }

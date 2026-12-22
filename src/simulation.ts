@@ -1,3 +1,4 @@
+import { FabricJobs } from './living/fabricJob'
 import { z } from 'zod'
 import { idSchema, SceneError, type SceneDocument, type SceneStore, type EditOptions } from './core'
 import { invalid } from './core/errors'
@@ -7,7 +8,7 @@ import { MAX_STEPS } from './physics/schema'
 import type { TimelineState } from './agent'
 
 export const simulationFields = {
-  action: z.enum(['run', 'step', 'inspect', 'reset', 'cancel', 'bake', 'discard', 'overlay']),
+  action: z.enum(['run', 'step', 'inspect', 'reset', 'cancel', 'bake', 'discard', 'overlay', 'fabric']),
   steps: z.int().min(1).max(MAX_STEPS).optional(),
   play: z.boolean().optional(),
   visible: z.boolean().optional(),
@@ -38,6 +39,7 @@ function page<T>(items: T[], { offset = 0, limit = 12 }: Partial<SimRequest>) {
 /** A run belongs to an immutable initial state. The uncommitted recording
  * can be scrubbed and inspected without becoming part of undo or autosave. */
 export class Simulation {
+  readonly fabric: FabricJobs
   readonly client = new PhysicsClient()
   result?: SimulationResult
   previewId?: string
@@ -53,10 +55,12 @@ export class Simulation {
     private solid: SolidLookup,
     private notify: () => void,
   ) {
+    this.fabric = new FabricJobs(store, notify)
     let previous = store.getSnapshot()
     this.unsub = store.subscribe(() => {
       const next = store.getSnapshot()
       if (previous === next) return
+      this.fabric.observe()
       if (previous.id !== next.id || !next.physics?.enabled) {
         this.view.showColliders = false
         this.view.selectedColliders = false
@@ -105,6 +109,7 @@ export class Simulation {
   dispose() {
     this.unsub()
     this.cancel()
+    this.fabric.dispose()
     this.client.dispose()
     this.clear()
   }
@@ -124,6 +129,7 @@ export class Simulation {
             : recording
               ? 'baked'
               : 'initial',
+      fabric: this.fabric.inspect(),
       previewId: this.previewId,
       progress: this.progress,
       visible: this.view.showColliders,
@@ -233,6 +239,17 @@ export class Simulation {
       (opts.expectedRevision !== undefined && opts.expectedRevision !== doc.revision)
     )
       throw new SceneError('stale', 'The project changed. Inspect it again before continuing.')
+    if (q.action === 'fabric') {
+      if (this.busy) throw new SceneError('conflict', 'Finish the rigid simulation first.')
+      this.fabric.start(q.ids)
+      return this.inspect()
+    }
+    if (q.previewId?.startsWith('fabric-')) {
+      await this.fabric.control(q.action, q.previewId, opts)
+      return this.inspect()
+    }
+    if (this.fabric.running && (q.action === 'run' || q.action === 'step'))
+      throw new SceneError('conflict', 'Finish or cancel the fabric simulation first.')
     if (q.ids?.some((id) => !doc.physics?.bodies.some((b) => b.targetId === id)))
       invalid('Inspect bodies by their target IDs.')
     switch (q.action) {

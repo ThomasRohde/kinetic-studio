@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Footprints, maxContacts } from './footprint'
 import { geometryFragment, geometryVertex, traceFragment, traceVertex } from './contactShader'
 import { enableContact, receiver } from './receiver'
 import { contactMesh } from './transparency'
@@ -35,7 +36,12 @@ export class SurfaceContacts {
     vertexShader: geometryVertex,
     fragmentShader: geometryFragment,
   })
+  private feet = new Footprints()
+  private includeFeet = false
   private uniforms = {
+    contactCount: { value: 0 },
+    soleCenters: { value: this.feet.sites },
+    viewUp: { value: this.feet.vertical },
     surfaces: { value: this.surface.texture },
     referenceDepth: this.reference,
     fieldSize: { value: this.size },
@@ -48,7 +54,10 @@ export class SurfaceContacts {
   }
   private trace(high: boolean) {
     return new T.ShaderMaterial({
-      defines: high ? { DIRECTIONS: 9, STEPS: 5, RAY_STEPS: 14 } : { DIRECTIONS: 6, STEPS: 3, RAY_STEPS: 8 },
+      defines: {
+        MAX_CONTACTS: maxContacts,
+        ...(high ? { DIRECTIONS: 9, STEPS: 5, RAY_STEPS: 14 } : { DIRECTIONS: 6, STEPS: 3, RAY_STEPS: 8 }),
+      },
       uniforms: this.uniforms,
       vertexShader: traceVertex,
       fragmentShader: traceFragment,
@@ -71,6 +80,7 @@ export class SurfaceContacts {
   }
 
   private prepare = (o: T.Object3D) => {
+    if (this.includeFeet) this.feet.collect(o)
     if (o instanceof T.Mesh && contactMesh(o)) {
       if (Array.isArray(o.material)) o.material.forEach(enableContact)
       else enableContact(o.material)
@@ -94,6 +104,7 @@ export class SurfaceContacts {
     key: T.DirectionalLight,
     { radius, occlusion, contact }: Strengths,
     { fieldWidth: w, fieldHeight: h, effective }: QualityReport,
+    living = false,
   ) {
     const r = this.renderer
     const recv = receiver(r)
@@ -119,7 +130,10 @@ export class SurfaceContacts {
     const sort = r.sortObjects
     const previous = r.getRenderTarget()
     try {
+      this.includeFeet = living && occlusion > 0
+      if (this.includeFeet) this.feet.begin(camera, h)
       scene.traverseVisible(this.prepare)
+      this.uniforms.contactCount.value = this.includeFeet ? this.feet.finish() : 0
       if (!this.bind(this.surface)) return false
       scene.background = this.cleared
       scene.overrideMaterial = this.override

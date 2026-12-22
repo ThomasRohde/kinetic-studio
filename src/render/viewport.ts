@@ -75,6 +75,7 @@ export class Viewport {
   private readonly photographer: Photographer
   private readonly thumbnails: Photographer
   readonly edit: Editing
+  onJoint?: (id: string, bone: string) => void
   onError: (e: unknown) => void = console.error
   readonly scene = new T.Scene()
   readonly renderer: T.WebGLRenderer
@@ -92,7 +93,26 @@ export class Viewport {
   private last = performance.now()
   private budget = new PlaybackBudget()
   private fence?: PreviewFence
+  private readonly measure = new URLSearchParams(location.search).get('measure') === '1'
   private previewLevel = 0
+  private preference: 'full' | 'auto' | 'economy' =
+    new URLSearchParams(location.search).get('preview') === 'full'
+      ? 'full'
+      : new URLSearchParams(location.search).get('preview') === 'economy'
+        ? 'economy'
+        : 'auto'
+  get preview() {
+    return this.preference
+  }
+  get previewScale() {
+    return [100, 75, 50, 33][this.previewLevel]
+  }
+  setPreview(preview: typeof this.preference) {
+    this.preference = preview
+    this.budget = new PlaybackBudget()
+    this.fence?.reset()
+    this.invalidate()
+  }
   private time: TimelineState = { playing: false, time: 0, speed: 1 }
   private listeners = new Set<() => void>()
   private unsubscribe: () => void
@@ -130,7 +150,18 @@ export class Viewport {
     this.resize = new ResizeObserver(this.resizeToCanvas)
     this.resize.observe(canvas)
     this.resizeToCanvas()
+    if (this.measure) document.addEventListener('kinetic-inventory', this.reportInventory)
     r.setAnimationLoop(this.tick)
+  }
+  private disposed = false
+  private reportInventory = async () => {
+    const { viewportInventory } = await import('../living/nature/inventory')
+    if (!this.disposed)
+      document.dispatchEvent(
+        new CustomEvent('kinetic-counts', {
+          detail: viewportInventory(this.model.root, this.rig.camera, this.model.cast, this.time.time),
+        }),
+      )
   }
   invalidate = () => {
     this.dirty = true
@@ -206,18 +237,23 @@ export class Viewport {
       this.time = { ...this.time, ...playbackAt(next, doc.timeline) }
       this.emit()
       const sample = this.sample()
-      if (movingParts(sample, this.time.explode) || (this.cameraPreview && directedCamera(sample)))
+      if (
+        this.model.cast.size > 0 ||
+        movingParts(sample, this.time.explode) ||
+        (this.cameraPreview && directedCamera(sample))
+      )
         this.dirty = true
     }
     if (this.dirty) {
       const active = this.time.playing && !document.hidden
       if (!active) this.fence?.reset()
       if (this.fence && !this.fence.ready(now)) return
-      this.previewLevel = this.budget.sample(
-        this.fence?.elapsed(now, dt) ?? dt,
-        this.time.playing,
-        !document.hidden,
-      )
+      this.previewLevel =
+        this.preference === 'full'
+          ? 0
+          : this.preference === 'economy' && active
+            ? 2
+            : this.budget.sample(this.fence?.elapsed(now, dt) ?? dt, this.time.playing, !document.hidden)
       const ratio = Math.min(2, window.devicePixelRatio) * [1, 0.75, 0.5, 1 / 3][this.previewLevel]
       this.renderer.transmissionResolutionScale = this.previewLevel >= 3 ? 0.5 : 1
       if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio)
@@ -232,7 +268,7 @@ export class Viewport {
     if (doc.timeline.duration < this.time.time) this.control({ time: doc.timeline.duration })
     const timeChanged = this.lastTime !== this.time.time
     const changed =
-      (timeChanged && (this.model.cast.size > 0 || movingParts(doc, this.time.explode))) ||
+      (timeChanged && movingParts(doc, this.time.explode)) ||
       this.lastDoc?.climate !== doc.climate ||
       this.lastGeneration !== this.model.generation ||
       this.lastDoc?.nodes !== doc.nodes ||
@@ -249,14 +285,22 @@ export class Viewport {
       this.lastFrame.camera = cameraAt(doc, this.time.time)
     const frame = this.lastFrame
     if (dirty) this.model.pose(frame.transforms, this.edit.dragging)
-    if (this.model.cast.size && (dirty || this.lastDoc?.camera !== doc.camera || this.rig.interacting))
+    const updateCast =
+      this.model.cast.size > 0 &&
+      (dirty || timeChanged || this.lastDoc?.camera !== doc.camera || this.rig.interacting)
+    if (updateCast)
       this.model.seekLiving(doc, this.time.time, (this.cameraPreview ? frame.camera : doc.camera).position)
     if (this.lastDoc?.climate !== doc.climate || this.lastDoc?.lighting !== doc.lighting)
       atmosphere(this.scene, doc.climate, doc.lighting.background)
     this.lastTime = this.time.time
     this.wasEditing = this.edit.manipulating
     this.lastGeneration = this.model.generation
-    if (dirty || this.lastDoc?.lighting !== doc.lighting || this.lastShading !== this.edit.shading)
+    if (
+      dirty ||
+      updateCast ||
+      this.lastDoc?.lighting !== doc.lighting ||
+      this.lastShading !== this.edit.shading
+    )
       this.renderer.shadowMap.needsUpdate = true
     this.lastShading = this.edit.shading
     this.collisions(doc, frame)
@@ -281,6 +325,25 @@ export class Viewport {
     this.lastDoc = doc
     this.edit.render()
     this.dirty = false
+    if (this.measure) {
+      const { geometries, textures } = this.renderer.info.memory
+      document.dispatchEvent(
+        new CustomEvent('kinetic-frame', {
+          detail: {
+            time: this.time.time,
+            playing: this.time.playing,
+            revision: doc.revision,
+            level: this.previewLevel,
+            generation: this.model.generation,
+            cast: this.model.cast.size,
+            geometries,
+            textures,
+            width: this.canvas.width,
+            height: this.canvas.height,
+          },
+        }),
+      )
+    }
   }
   viewState = () => {
     const d = this.sample()
@@ -335,6 +398,8 @@ export class Viewport {
     return (await camera.take(plan, d, signal, false, timeline.explode, options?.quality)).image
   }
   dispose() {
+    this.disposed = true
+    if (this.measure) document.removeEventListener('kinetic-inventory', this.reportInventory)
     this.photographer.dispose()
     this.thumbnails.dispose()
     this.renderer.setAnimationLoop(null)

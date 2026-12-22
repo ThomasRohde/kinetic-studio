@@ -302,10 +302,18 @@ export class Editing {
     model.root.traverseVisible((o) => {
       if (o instanceof T.Mesh) meshes.push(o)
     })
-    const hit = this.ray.intersectObjects(meshes, false)[0]
+    const hits = this.ray.intersectObjects(meshes, false)
+    const marker =
+      this.tool !== 'pin' ? hits.find((h) => typeof h.object.userData.bone === 'string') : undefined
+    const hit = marker ?? hits[0]
     let o: T.Object3D | null = hit?.object ?? null
     while (o && !o.userData.kineticId) o = o.parent
     const id = o?.userData.kineticId as string | undefined
+    if (id && marker && model.cast.has(id)) {
+      store.select([id])
+      this.view.onJoint?.(id, marker.object.userData.bone)
+      return
+    }
     if (this.tool === 'pin') {
       const origin = id && model.parts.get(id)?.origin
       if (!id || !origin || !hit?.face) {
@@ -423,7 +431,13 @@ export class Editing {
       })
     }
     if (this.shading === 'studio')
-      this.batches.paint(scene, model.root, model.generation, () => this.view.lights.render(rig.camera))
+      this.batches.paint(
+        scene,
+        model.root,
+        model.generation,
+        () => this.view.lights.render(rig.camera),
+        model.cast.values(),
+      )
     else renderer.render(scene, rig.camera)
     if (this.shading !== 'studio')
       model.root.traverseVisible((o) => {

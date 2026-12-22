@@ -481,7 +481,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'simulation_control',
-    'Run, inspect, reset or bake rigid physics. See studio_describe physics.',
+    'Rigid physics or cloth jobs. See physics and living.',
     false,
     z.strictObject({ ...target, ...simulationFields }),
     (args, signal) =>

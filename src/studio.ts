@@ -53,6 +53,7 @@ export type Sheet =
   | 'sets'
   | 'world'
   | 'models'
+  | 'weather'
   | 'surfaces'
   | 'lab'
 export type InspectorTab = 'object' | 'motion' | 'physics' | 'sound' | 'scene'
@@ -135,6 +136,7 @@ export class Studio {
   sheet?: Sheet
   sheetSelection: SceneNode[] = []
   tab: InspectorTab = 'scene'
+  joint?: { id: string; bone: string; pick: number }
   motionId?: string
   activity = false
   presenting = false
@@ -184,10 +186,16 @@ export class Studio {
     this.view.sample = this.simulation.scene
     this.view.onTransport = this.sound.transport
     this.view.soundClock = this.sound.sampleFrame
+    this.view.onJoint = (id, bone) => {
+      this.joint = { id, bone, pick: (this.joint?.pick ?? 0) + 1 }
+      this.inspect('object')
+    }
     this.view.onError = (e) => this.message(errorMessage(e), true)
     let previous = this.doc
     this.store.subscribe(() => {
       if (previous !== this.doc) {
+        if (this.joint && (previous.id !== this.doc.id || !this.doc.selection.includes(this.joint.id)))
+          this.joint = undefined
         this.production.jobs.invalidate()
         // A competing edit can win while a replacement is staging geometry.
         // Its autosave must survive even if the project switch then fails.

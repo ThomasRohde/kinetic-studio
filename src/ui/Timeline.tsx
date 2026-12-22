@@ -1,3 +1,5 @@
+import { LivingLane } from './LivingLane'
+import { livingRows } from '../living/schedule'
 import { resolvedMaterial } from '../core/materials'
 import { memo, useMemo, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import {
@@ -340,7 +342,12 @@ export function Timeline({ collapse }: { collapse: () => void }) {
     if (list.current) list.current.scrollTop = 0
     scroll(0)
   }, [only, s.doc.id])
-  const count = rows.length + recorded.length
+  const actorRows = useMemo(
+    () => livingRows(s.doc, only),
+    [s.doc.nodes, s.doc.assets, s.doc.shots, s.doc.climate, s.doc.timeline, s.doc.selection, only],
+  )
+  const seek = useSeek()
+  const count = rows.length + recorded.length + actorRows.length
   const windowed = count > 60
   const top = offset - 27 - (s.doc.sound?.sources.length ? 28 : 0)
   const first = windowed ? Math.max(0, Math.min(count - 1, Math.floor(top / 28) - 6)) : 0
@@ -407,77 +414,85 @@ export function Timeline({ collapse }: { collapse: () => void }) {
         <div className="trackRows" style={{ minHeight: '100%' }}>
           <div className="trackHeader">
             <button aria-pressed={only} onClick={() => filter(!only)}>
-              {only ? 'Selection' : 'All tracks'} · {rows.length + recorded.length}
+              {only ? 'Selection' : 'All tracks'} · {count}
               <ChevronDown />
             </button>
             <Ruler />
           </div>
           <SoundLane only={only} />
           {first > 0 && <div aria-hidden style={{ height: first * 28 }} />}
+          {actorRows.slice(first, end).map((row) => (
+            <LivingLane key={'actor-' + row.id + '-' + row.strip} row={row} seek={seek} />
+          ))}
           {recording &&
-            recorded.slice(first, end).map((t) => (
-              <div
-                key={'physics-' + t.targetId}
-                className={'trackRow physicsTrack' + (s.doc.selection.includes(t.targetId) ? ' current' : '')}
-                style={{ '--trace': colors.get(t.targetId) ?? '#e6b365' } as React.CSSProperties}
-              >
-                <div className="trackName">
-                  <button
-                    onClick={() => {
-                      s.select(t.targetId)
-                      s.inspect('physics')
-                    }}
-                  >
-                    <Activity />
-                    <span>{name.get(t.targetId)}</span>
-                    <small>{s.simulation.previewing ? 'Preview' : 'Baked'}</small>
-                  </button>
+            recorded
+              .slice(Math.max(0, first - actorRows.length), Math.max(0, end - actorRows.length))
+              .map((t) => (
+                <div
+                  key={'physics-' + t.targetId}
+                  className={
+                    'trackRow physicsTrack' + (s.doc.selection.includes(t.targetId) ? ' current' : '')
+                  }
+                  style={{ '--trace': colors.get(t.targetId) ?? '#e6b365' } as React.CSSProperties}
+                >
+                  <div className="trackName">
+                    <button
+                      onClick={() => {
+                        s.select(t.targetId)
+                        s.inspect('physics')
+                      }}
+                    >
+                      <Activity />
+                      <span>{name.get(t.targetId)}</span>
+                      <small>{s.simulation.previewing ? 'Preview' : 'Baked'}</small>
+                    </button>
+                  </div>
+                  <SampleLane values={t.values} hz={recording.hz} duration={s.doc.timeline.duration} />
                 </div>
-                <SampleLane values={t.values} hz={recording.hz} duration={s.doc.timeline.duration} />
-              </div>
-            ))}
-          {rows.slice(Math.max(0, first - recorded.length), Math.max(0, end - recorded.length)).map((m) => {
-            const Icon = motions[m.kind]
-            return (
-              <div
-                key={m.id}
-                className={
-                  'trackRow' + (!m.enabled ? ' muted' : '') + (m.id === s.motionId ? ' current' : '')
-                }
-              >
-                <div className="trackName">
-                  <button onClick={() => s.selectMotion(m.id)}>
-                    <Icon />
-                    <span>{name.get(m.targetId) ?? 'Camera'}</span>
-                    <small>
-                      {m.kind === 'keys'
-                        ? humanize(m.property) + ' ' + (m.axis?.toUpperCase() ?? 'XYZ')
-                        : motionNames[m.kind]}
-                    </small>
-                  </button>
-                  <IconButton
-                    label={m.enabled ? 'Disable track' : 'Enable track'}
-                    icon={m.enabled ? Eye : EyeOff}
-                    onClick={() => s.motion({ ...m, enabled: !m.enabled })}
-                  />
-                </div>
-                <KeyLane motion={m} duration={duration} fps={s.doc.timeline.fps} />
-              </div>
+              ))}
+          {rows
+            .slice(
+              Math.max(0, first - recorded.length - actorRows.length),
+              Math.max(0, end - recorded.length - actorRows.length),
             )
-          })}
+            .map((m) => {
+              const Icon = motions[m.kind]
+              return (
+                <div
+                  key={m.id}
+                  className={
+                    'trackRow' + (!m.enabled ? ' muted' : '') + (m.id === s.motionId ? ' current' : '')
+                  }
+                >
+                  <div className="trackName">
+                    <button onClick={() => s.selectMotion(m.id)}>
+                      <Icon />
+                      <span>{name.get(m.targetId) ?? 'Camera'}</span>
+                      <small>
+                        {m.kind === 'keys'
+                          ? humanize(m.property) + ' ' + (m.axis?.toUpperCase() ?? 'XYZ')
+                          : motionNames[m.kind]}
+                      </small>
+                    </button>
+                    <IconButton
+                      label={m.enabled ? 'Disable track' : 'Enable track'}
+                      icon={m.enabled ? Eye : EyeOff}
+                      onClick={() => s.motion({ ...m, enabled: !m.enabled })}
+                    />
+                  </div>
+                  <KeyLane motion={m} duration={duration} fps={s.doc.timeline.fps} />
+                </div>
+              )
+            })}
           {end < count && <div aria-hidden style={{ height: (count - end) * 28 }} />}
-          {!rows.length && !recorded.length && !s.doc.sound?.sources.length && (
+          {!count && !s.doc.sound?.sources.length && (
             <div className="empty tracksEmpty">
               {only ? 'No tracks on selection.' : 'Select a solid and add motion, or record camera keys.'}
             </div>
           )}
           <div
             className="playArea"
-            style={
-              rows.length || recorded.length || s.doc.sound?.sources.length
-                ? undefined
-                : { bottom: 'auto', height: 27 }
-            }
+            style={count || s.doc.sound?.sources.length ? undefined : { bottom: 'auto', height: 27 }}
           >
             {loop && loopRange && (
               <span

@@ -306,6 +306,28 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       if (n.living?.kind === 'model' && n.living.options.assetId === asset.id) channels.push('model')
       return channels.length ? [{ id: n.id, name: n.name, channels }] : []
     })
+    if ('model' in asset) {
+      const { joints, clips, sockets, slots, files, extensions, warnings, scenes, ...metadata } = asset.model
+      const n = Math.min(20, limit ?? 12)
+      return {
+        asset: {
+          ...asset,
+          sources: page(asset.sources, offset, 2),
+          model: {
+            ...metadata,
+            joints: page(joints, offset, n),
+            scenes: page(scenes, offset, n),
+            clips: page(clips, offset, n),
+            sockets: page(sockets ?? [], offset, n),
+            slots: page(slots, offset, n),
+            files: page(files, offset, n),
+            extensions: page(extensions, offset, n),
+            warnings: page(warnings, offset, Math.min(n, 6)),
+          },
+        },
+        uses: page(uses, offset, n),
+      }
+    }
     return { asset, uses: page(uses, offset, limit) }
   }
   if (detail === 'assets')
@@ -318,6 +340,21 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
               usedMaps(d, n).has(a.id) ||
               d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === a.id),
           )
+          if ('model' in a) {
+            const { triangles, dimensions, bones, skins, morphs, clips, materials, memory } = a.model
+            return {
+              id: a.id,
+              name: a.name,
+              hash: a.hash,
+              mime: a.mime,
+              size: a.size,
+              model: { triangles, dimensions, bones, skins, morphs, clips: clips.length, materials, memory },
+              licenses: [...new Set(a.sources.map((s) => s.license))],
+              uses: uses.slice(0, 20).map((n) => n.id),
+              useCount: uses.length,
+              tip: 'Use detail assets with assetId and offset for rig, clips, slots and credits.',
+            }
+          }
           return { ...a, uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
         }),
         offset,

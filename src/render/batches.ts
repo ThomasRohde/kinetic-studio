@@ -26,13 +26,23 @@ export class PreviewBatches {
   private layer = new T.Group()
   private singles?: T.Group
 
-  private rebuild(model: T.Group, generation: number) {
+  private rebuild(model: T.Group, generation: number, actors: Iterable<{ frame: T.Group }>) {
     this.dispose()
     this.generation = generation
     const bySurface = new Map<string, T.Mesh[]>()
     const meshes: T.Mesh[] = []
     let ordinary = true
-    model.traverseVisible((o) => {
+    const dynamic = new Set<T.Object3D>(Array.from(actors, (a) => a.frame))
+    const live: T.Object3D[] = []
+    function collect(o: T.Object3D) {
+      if (!o.visible) return
+      // Living occurrences can change meshes and LODs on any seek.
+      // Keep each animated subtree (including hidden variants) intact.
+      if (dynamic.has(o)) {
+        live.push(o)
+        return
+      }
+      for (const child of o.children) collect(child)
       if (!(o instanceof T.Mesh)) {
         if (o instanceof T.Line || o instanceof T.Points || o instanceof T.Sprite) ordinary = false
         return
@@ -58,7 +68,8 @@ export class PreviewBatches {
       const sources = bySurface.get(key)
       if (sources) sources.push(o)
       else bySurface.set(key, [o])
-    })
+    }
+    collect(model)
     let groups = [...bySurface.values()].filter((s) => s.length >= 3)
     // Avoid extra GPU programs and buffers for just a handful of fasteners.
     if (groups.reduce((saved, s) => saved + s.length - 1, 0) < 24) groups = []
@@ -77,6 +88,9 @@ export class PreviewBatches {
       // Drawing proxies own neither materials nor buffers.
       const batched = new Set(groups.flat())
       this.singles = new T.Group()
+      // The drawing layer only borrows a reference. Keep real parents so
+      // skin, attachment and camera calculations retain world coordinates.
+      this.singles.children.push(...live)
       for (const source of meshes) {
         if (batched.has(source)) continue
         const mesh = new T.Mesh(source.geometry, source.material)
@@ -92,8 +106,14 @@ export class PreviewBatches {
     }
   }
 
-  paint(scene: T.Scene, root: T.Group, generation: number, render: () => void) {
-    if (generation !== this.generation) this.rebuild(root, generation)
+  paint(
+    scene: T.Scene,
+    root: T.Group,
+    generation: number,
+    render: () => void,
+    actors: Iterable<{ frame: T.Group }> = [],
+  ) {
+    if (generation !== this.generation) this.rebuild(root, generation, actors)
     if (!this.groups.length && !this.singles) return render()
     let slot = -1
     try {

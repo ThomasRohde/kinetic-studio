@@ -222,6 +222,35 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
   )
 }
 const backgrounds = ['#252f40', '#101419', '#414953', '#74655b', '#bbc8d0', '#f1eee7']
+function PreviewBudget() {
+  const s = useStudio()
+  const { playing } = usePlayback()
+  return (
+    <>
+      <label className="pair">
+        Playback detail
+        <select
+          value={s.view.preview}
+          onChange={(e) => {
+            s.view.setPreview(e.target.value as typeof s.view.preview)
+            s.notify()
+          }}
+        >
+          <option value="auto">Adaptive</option>
+          <option value="full">Full resolution</option>
+          <option value="economy">Economy</option>
+        </select>
+      </label>
+      <p className="hint">
+        {playing
+          ? s.view.previewScale + '% · ' + s.view.lights.quality.effective + ' lighting'
+          : 'Pause for full resolution'}{' '}
+        · Film quality is set in Export.
+      </p>
+    </>
+  )
+}
+
 function ScenePanel() {
   const s = useStudio(),
     { camera: c, lighting: l, timeline: t } = s.doc
@@ -407,6 +436,7 @@ function ScenePanel() {
         <Color label="Color" value={l.background} commit={(background) => light({ background })} />
       </Group>
       <Group title="Playback">
+        <PreviewBudget />
         <label className="pair">
           Duration
           <NumberField

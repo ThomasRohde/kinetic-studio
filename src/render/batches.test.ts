@@ -183,3 +183,42 @@ it('can reuse an identical immutable finish without linking the underlying docum
   expect(changed.finish?.roughness).toBe(0.52)
   next.dispose()
 })
+
+it('borrows dynamic branches without instancing, flattening or losing a later LOD', () => {
+  const { scene, root, parts, pass } = layout()
+  for (let i = 0; i < 260; i++) root.add(parts[0].clone())
+  const carrier = new T.Group()
+  carrier.position.set(1, 2, 3)
+  root.add(carrier)
+  const frame = new T.Group()
+  carrier.add(frame)
+  const variants = [parts[0].clone(), parts[0].clone(), parts[0].clone()]
+  frame.add(...variants)
+  const bones = new T.SkinnedMesh()
+  frame.add(bones)
+  variants[0].visible = false
+  root.updateMatrixWorld(true)
+  for (const first of [false, true]) {
+    variants[0].visible = first
+    pass.paint(
+      scene,
+      root,
+      1,
+      () => {
+        scene.updateMatrixWorld()
+        const seen: T.Mesh[] = []
+        scene.traverseVisible((o) => {
+          if (o instanceof T.Mesh) seen.push(o)
+        })
+        expect(seen).toContain(bones)
+        expect(seen.includes(variants[0])).toBe(first)
+        expect(seen.find((o) => o instanceof T.InstancedMesh)?.count).toBe(290)
+        expect(bones.getWorldPosition(new T.Vector3()).toArray()).toEqual([1, 2, 3])
+      },
+      [{ frame }],
+    )
+    expect(frame.parent).toBe(carrier)
+    expect(scene.children).toEqual([root])
+  }
+  pass.dispose()
+})

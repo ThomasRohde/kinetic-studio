@@ -20,6 +20,7 @@ import { proceduralSchema } from '../finishes/schema'
 import { invalid } from '../core/errors'
 import { surfacePatch, solidSelection } from '../core/selection'
 import { assertAssetBudget, MAX_ASSET_BYTES, MAX_ASSETS, type AssetPool } from '../assets'
+import { MODEL_MAX_BYTES } from '../living/assets/schema'
 import { recipes, resolveRecipe, walnut, walnutHash, type Channel } from './recipes'
 
 export const importFields = {
@@ -28,7 +29,7 @@ export const importFields = {
   media: z
     .enum(['image', 'audio', 'model'])
     .optional()
-    .describe('Set audio on choose, inline or begin for WAV or MP3. Defaults to image.'),
+    .describe('WAV/MP3 audio or GLB model. Defaults to image.'),
   name: z.string().trim().min(1).max(128).optional(),
   replaceId: idSchema.optional(),
   data: z
@@ -38,8 +39,8 @@ export const importFields = {
     .describe(
       'Raw base64. Inline up to 192 KiB. For binary adapters use begin, append at most 48 KiB per chunk, finish.',
     ),
-  size: z.int().min(1).max(MAX_ASSET_BYTES).optional(),
-  offset: z.int().min(0).max(MAX_ASSET_BYTES).optional(),
+  size: z.int().min(1).max(MODEL_MAX_BYTES).optional(),
+  offset: z.int().min(0).max(MODEL_MAX_BYTES).optional(),
   transferId: idSchema.optional(),
 }
 export const materialFields = {
@@ -228,6 +229,17 @@ export class Workshop {
         assets.push(known ?? asset)
       }
       const commands: Command[] = added.map((asset) => ({ op: 'asset', asset }))
+      if (replaceId && kind === 'model' && added[0] && isModel(added[0])) {
+        const old = all.find((a) => a.id === replaceId)
+        if (!old || !isModel(old)) invalid('Choose a model to replace.')
+        const { proposeReplacement, replacementCommands } = await import('../living/assets/replacement')
+        const { map, changes } = proposeReplacement(old, added[0])
+        if (changes.some((c) => c.reason !== 'name'))
+          invalid(
+            'An ambiguous or missing model binding needs a decision. Review Reimport in the model browser.',
+          )
+        commands.splice(0, 1, ...replacementCommands(doc, added[0], map))
+      }
       if (channel) {
         if (files.length !== 1) invalid('Drop a single image on a channel.')
         commands.push(...surfacePatch(doc, channel.ids, { maps: { [channel.slot]: assets[0].id } }))
@@ -241,6 +253,29 @@ export class Workshop {
         throw new SceneError('stale', 'Project changed during import.')
       return { assets, reused: assets.length - added.length }
     })
+  }
+  private async importModel(files: LocalFile[], options: EditOptions, replaceId?: string) {
+    const { assets, reused } = await this.importMedia(
+      files,
+      options,
+      'model',
+      isModel,
+      this.pool.registerUploadedModel.bind(this.pool),
+      replaceId,
+    )
+    return {
+      assets: assets.map((a) => ({
+        id: a.id,
+        name: a.name,
+        hash: a.hash,
+        size: a.size,
+        dimensions: a.model.dimensions,
+        joints: a.model.joints.length,
+        clips: a.model.clips.length,
+      })),
+      reused,
+      next: 'Inspect assets for joints, clips and slots. Review rights before export.',
+    }
   }
   ingest = async (args: ImportRequest, options: EditOptions) => {
     const doc = this.store.getSnapshot()
@@ -301,7 +336,7 @@ export class Workshop {
       const asset = doc.assets?.find((a) => a.id === replaceId)
       if (!asset || !name) invalid('Provide the existing asset as replaceId and a new name.')
       await this.store.apply([{ op: 'asset', asset: { ...asset, name } }], {
-        label: isImage(asset) ? 'Rename image' : 'Rename recording',
+        label: isImage(asset) ? 'Rename image' : isModel(asset) ? 'Rename model' : 'Rename recording',
         ...options,
       })
       return { id: asset.id, name }
@@ -316,12 +351,9 @@ export class Workshop {
         true,
       )
     if (action === 'inline' && media === 'model')
-      return this.importMedia(
+      return this.importModel(
         [{ blob: unpack(args.data, 192 * 1024), name: name ?? 'Imported GLB' }],
         options,
-        'model',
-        isModel,
-        this.pool.registerModel.bind(this.pool),
         replaceId,
       )
     if (action === 'inline' && media === 'audio')
@@ -338,6 +370,8 @@ export class Workshop {
       )
     if (action === 'begin') {
       if (!args.size || !name) invalid('Begin with name and size in bytes.')
+      if (args.size > (media === 'model' ? MODEL_MAX_BYTES : MAX_ASSET_BYTES))
+        invalid('Choose at most 32 MiB for a model or 8 MiB for an image or recording.')
       if (this.transfer)
         throw new SceneError('conflict', 'An asset transfer is active. Finish or cancel it first.')
       this.transfer = {
@@ -379,15 +413,7 @@ export class Workshop {
     this.transfer = undefined
     this.expire()
     const files = [{ blob: new Blob(t.parts), name: t.name }]
-    if (t.media === 'model')
-      return this.importMedia(
-        files,
-        options,
-        'model',
-        isModel,
-        this.pool.registerModel.bind(this.pool),
-        t.replaceId,
-      )
+    if (t.media === 'model') return this.importModel(files, options, t.replaceId)
     return t.media === 'audio'
       ? this.importAudio(files, options, t.replaceId)
       : this.importImages(files, options, t.replaceId)

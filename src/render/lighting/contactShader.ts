@@ -66,6 +66,28 @@ export const traceFragment =
   uniform vec3 light;
   uniform bool traceKey;
   uniform bool traceSky;
+  uniform int contactCount;
+  uniform vec4 soleCenters[MAX_CONTACTS];
+  uniform vec3 viewUp;
+  // Measure distance in the receiver tangent plane. A foot that lifts or
+  // passes behind the subject cannot imprint the background or its own toes.
+  float soleLoss(vec3 point, vec3 n){
+    if(contactCount==0 || dot(n,viewUp)<.52) return 0.;
+    float loss = 0.;
+    for(int i=0;i<MAX_CONTACTS;++i) {
+      if(i>=contactCount)break;
+      vec4 sphere=soleCenters[i];
+      vec3 delta=sphere.xyz-point;
+      float rr=sphere.w*sphere.w;
+      float d2=dot(delta,delta);
+      if(d2>=rr*4.)continue;
+      float h=dot(n,delta)/sphere.w;
+      float planar=max(0.,d2/rr-h*h);
+      float clear=smoothstep(-.19,-.02,h)*(1.-smoothstep(.0,1.34,h));
+      loss=max(loss,clear*exp2(-2.2*planar)*(1.-smoothstep(2.4,4.,planar)));
+    }
+    return loss*.89;
+  }
 
   vec3 unpackOct(vec2 rg) {
     vec2 p = rg * 2. - 1.;
@@ -153,6 +175,7 @@ export const traceFragment =
     vec3 n = unpackOct(g.rg);
     float jitter = fract(52.982 * fract(dot(pixel, vec2(.06711056, .00583715))));
     float sky = traceSky ? skyLoss(pixel, point, n, span, pitch, jitter) : 0.;
+    if(contactCount>0)sky = 1.-(1.-sky)*(1.-soleLoss(point,n));
     float key = traceKey ? blocked(point, n, span, pitch, jitter) : 0.;
     gl_FragColor = vec4(sky, key, g.ba);
   }

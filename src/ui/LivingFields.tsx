@@ -4,13 +4,26 @@ import type { SceneNode, Vec3 } from '../core'
 import { isModel } from '../core'
 import { uid } from '../studio'
 import { climateSchema, recipes, type Living, windAt } from '../living/schema'
+import { groundRecipe } from '../living/nature/schema'
 import { linkFor } from '../living/runtime'
 import { Group, NumberField, Vector } from './controls'
 import { useStudio, usePlayback, humanize, short } from './state'
 import './living.css'
 
+const TreeControls = lazy(() =>
+  import('../living/nature/Directing').then((m) => ({ default: m.TreeControls })),
+)
+const HerdControls = lazy(() =>
+  import('../living/nature/Directing').then((m) => ({ default: m.HerdControls })),
+)
+const AnimalControls = lazy(() =>
+  import('../living/nature/Directing').then((m) => ({ default: m.AnimalControls })),
+)
 const TerrainBrush = lazy(() =>
   import('../living/nature/TerrainBrush').then((m) => ({ default: m.TerrainBrush })),
+)
+const JointControls = lazy(() =>
+  import('../living/people/JointControls').then((m) => ({ default: m.JointControls })),
 )
 const RetargetControls = lazy(() =>
   import('../living/people/RetargetControls').then((m) => ({ default: m.RetargetControls })),
@@ -24,7 +37,7 @@ const fields = (schema: z.ZodType) =>
 const layout: Record<Living['kind'], string[][]> = {
   person: [
     ['Character', 'action', 'rig', 'height', 'stance', 'build', 'showRig'],
-    ['Proportions', 'shoulders', 'torso', 'arms', 'legs', 'head', 'face'],
+    ['Proportions', 'shoulders', 'torso', 'arms', 'legs', 'head', 'face', 'jaw', 'nose', 'cheeks'],
     ['Workwear', 'suit', 'jacket', 'boots', 'gloves', 'helmet', 'helmetColor', 'tool', 'fit'],
     ['Face & hands', 'skin', 'eyes', 'hair', 'hairstyle', 'expression', 'curl', 'variation', 'mirror', 'ik'],
     ['Movement', 'speed', 'offset', 'stride', 'inPlace', 'seed'],
@@ -212,8 +225,9 @@ function Rig({
 }) {
   const s = useStudio()
   const [filter, search] = useState(''),
-    [selected, pick] = useState(''),
+    [selected, pick] = useState(s.joint?.id === id ? s.joint.bone : ''),
     [page, move] = useState(0)
+  const { time } = usePlayback()
   const bones: { name: string; parent: string }[] = []
   const actor = s.model.cast.get(id)
   actor?.frame.traverse((o) => {
@@ -255,9 +269,24 @@ function Rig({
           Next
         </button>
       </div>
+      {selected && actor && (
+        <Suspense fallback={<small>Inspecting joint…</small>}>
+          <JointControls
+            root={actor.instance.root}
+            selected={selected}
+            recipe={recipe}
+            duration={s.doc.timeline.duration}
+            time={time}
+            link={linkFor(actor, s.model.cast)}
+            onSeek={(t) => s.view.control({ time: t, playing: false })}
+          />
+        </Suspense>
+      )}
       {selected &&
         options &&
-        !/(Fold|Cuff|Grip|Sole|Roll|^Back$|Spanner|StormFlap_|ShoulderTag_)/.test(selected) && (
+        !/(Fold|Cuff|Grip|Sole|Roll|^Back$|Spanner|InstrumentCase|StormFlap_|ShoulderTag_|Ponytail_)/.test(
+          selected,
+        ) && (
           <>
             <small>{selected} · XYZ degrees</small>
             <Vector
@@ -343,6 +372,83 @@ function Planting({ node, r }: { node: SceneNode; r: Extract<Living, { kind: 'te
         }
       />
     </Suspense>
+  )
+}
+function FollowGround({
+  node,
+  r,
+  change,
+}: {
+  node: SceneNode
+  r: Living
+  change: (p: Record<string, unknown>) => unknown
+}) {
+  const s = useStudio()
+  if (r.kind !== 'animal' && r.kind !== 'herd' && r.kind !== 'person' && r.kind !== 'model') return null
+  const terrain = s.doc.nodes.filter((n) => n.living?.kind === 'terrain')
+  const walk = r.kind === 'model' ? r.options.traverse : undefined
+  const current =
+    r.kind === 'person' ? r.options.ground : r.kind === 'model' ? walk?.terrain : r.options.terrain
+  if (!terrain.length && !current) return null
+  const marker = s.model.cast.get(node.id)?.frame.matrixWorld
+  const set = (ground?: typeof current) =>
+    r.kind === 'model'
+      ? change({
+          traverse: ground
+            ? { from: [0, 3500], to: [0, -3500], duration: 6, ...walk, terrain: ground }
+            : undefined,
+        })
+      : change(r.kind === 'person' ? { ground } : { terrain: ground })
+  return (
+    <Group title="Ground contact" folded>
+      <small>
+        Copy the ground shape at the same origin. Match again after reshaping. The actor keeps an independent
+        copy.
+      </small>
+      {terrain.map((n) => {
+        const other = s.model.cast.get(n.id)?.frame.matrixWorld
+        const aligned = marker && other && marker.equals(other)
+        const next = groundRecipe((n.living as Extract<Living, { kind: 'terrain' }>).options)
+        const same = JSON.stringify(current) === JSON.stringify(next)
+        return (
+          <button key={n.id} className="secondary" disabled={!aligned || same} onClick={() => set(next)}>
+            {same && aligned ? 'Matched' : aligned ? 'Match terrain' : 'Align origin first'} · {n.name}
+          </button>
+        )
+      })}
+      {current && (
+        <button className="secondary" onClick={() => set()}>
+          {walk ? 'Remove downhill path' : 'Use flat ground'}
+        </button>
+      )}
+      {walk && (
+        <>
+          <small>Walk along the Y axis on the matched slope. Set other endpoints in Recipe.</small>
+          {(['plant', 'showContacts', 'showTrails'] as const).map((field) => (
+            <label className="tick" key={field}>
+              <input
+                type="checkbox"
+                checked={walk[field] ?? field === 'plant'}
+                onChange={(e) => change({ traverse: { ...walk, [field]: e.target.checked } })}
+              />
+              {field === 'plant' ? 'Plant hooves' : humanize(field)}
+            </label>
+          ))}
+          <label className="pair">
+            Duration
+            <NumberField
+              label="Walk duration"
+              suffix="s"
+              min={0.25}
+              max={86400}
+              step={0.25}
+              value={walk.duration}
+              commit={(duration) => change({ traverse: { ...walk, duration } })}
+            />
+          </label>
+        </>
+      )}
+    </Group>
   )
 }
 function Performer({
@@ -489,8 +595,29 @@ export function LivingFields({ node, recipe: r }: { node: SceneNode; recipe: Liv
           <Planting node={node} r={r} />
         </Group>
       )}
+      <FollowGround node={node} r={r} change={change} />
+      <Suspense fallback={<small>Opening controls…</small>}>
+        {r.kind === 'tree' && (
+          <TreeControls
+            tree={r.options}
+            onChange={(options) => s.patch(node.id, { living: { ...r, options } }, 'Edit ' + node.name)}
+          />
+        )}
+        {r.kind === 'herd' && (
+          <HerdControls
+            herd={r.options}
+            onChange={(options) => s.patch(node.id, { living: { ...r, options } }, 'Edit ' + node.name)}
+          />
+        )}
+        {r.kind === 'animal' && (
+          <AnimalControls
+            animal={r.options}
+            onChange={(options) => s.patch(node.id, { living: { ...r, options } }, 'Edit ' + node.name)}
+          />
+        )}{' '}
+      </Suspense>
       {(r.kind === 'person' || r.kind === 'model' || r.kind === 'animal') && (
-        <Group title="Rig" folded>
+        <Group title="Rig" key={node.id + '-' + (s.joint?.pick ?? 0)} folded={s.joint?.id !== node.id}>
           <Rig recipe={r} id={node.id} change={change} />
         </Group>
       )}

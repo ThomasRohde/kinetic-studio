@@ -55,6 +55,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         units: 'Z up mm, +Y forward. Wind from degrees clockwise from north (+Y), speed m/s.',
         assets:
           'scene_inspect detail catalog with query, license, maxBytes, optional live true. Add candidate key and time for image + measurements. asset_import action catalog with candidate or media model with choose, inline, or begin/append/finish GLB. Inspect assets for ID. scene_inspect detail rights with delivery render/project/model/animation/game/app.',
+        fabric:
+          'simulation_control action fabric with ids:[actorId] and stamps starts one cancellable cloth worker. Read fabric.previewId. Use action inspect with that previewId, review the metrics, then bake to save or discard to release. Cancel stops a running job. An edit invalidates the slot. For a moving support keep actor and mechanism on the same carrier.',
         controls:
           'scene_inspect detail living with recipe person, mechanism, tree, terrain, herd, animal or model for exact fields. scene_apply create with node.living={kind,options}. Update patch.living replaces the entire recipe. Read nodes first. Use selectionRevision with select. Dry run then commit using stamps.',
         examples: [
@@ -421,7 +423,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         small:
           'For a small PNG, JPEG or WebP send action inline with name and data (raw padded base64, up to 192 KiB decoded). Never relay large binary data through conversation.',
         adapter:
-          'A local adapter can use begin with name and size in bytes, then append with transferId, offset and data (each chunk encoded separately, up to 49152 bytes raw, max 2048 chunks). Finish with action finish and transferId. Cancel with cancel. One transfer, two-minute inactivity timeout, same project and revision. Only finish commits.',
+          'For GLB set media model (32 MiB maximum). When replacing with replaceId a missing or ambiguous binding requires a human decision in Models. A local adapter can use begin with name and size in bytes, then append with transferId, offset and data (each chunk encoded separately, up to 49152 bytes raw, max 2048 chunks). Finish with action finish and transferId. Cancel with cancel. One transfer, two-minute inactivity timeout, same project and revision. Only finish commits.',
         maintenance:
           'Optional replaceId on an import replaces every reference. Use rename with replaceId and name, or scene_apply removeAsset with id for an unused image. Read scene_inspect detail assets for hashes, references and dimensions. With assetId, page through all uses and their channels. Project exports with images include original bytes and metadata.',
         limits:

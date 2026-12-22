@@ -34,7 +34,7 @@ const voices: Record<Cue, number[]> = {
   steelStep: [0.49, 104, 1010, 0.34, 0.29],
   gravelStep: [0.28, 84, 1280, 0.08, 0.54],
   grassStep: [0.24, 78, 3340, 0.05, 0.44],
-  hoof: [0.22, 118, 930, 0.35, 0.32],
+  hoof: [0.27, 86, 625, 0.17, 0.21],
   scuff: [0.25, 94, 2480, 0.04, 0.57],
   grasp: [0.169, 183, 1200, 0.22, 0.33],
   release: [0.14, 250, 2210, 0.22, 0.21],
@@ -55,7 +55,8 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
   const hiss = Math.min(0.92, 1 - Math.exp((-tau * tone * body) / rate)),
     bass = 1 - Math.exp((-tau * f * 3) / rate)
   const boot = kind === 'gravelStep' || kind === 'steelStep',
-    steel = kind === 'steelStep'
+    steel = kind === 'steelStep',
+    hoof = kind === 'hoof' || kind === 'grassStep'
   const soft = kind === 'scuff' || kind === 'wing',
     bird = kind === 'call',
     slow = kind === 'groan'
@@ -85,7 +86,7 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
         phase += (tau / rate) * f * (1 + vibrato)
         const env =
           pulse *
-          Math.min(1, t / (slow ? 0.32 : bird ? 0.03 : soft ? 0.057 : 0.0025)) *
+          Math.min(1, t / (slow ? 0.32 : bird ? 0.03 : soft ? 0.057 : hoof ? 0.007 : 0.0025)) *
           Math.exp(-u * (slow || bird || soft ? 2.7 : 5.7)) *
           Math.min(1, (1 - u) * 24)
         const ring =
@@ -94,7 +95,7 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
           0.14 * Math.sin(3.12 * phase) +
           0.08 * Math.sin(phase * body * 6.085)
         const thud = (0.7 * Math.sin(phase * 0.74) + low * 1.1) * Math.exp(-u * 16)
-        const velvet = (high - low) * (1.3 + grain * grit * 6) + grain * 0.19 * (noise - last)
+        const velvet = (high - low) * (1.3 + grain * grit * 6) + grain * (hoof ? 0.04 : 0.19) * (noise - last)
         last = noise
         const heel = (boot ? 1.13 : soft ? 0.06 : bird ? 0 : 0.63) * thud
         // The sole rolls on after the first heel strike. Late plate resonance
@@ -110,7 +111,8 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
             : 0
         out[n] =
           level *
-          (env * (metal * ring + heel + velvet * (bird ? 0.025 : slow ? 0.19 : boot ? 0.51 : 0.8)) +
+          (env *
+            (metal * ring + heel + velvet * (bird ? 0.025 : slow ? 0.19 : boot ? 0.51 : hoof ? 0.51 : 0.8)) +
             late * Math.min(1, (1 - u) * 30))
       }
     },
@@ -381,7 +383,7 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
           16,
         )
         layer('air', 56, 0.135, (t) => [[1800, 2750, 2200], windAt(climate, t), 1], 4)
-        for (const time of [8.8, 11, 13, 14, 17, 21, 27, 31, 34, 36.3, 36.8, 37.8]) {
+        for (const time of [8.8, 11, 13, 13.84, 14, 17, 21, 27, 31, 31.46, 34, 36.3]) {
           const t = map(time),
             h = hoist(t, m)
           trigger(
@@ -391,6 +393,25 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
             time === 36.3 ? 0.83 : time === 31 ? 0.68 : time === 13 ? 0.61 : 0.3,
             h.owner + (time >= 34 ? ' · lock' : ' · transfer'),
           )
+        }
+        // The pawl rides over the gear only on recovery. Use the same
+        // eased reverse stroke and station clock as the animated wrench.
+        for (const [from, to] of [
+          [34.88, 35.4],
+          [36.4, 37.22],
+        ]) {
+          for (let tooth = 0; tooth < 7; tooth++) {
+            const u = Math.acos(1 - (2 * (tooth + 0.5)) / 7) / Math.PI
+            const time = map(lerp(from, to, u))
+            const h = hoist(time, m)
+            trigger(
+              'ratchet',
+              time,
+              h.lock.point.toArray(),
+              (from > 36 ? 0.098 : 0.135) * (1 - 0.18 * u),
+              'Return stroke · pawl ' + (tooth + 1),
+            )
+          }
         }
       }
     } else if (r.kind === 'tree' || r.kind === 'terrain') {
@@ -444,11 +465,11 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
         if (time >= d) break
         const hero = member === focus
         // Keep every hero contact and a sparse, deterministic perspective layer.
-        if (!hero && (time - last < 0.094 || random() < 0.63)) continue
-        if (hero && time - previous < 0.015) continue
+        if (!hero && (time - last < 0.135 || random() < 0.63)) continue
+        if (hero && time - previous < 0.027) continue
         if (hero) previous = time
         else last = time
-        trigger('hoof', time, position, (hero ? 0.62 : 0.22) * intensity, member + ' · ' + event.foot)
+        trigger('hoof', time, position, (hero ? 0.59 : 0.181) * intensity, member + ' · ' + event.foot)
         if (hero && random() > 0.32)
           trigger('grassStep', time + 0.014, position, 0.121 * intensity, member + ' · grass')
       }
