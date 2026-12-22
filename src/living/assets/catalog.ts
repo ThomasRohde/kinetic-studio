@@ -186,6 +186,42 @@ export const catalog = [
     5759100,
     '1748be8847e24bdd5cb6c5ac2bfd0afe8f11efc4f85091148550555e47c7ee83',
   ),
+  candidate(
+    'ToyCar',
+    'Toy car',
+    'Guido Odendahl and Eric Chadwick',
+    'Miniature vehicle scene · clearcoat and transmission · static',
+    'Vehicle',
+    'Realistic',
+    'CC0-1.0',
+    'Car by Guido Odendahl. Extensions and scene composition by Eric Chadwick (2020). CC0.',
+    5422412,
+    '01a60862de55cd4b9f3acfab0b0def86451800f9c42467fcd61052c16cb9838c',
+  ),
+  candidate(
+    'BarramundiFish',
+    'Barramundi fish',
+    'Microsoft',
+    'Textured fish · static · three 2K textures',
+    'Animal',
+    'Realistic',
+    'CC0-1.0',
+    'Microsoft (2017). CC0.',
+    12488144,
+    'ecc3bafb6b00f2c8b810863c388e3768a7b7ea0d0335e8cb8c574c266e571f4a',
+  ),
+  candidate(
+    'Avocado',
+    'Avocado',
+    'Microsoft',
+    'Textured fruit · static · three 2K textures',
+    'Prop',
+    'Realistic',
+    'CC0-1.0',
+    'Microsoft (2017). CC0.',
+    8110040,
+    'ccc9c3ce56423720b09399c2351537207cd5a65f859f9e6e2f30922762f3abd4',
+  ),
 ] as const
 
 export function verifiedCandidate(asset: Pick<ModelAsset, 'hash'>) {
@@ -210,14 +246,34 @@ export function candidateSource(item: Candidate, date = new Date().toISOString()
     allowed: [...allDeliveries],
   }
 }
+const aliases: Record<string, string> = {
+  Stag: 'red deer buck antlers male cervid',
+  Deer: 'red deer doe female cervid',
+  Wolf: 'grey gray wolf canine',
+  Fox: 'red fox canine',
+  RiggedFigure: 'human person people',
+  Lantern: 'lamp light streetlight',
+  WaterBottle: 'flask drink container',
+  DiffuseTransmissionPlant: 'houseplant foliage leaves indoor plant',
+  ToyCar: 'automobile auto',
+  Avocado: 'food produce',
+  BarramundiFish: 'sea bass aquatic freshwater',
+}
+function matches(query: string, value: string) {
+  const text = terms(value)
+  return terms(query)
+    .split(' ')
+    .every((t) => text.includes(t))
+}
 export function filterCatalog(query = '', items: readonly Candidate[] = catalog) {
-  const tokens = terms(query).split(' ')
-  return items.filter((c) => {
-    const text = terms(
+  return items.filter((c) =>
+    matches(
+      query,
       [
         c.key,
         c.name,
         c.description,
+        aliases[c.key] ?? '',
         c.category,
         c.style,
         c.license,
@@ -230,18 +286,22 @@ export function filterCatalog(query = '', items: readonly Candidate[] = catalog)
         c.clips.length ? 'animated' : 'static',
         ...c.clips,
       ].join(' '),
-    )
-    return tokens.every((t) => text.includes(t))
-  })
+    ),
+  )
 }
 function terms(query: string) {
   return query
     .toLowerCase()
     .trim()
     .replace(/[-_\s]+/g, ' ')
-    .replace(/\b(animals|quadrupeds|characters|humanoids|props|plants)\b/g, (s) => s.slice(0, -1))
+    .replace(
+      /\b(animals|quadrupeds|characters|humanoids|props|plants|vehicles|cars|chairs|lamps|bottles|sofas|flowers|fruits|avocados|stags|humans)\b/g,
+      (s) => s.slice(0, -1),
+    )
     .replace(/\b(walk|eat|gallop)ing\b/g, '$1')
     .replace(/\brunning\b/g, 'run')
+    .replace(/\bwolves\b/g, 'wolf')
+    .replace(/\bfoxes\b/g, 'fox')
 }
 export type CatalogFilters = {
   category?: string
@@ -323,20 +383,70 @@ async function retrieve(
 
 // The discovery index must match the pinned public revision. Never trust a
 // provider-supplied URL, path, license declaration or file size.
-let live: Candidate[] | undefined
-export async function searchModels(query = '', signal?: AbortSignal, refresh = false) {
+// The index is not a licence manifest. These additional GLB listings had
+// their legal sections reviewed at the pinned revision. No automatic import
+// or performance claims until a variant has measured, hash-verified bytes.
+const listings = [
+  ['BoomBox', 'Boom box', 'CC0-1.0', 'portable stereo radio speaker audio'],
+  ['GlassVaseFlowers', 'Glass vase with flowers', 'CC0-1.0', 'plant bouquet floral'],
+  ['SheenChair', 'Sheen chair', 'CC0-1.0', 'furniture seat'],
+  ['ChairDamaskPurplegold', 'Purple and gold damask chair', 'CC-BY-4.0', 'furniture seat'],
+  ['GlamVelvetSofa', 'Velvet sofa', 'CC-BY-4.0', 'couch furniture seat'],
+  ['CommercialRefrigerator', 'Commercial refrigerator', 'CC-BY-4.0', 'fridge kitchen appliance'],
+  ['TrafficCone', 'Traffic cone', 'CC-BY-4.0', 'road safety construction'],
+] as const
+
+export function providerLeads(available: ReadonlySet<string>, query: string, f: CatalogFilters) {
+  // A lead has no measured data. Never imply that it passed technical filters.
+  if (
+    !query.trim() ||
+    f.offline ||
+    f.category ||
+    f.rig ||
+    f.style ||
+    f.animation ||
+    f.maxBytes != null ||
+    f.maxTriangles != null ||
+    f.maxHeightMm != null ||
+    f.minHeightMm != null
+  )
+    return []
+  return listings
+    .filter(
+      ([key, name, license, aliases]) =>
+        available.has(key) &&
+        (!f.license || f.license === license) &&
+        matches(query, [key, name, aliases, license, 'Khronos online GLB'].join(' ')),
+    )
+    .map(([key, name, license]) => ({
+      name,
+      license,
+      review: repo.replace('/tree/', '/blob/') + key + '/README.md#legal',
+    }))
+}
+
+let live: Set<string> | undefined
+export async function searchProvider(query = '', signal?: AbortSignal, refresh = false) {
   signal?.throwIfAborted()
   if (!live || refresh) {
     const bytes = await retrieve(base + 'model-index.json', 256 * 1024, indexDigest, signal)
     const rows: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
     if (!Array.isArray(rows)) invalid('Unsupported source catalogue. Use local files instead.')
-    live = catalog.filter(
-      (c) =>
-        c.original ||
-        rows.some((row) => row?.name === c.key && row.variants?.['glTF-Binary'] === c.key + '.glb'),
+    live = new Set(
+      rows
+        .filter((row) => typeof row?.name === 'string' && row.variants?.['glTF-Binary'] === row.name + '.glb')
+        .map((row) => row.name as string),
     )
   }
-  return filterCatalog(query, live)
+  const available = live
+  const candidates = filterCatalog(
+    query,
+    catalog.filter((c) => c.original || available.has(c.key)),
+  )
+  return { candidates, available }
+}
+export async function searchModels(query = '', signal?: AbortSignal, refresh = false) {
+  return (await searchProvider(query, signal, refresh)).candidates
 }
 
 const localCache = new Map<string, Blob>()

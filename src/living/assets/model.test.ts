@@ -12,6 +12,7 @@ import {
   catalog,
   candidateSource,
   filterCatalog,
+  providerLeads,
   matchingCandidates,
   fetchModel,
   searchModels,
@@ -264,6 +265,29 @@ describe('registered model pipeline', () => {
       expect(review.credits).toContain('Quaternius')
     },
   )
+  it('recognizes everyday names and keeps provider links separate from verified imports', async () => {
+    expect(filterCatalog('street lamps').map((c) => c.key)).toEqual(['Lantern'])
+    expect(filterCatalog('people').map((c) => c.key)).toEqual(['RiggedFigure'])
+    expect(filterCatalog('running foxes').map((c) => c.key)).toEqual(['Fox'])
+    expect(filterCatalog('walking wolves').map((c) => c.key)).toEqual(['Wolf'])
+    expect(filterCatalog('houseplant').map((c) => c.key)).toEqual(['DiffuseTransmissionPlant'])
+    expect(filterCatalog('fish').map((c) => c.key)).toEqual(['BarramundiFish'])
+    expect(filterCatalog('avocados').map((c) => c.key)).toEqual(['Avocado'])
+    expect(matchingCandidates(filterCatalog('cars'), { maxTriangles: 5000 })).toEqual([])
+    const available = new Set(['SheenChair', 'ChairDamaskPurplegold', 'UnknownChair'])
+    expect(providerLeads(available, 'chairs', {})).toHaveLength(2)
+    expect(providerLeads(available, 'chairs', { license: 'CC0-1.0' })).toEqual([
+      {
+        name: 'Sheen chair',
+        license: 'CC0-1.0',
+        review: expect.stringContaining('/Models/SheenChair/README.md#legal'),
+      },
+    ])
+    expect(providerLeads(available, 'chairs', { maxBytes: 20000 })).toEqual([])
+    expect(providerLeads(available, 'chairs', { offline: true })).toEqual([])
+    expect(providerLeads(new Set(), 'chairs', {})).toEqual([])
+    await expect(fetchModel(new AssetPool(), 'SheenChair')).rejects.toThrow(/reviewed/)
+  })
   it('compares dimensions, motion, rig, style, triangle cost and offline rights', () => {
     const rows = matchingCandidates(catalog, {
       rig: 'quadrupeds',

@@ -48,6 +48,48 @@ function fixture(overrides: Partial<AgentPorts> = {}) {
 }
 
 describe('studio tool contracts', () => {
+  it('guides a blank project toward reuse before the precision example without requiring a topic', async () => {
+    const f = fixture()
+    const info = await f.call('studio_describe')
+    expect(info.discovery).toMatchObject({
+      first: expect.stringMatching(/assets.*assemblies.*tree/),
+      search: expect.stringMatching(/catalog.*live:true/),
+      compare: expect.stringMatching(/images.*dimensions.*rig.*animations.*materials.*performance.*licence/),
+      use: expect.stringMatching(/asset_import.*assetId/),
+      fallback: expect.stringMatching(/exact dimensions.*procedural.*original/),
+    })
+    expect((await f.call('studio_describe', { topic: 'assets' })).discovery).toEqual(info.discovery)
+    const descriptions = Object.fromEntries(f.inventory.map((t) => [t.name, t.description]))
+    expect(descriptions.studio_describe).toMatch(/reuse before/i)
+    expect(descriptions.scene_inspect).toMatch(/assets.*assemblies.*catalog.*candidate.*rights/i)
+    expect(descriptions.scene_apply).toMatch(/reuse.*precision/i)
+    expect(descriptions.asset_import).toMatch(/previews.*rights.*catalog/i)
+    const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+    try {
+      expect(
+        await f.call('scene_inspect', {
+          detail: 'catalog',
+          query: 'walking deer',
+          offline: true,
+          live: true,
+        }),
+      ).toMatchObject({
+        candidates: { total: 2 },
+        scope: expect.stringMatching(/Bundled/),
+      })
+      expect(await f.call('scene_inspect', { detail: 'catalog', query: 'vehicles' })).toMatchObject({
+        candidates: { items: [{ key: 'ToyCar', license: 'CC0-1.0' }] },
+        scope: expect.stringMatching(/Curated/),
+      })
+      expect(await f.call('scene_inspect', { detail: 'catalog', query: 'spur gear' })).toMatchObject({
+        candidates: { total: 0 },
+      })
+      expect(fetch).not.toHaveBeenCalled()
+      expect(f.store.getSnapshot().revision).toBe(0)
+    } finally {
+      fetch.mockRestore()
+    }
+  })
   it('distinguishes preflight from staging and executes the public profile and surface guides', async () => {
     const kernel = await loadSculta()
     const evaluateGeometry = vi.fn(

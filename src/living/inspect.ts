@@ -25,19 +25,30 @@ export async function inspectLiving(ports: AgentPorts, req: Request, signal: Abo
     return { review: deliveryReview(doc, req.delivery ?? 'game') }
   }
   if (req.detail === 'catalog') {
-    const { filterCatalog, searchModels, fetchModel, matchingCandidates } = await import('./assets/catalog')
-    const rows = matchingCandidates(
-      (req.live ? await searchModels(req.query, signal, true) : filterCatalog(req.query)).filter(
-        (c) => (!req.license || c.license === req.license) && (!req.maxBytes || c.bytes <= req.maxBytes),
-      ),
-      req,
-    )
-    if (!req.candidate)
+    const { filterCatalog, searchProvider, providerLeads, fetchModel, matchingCandidates } =
+      await import('./assets/catalog')
+    const online = req.live && !req.offline ? await searchProvider(req.query, signal, true) : undefined
+    const rows = matchingCandidates(online?.candidates ?? filterCatalog(req.query), req)
+    if (!req.candidate) {
+      const leads = online ? providerLeads(online.available, req.query ?? '', req) : []
       return {
+        scope: online
+          ? 'Curated catalogue checked against the pinned Khronos index. Additional links cover reviewed listings only. No general web search.'
+          : req.offline
+            ? 'Bundled models only. No provider request.'
+            : 'Curated bundled and online models. Use live:true with a noun to check the pinned Khronos index for additional listings. Broader web discovery requires host tools.',
         candidates: page(rows),
+        ...(online
+          ? {
+              providerLeads: page(leads),
+              review:
+                'Links only for text and licence searches. No automatic import. Review the source, suitability and rights before using an authorized local file.',
+            }
+          : {}),
         preview:
-          'Set candidate to a listed key for a measured 420×300 preview. Downloads that variant into the local cache only.',
+          'Pass a candidate key with optional clip and time for a measured 420×300 preview. Compare images and costs before asset_import. Preview caches the file without editing the project.',
       }
+    }
     const item = rows.find((c) => c.key === req.candidate)
     if (!item || !pool) invalid('Choose a listed model key from the catalog.')
     const asset = await fetchModel(pool, item.key, signal)

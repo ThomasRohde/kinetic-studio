@@ -4,6 +4,18 @@ Open Kinetic Studio in a WebMCP-capable browser. Give your agent access to the s
 
 The [WebMCP reference](webmcp.md) lists all 18 tools. Pick a [starter prompt](migration-2.2.md#prompts-to-paste), try the [vehicle door](articulation.md) or follow [FIELD UNIT](field-unit.md) from an empty scene to a working robot.
 
+## Start with what already exists
+
+For a recognizable object, person, animal, vehicle, plant or environment, look for a suitable asset before making geometry. The default `studio_describe({})` response includes this workflow under `discovery`.
+
+1. **Check the project.** Call `scene_inspect` with `detail` set to `assets`, `assemblies` and `tree`. Inspect promising IDs and follow pagination. For named characters use `{"detail":"living","recipe":"person"}`. Reuse an existing model ID, assembly definition or compatible character definition where possible.
+2. **Look beyond the scene.** Search the [curated catalogue](living-assets.md) by noun, including bundled and online candidates. Try a synonym or relax technical filters if results are sparse. Check any [authorized local collection](living-collection.md). For wider discovery use the host's available online search tools and permitted providers. Keep private details local. Respect offline requests and distinguish a provider failure from a search with no matches.
+3. **Compare before importing.** View the best candidates at comparable scale. Inspect silhouette, detail, materials, dimensions in millimetres, rig, clips, triangle count, decoded memory and suitability for the shot or interaction. Inspect movement at more than one time if relevant. Use `scene_capture` for existing objects. Check provenance, licence, required credits and allowed delivery before choosing.
+4. **Adapt the best fit.** Reuse the project asset or import a reviewed candidate once. Use its recommended scale, orient and ground the instance, select the clip and adapt finishes. Inspect the result, including contacts when relevant. Check `detail:"rights"` for the intended delivery. Preserve source evidence and credits.
+5. **Use procedural geometry where it matters.** Construct a new shape if no suitable asset fits, exact dimensions, editable parameters or procedural control require it, or the user requests original work. State the reason. A vehicle body can be reused while a precision mounting plate remains parametric.
+
+For example, “Put a small walking deer without antlers in the clearing” calls for comparing the Deer and Stag previews. “Make a 24-tooth module 2 spur gear with a 10 mm bore” calls for a dimensioned gear after checking for a compatible definition.
+
 ## A large machine in six passes
 
 1. **Map the work.** Read `studio_describe` and `scene_inspect` with `detail:"tree"`. Page the structure and `motionSummary`. Choose stable, short IDs. Establish Z-up millimetres, assembly datums, pivot locations, time range, expected gaps and a few reference views. Save a portable baseline with the owner.
