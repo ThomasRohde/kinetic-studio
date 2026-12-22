@@ -101,7 +101,136 @@ function workBoot(hz: number, level: number, seed: number): MonoReader {
     },
   }
 }
+// Distinctive short contours with space for replies. Each note starts and
+// ends at zero. A single phase accumulator survives every block boundary.
+function woodlandCall(hz: number, level: number, seed: number): MonoReader {
+  const rand = jitter(seed ^ 0x71affa)
+  // onset, duration, first and last frequency, arc height and amplitude
+  const phrase = [
+    [
+      [0, 0.143, 0.94, 1.3, 0.24, 0.8],
+      [0.187, 0.084, 1.41, 1.09, 0.1, 0.76],
+      [0.343, 0.206, 1.19, 0.86, 0.27, 0.54],
+    ],
+    [
+      [0, 0.254, 0.71, 0.83, 0.14, 0.67],
+      [0.42, 0.156, 0.66, 0.97, 0.18, 0.51],
+    ],
+    [
+      [0, 0.08, 1.52, 1.32, 0.16, 0.63],
+      [0.11, 0.087, 1.48, 1.34, 0.12, 0.6],
+      [0.26, 0.152, 1.2, 1.51, 0.15, 0.69],
+      [0.5, 0.105, 1.33, 1.03, 0.22, 0.48],
+    ],
+    [
+      [0, 0.206, 1.15, 0.84, 0.21, 0.8],
+      [0.3, 0.071, 1.18, 1.54, 0.09, 0.48],
+      [0.531, 0.108, 1.31, 1.58, -0.12, 0.51],
+      [0.69, 0.2, 1.71, 0.96, -0.24, 0.49],
+    ],
+  ][Math.floor((1 + rand()) * 2)]
+  const pace = 1 + 0.13 * rand(),
+    pitch = hz * (1 + 0.085 * rand())
+  const notes = phrase.map(([start, duration, a, b, bend, load]) => ({
+    start: sampleIndex(pace * start),
+    size: sampleIndex(pace * duration),
+    a: a + 0.041 * rand(),
+    b: b + 0.041 * rand(),
+    bend,
+    load,
+    tremolo: 19 + 12 * rand(),
+  }))
+  const length = notes.at(-1)!.start + notes.at(-1)!.size
+  let i = 0,
+    note = 0,
+    phase = 0,
+    air = 0
+  return {
+    length,
+    read(out) {
+      for (let n = 0; n < out.length; n++, i++) {
+        if (i >= notes[note].start + notes[note].size) note++
+        const { start, size, a, b, bend, load, tremolo } = notes[note]
+        if (i < start) {
+          out[n] = 0
+          continue
+        }
+        const u = (i - start) / (size - 1),
+          t = (i - start) / rate
+        air += 0.11 * (rand() - air)
+        const trem = Math.sin(tau * t * tremolo)
+        phase += (tau * pitch * (lerp(a, b, u) + bend * 4 * u * (1 - u) + 0.022 * trem + 0.016 * air)) / rate
+        const envelope = Math.pow(Math.sin(Math.PI * u), 1.2) * load * (1.17 - 0.42 * u)
+        out[n] =
+          level *
+          envelope *
+          (0.426 * Math.sin(phase) + 0.064 * Math.sin(phase * 2) + 0.052 * air) *
+          (0.904 + 0.096 * trem)
+      }
+    },
+  }
+}
+// Slow loading and discontinuous slip. Short bursts excite inharmonic
+// resonances of the support. Their tails can ring across several slips.
+function beam(hz: number, level: number, seed: number): MonoReader {
+  const rand = jitter(seed ^ 0x37b199c)
+  const span = 0.69 + 0.28 * rand(),
+    length = sampleIndex(span + 0.82)
+  const modes = [0.53, 1.14, 2.52, 4.14, 6.54, 10.45, 17.07].map((r, k) => {
+    const omega = ((hz * tau) / rate) * r * (1 + 0.07 * rand())
+    const decay = Math.exp(-(7.25 + k * k * 0.92) / rate)
+    return {
+      gain: Math.sin(omega) * [0.0041, 0.0061, 0.0075, 0.0091, 0.0105, 0.0084, 0.0073][k],
+      a: 2 * Math.cos(omega) * decay,
+      b: decay * decay,
+      prev: 0,
+      now: 0,
+    }
+  })
+  const contact = 13 + rand() * 5
+  let i = 0,
+    threshold = 0,
+    gap = 0,
+    grit = 0,
+    drag = 0,
+    air = 0
+  return {
+    length,
+    read(out) {
+      for (let n = 0; n < out.length; n++, i++) {
+        const t = i / rate,
+          u = Math.min(1, t / span)
+        const load = Math.pow(Math.sin(Math.PI * u), 1.24)
+        const noise = rand()
+        const v = load * (0.77 + 0.22 * Math.sin(35 * t) + 0.06 * Math.sin(106 * t) + 0.78 * u)
+        threshold += (v * contact) / rate
+        const strike = threshold > gap
+        if (strike) {
+          gap += 0.94 + 0.49 * rand()
+          grit = load * (0.66 + 0.28 * rand())
+        }
+        air += 0.183 * (noise - air)
+        drag += 0.016 * (air - drag)
+        const impact = (strike ? 3.8 * grit : 0) + (air - 0.77 * drag) * (0.102 * load + 0.71 * grit)
+        grit *= 0.9972
+        let tone = 0
+        for (const m of modes) {
+          const next = m.a * m.now - m.b * m.prev + m.gain * impact
+          m.prev = m.now
+          m.now = next
+          tone += next
+        }
+        out[n] =
+          level *
+          (tone + 0.74 * drag * load + 0.28 * grit * (noise - air)) *
+          Math.min(1, (length - i) * 0.0004)
+      }
+    },
+  }
+}
 export function foleyHit(kind: Cue, hz: number, level: number, seed: number): MonoReader {
+  if (kind === 'groan') return beam(hz, level, seed)
+  if (kind === 'call') return woodlandCall(hz, level, seed)
   if (kind === 'steelStep') return workBoot(hz, level, seed)
   if (kind === 'hook' || kind === 'latch' || kind === 'ratchet') return hardware(kind, hz, level, seed)
   const [seconds, base, tone, metal, grain] = voices[kind],
@@ -114,9 +243,7 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
     bass = 1 - Math.exp((-tau * f * 3) / rate)
   const boot = kind === 'gravelStep',
     hoof = kind === 'hoof' || kind === 'grassStep'
-  const soft = kind === 'scuff' || kind === 'wing',
-    bird = kind === 'call',
-    slow = kind === 'groan'
+  const soft = kind === 'scuff' || kind === 'wing'
   let high = 0,
     low = 0,
     last = 0,
@@ -134,21 +261,13 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
         grit *= 0.974
         high += (noise - high) * hiss
         low += (high - low) * bass
-        const pulse = bird
-          ? Math.pow(0.5 - 0.5 * Math.cos(t * tau * 2.35), 2)
-          : kind === 'wing'
-            ? Math.sin(Math.PI * u) ** 1.4 * 1.85
-            : 1
-        const vibrato = bird
-          ? 0.09 * Math.sin(t * tau * 4.7) + 0.02 * Math.sin(t * tau * 23)
-          : slow
-            ? 0.048 * Math.sin(t * tau * 2.4) + 0.011 * noise
-            : 0.62 * Math.exp(-t * 143)
+        const pulse = kind === 'wing' ? Math.sin(Math.PI * u) ** 1.4 * 1.85 : 1
+        const vibrato = 0.62 * Math.exp(-t * 143)
         phase += (tau / rate) * f * (1 + vibrato)
         const env =
           pulse *
-          Math.min(1, t / (slow ? 0.32 : bird ? 0.03 : soft ? 0.057 : hoof ? 0.007 : 0.0025)) *
-          Math.exp(-u * (slow || bird || soft ? 2.7 : 5.7)) *
+          Math.min(1, t / (soft ? 0.057 : hoof ? 0.007 : 0.0025)) *
+          Math.exp(-u * (soft ? 2.7 : 5.7)) *
           Math.min(1, (1 - u) * 24)
         const ring =
           0.47 * Math.sin(phase) +
@@ -158,7 +277,7 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
         const thud = (0.7 * Math.sin(phase * 0.74) + low * 1.1) * Math.exp(-u * 16)
         const velvet = (high - low) * (1.3 + grain * grit * 6) + grain * (hoof ? 0.04 : 0.19) * (noise - last)
         last = noise
-        const heel = (boot ? 1.13 : soft ? 0.06 : bird ? 0 : 0.63) * thud
+        const heel = (boot ? 1.13 : soft ? 0.06 : 0.63) * thud
         // Gravel shifts as the sole rolls on after the heel strike.
         const roll = boot ? 0.053 + 0.025 * (split - 1.6) : 0
         const late =
@@ -167,8 +286,7 @@ export function foleyHit(kind: Cue, hz: number, level: number, seed: number): Mo
             : 0
         out[n] =
           level *
-          (env *
-            (metal * ring + heel + velvet * (bird ? 0.025 : slow ? 0.19 : boot ? 0.51 : hoof ? 0.51 : 0.8)) +
+          (env * (metal * ring + heel + velvet * (boot ? 0.51 : hoof ? 0.51 : 0.8)) +
             late * Math.min(1, (1 - u) * 30))
       }
     },
@@ -580,17 +698,17 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
       if (ground && r.options.groundCover > 0)
         layer('meadow', 180, 0.175, (t) => [[1200, -6600, 178], windAt(climate, t), air(t)], 8)
       if (ground)
-        for (let t = 2.3; t < d; t += 8.2 + random() * 5.6)
+        for (let t = 2.3; t < d; t += 12.8 + random() * 4.5)
           trigger(
             'call',
             t,
             [random() * span, random() * span, 6150],
-            0.07 + random() * 0.032,
+            0.084 + random() * 0.024,
             'Distant woodland',
           )
       if (ground && r.options.preset === 'industrial')
         for (const t of [19.9, 37.3, 49.5, 65.2])
-          trigger('groan', t, [27500, 4750, 37000], 0.15 + 0.018 * windAt(climate, t), 'Wind load')
+          trigger('groan', t, [27500, 4750, 37000], 0.23 + 0.025 * windAt(climate, t), 'Wind load')
     } else if (r.kind === 'animal' && r.options.species === 'raven') {
       const a = r.options
       // Inverse of the raven's piecewise cycle clock. Centre the
@@ -603,7 +721,13 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
           const bird = animalView(a, t)
           const u = clamp((0.5 + 0.5 * Math.cos(t * 1.33 + bird.variation) - 0.28) / 0.36)
           const effort = 0.21 + 0.79 * u * u * (3 - 2 * u)
-          trigger('wing', t, bird.position, 0.34 * Math.exp(-age * 0.47) * effort, 'Wing downstroke')
+          trigger(
+            'wing',
+            t,
+            bird.position,
+            (0.75 + 0.17 * random()) * Math.exp(-age * 0.47) * effort,
+            'Wing downstroke',
+          )
         }
     } else {
       const focus = r.kind === 'herd' ? 'member-' + r.options.hero : 'member-0'

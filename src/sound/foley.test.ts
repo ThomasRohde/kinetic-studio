@@ -13,7 +13,16 @@ function voice(kind: Cue, seed: number, block: number) {
 }
 
 test('heel, sole, grit, hooves and latch ring identically across arbitrary voice boundaries', () => {
-  for (const kind of ['steelStep', 'gravelStep', 'scuff', 'hoof', 'latch'] as const) {
+  for (const kind of [
+    'steelStep',
+    'gravelStep',
+    'scuff',
+    'hoof',
+    'latch',
+    'call',
+    'groan',
+    'wing',
+  ] as const) {
     const continuous = voice(kind, 503, baseRate)
     const sliced = voice(kind, 503, 379)
     expect(Buffer.from(sliced.buffer).equals(Buffer.from(continuous.buffer))).toBe(true)
