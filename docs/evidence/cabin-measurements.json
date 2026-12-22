@@ -1,0 +1,307 @@
+{
+  "uniqueShapes": 106,
+  "steeringTriangles": 9216,
+  "measurements": [
+    {
+      "stature": 1580,
+      "seatPin": 409.5275303887463,
+      "pad": -0.4014006573541451,
+      "soles": [
+        4.440892098500626e-14,
+        4.440892098500626e-14
+      ],
+      "eyes": [
+        0,
+        99.87306202534667,
+        1112.2501440967173
+      ],
+      "crown": 1236.7868253876454,
+      "headroom": 275.2131746123546,
+      "back": 38.95267631271571,
+      "wall": 72.38663018713464,
+      "rimClear": 3.381763398260855,
+      "shoulderToWrist": 450.2006898031821,
+      "reserve": 41.17931019681788,
+      "missAt60": 18.070391114327318,
+      "wrist": 20.314149530707542,
+      "elbow": 47.437551840259516,
+      "knee": 67.65593528861768,
+      "maxAnchorError": 1.1718571004216928e-13,
+      "issues": [],
+      "contactMm": {
+        "LeftIndex": 0.7014808930688398,
+        "LeftMiddle": 0.5861246947145089,
+        "LeftRing": 0.7905484410964722,
+        "LeftLittle": 0.6287745841261577,
+        "LeftThumb": 0.7589899793242493,
+        "RightIndex": 0.6065421003259838,
+        "RightMiddle": 0.43747501770720304,
+        "RightRing": 0.6002510131304053,
+        "RightLittle": 0.6006242144188214,
+        "RightThumb": 0.6364050291755259
+      },
+      "sight": [
+        {
+          "target": [
+            0,
+            847,
+            1110
+          ],
+          "above": 72.23372768481408,
+          "firstHit": null
+        },
+        {
+          "target": [
+            0,
+            847,
+            974
+          ],
+          "above": -14.228197262815911,
+          "firstHit": [
+            0,
+            558.867079428447,
+            1027.316800349898
+          ]
+        }
+      ],
+      "diagramError": 2.2737367544323206e-13,
+      "ocular": [
+        [
+          {
+            "first": "Far target",
+            "distance": 747.7383689131999
+          },
+          {
+            "first": "Grip ring  /  Ø374",
+            "distance": 467.28242999163734
+          }
+        ],
+        [
+          {
+            "first": "Far target",
+            "distance": 747.130326331935
+          },
+          {
+            "first": "Grip ring  /  Ø374",
+            "distance": 466.7860118853744
+          }
+        ],
+        [
+          {
+            "first": "Far target",
+            "distance": 747.7383689131998
+          },
+          {
+            "first": "Grip ring  /  Ø374",
+            "distance": 467.28242999163734
+          }
+        ]
+      ],
+      "sampledVertices": 41947,
+      "plateMargin": 55.939451725571644,
+      "footPoints": [
+        32,
+        32
+      ],
+      "contacts": {}
+    },
+    {
+      "stature": 1780,
+      "seatPin": 395.7015655387911,
+      "pad": -0.39945363822954505,
+      "soles": [
+        1.0480505352461478e-13,
+        1.0480505352461478e-13
+      ],
+      "eyes": [
+        0,
+        116.09198490742985,
+        1181.9354325892596
+      ],
+      "crown": 1320.2538421964496,
+      "headroom": 191.74615780355043,
+      "back": 20.36824620501909,
+      "wall": 51.422910892005916,
+      "rimClear": 4.633322549529183,
+      "shoulderToWrist": 450.53552698502546,
+      "reserve": 103.04447301497447,
+      "missAt60": 1.1368683772161603e-13,
+      "wrist": 27.72386485217029,
+      "elbow": 71.36117190109069,
+      "knee": 88.06192216024418,
+      "maxAnchorError": 5.684341886080802e-14,
+      "issues": [],
+      "contactMm": {
+        "LeftIndex": 0.6551572493814127,
+        "LeftMiddle": 0.636903158629431,
+        "LeftRing": 0.7908870910338651,
+        "LeftLittle": 0.6193842249611732,
+        "LeftThumb": 0.7327157135818737,
+        "RightIndex": 0.5976146436425117,
+        "RightMiddle": 0.5071921659880331,
+        "RightRing": 0.6098458467832353,
+        "RightLittle": 0.5924639899029355,
+        "RightThumb": 0.6145869522188402
+      },
+      "sight": [
+        {
+          "target": [
+            0,
+            847,
+            1110
+          ],
+          "above": 98.1980690696671,
+          "firstHit": null
+        },
+        {
+          "target": [
+            0,
+            847,
+            974
+          ],
+          "above": 12.8353990247208,
+          "firstHit": null
+        }
+      ],
+      "diagramError": 2.5421149729252077e-13,
+      "ocular": [
+        [
+          {
+            "first": "Far target",
+            "distance": 735.1362002500807
+          },
+          {
+            "first": "Near target",
+            "distance": 760.5837695990219
+          }
+        ],
+        [
+          {
+            "first": "Far target",
+            "distance": 734.4394004397226
+          },
+          {
+            "first": "Near target",
+            "distance": 759.9103042975476
+          }
+        ],
+        [
+          {
+            "first": "Far target",
+            "distance": 735.1362002500805
+          },
+          {
+            "first": "Near target",
+            "distance": 760.5837695990219
+          }
+        ]
+      ],
+      "sampledVertices": 41044,
+      "plateMargin": 48.716597864128175,
+      "footPoints": [
+        16,
+        18
+      ],
+      "contacts": {}
+    },
+    {
+      "stature": 1950,
+      "seatPin": 391.4511975436594,
+      "pad": -0.3996083544305975,
+      "soles": [
+        3.943512183468556e-13,
+        3.943512183468556e-13
+      ],
+      "eyes": [
+        0,
+        130.76085550769957,
+        1247.3441435935554
+      ],
+      "crown": 1398.9205721004264,
+      "headroom": 113.0794278995736,
+      "back": 4.5675351169621194,
+      "wall": 33.603752845181816,
+      "rimClear": 5.642797260006599,
+      "shoulderToWrist": 459.90562548782515,
+      "reserve": 146.54437451217478,
+      "missAt60": 1.1718571004216928e-13,
+      "wrist": 27.88214307004082,
+      "elbow": 81.73468380396093,
+      "knee": 99.20306043033303,
+      "maxAnchorError": 1.0247593068766006e-13,
+      "issues": [],
+      "contactMm": {
+        "LeftIndex": 0.618283030698746,
+        "LeftMiddle": 0.6910258171409905,
+        "LeftRing": 0.8018157536030618,
+        "LeftLittle": 0.6036259261312992,
+        "LeftThumb": 0.7083065535890167,
+        "RightIndex": 0.5882041617524744,
+        "RightMiddle": 0.5430470099332143,
+        "RightRing": 0.6159143658788427,
+        "RightLittle": 0.5780804939786816,
+        "RightThumb": 0.6187960629678939
+      },
+      "sight": [
+        {
+          "target": [
+            0,
+            847,
+            1110
+          ],
+          "above": 123.59923388747279,
+          "firstHit": null
+        },
+        {
+          "target": [
+            0,
+            847,
+            974
+          ],
+          "above": 39.27363706920755,
+          "firstHit": null
+        }
+      ],
+      "diagramError": 2.6812987050722663e-13,
+      "ocular": [
+        [
+          {
+            "first": "Far target",
+            "distance": 730.1686600087608
+          },
+          {
+            "first": "Near target",
+            "distance": 767.4632754138978
+          }
+        ],
+        [
+          {
+            "first": "Far target",
+            "distance": 729.2886436877848
+          },
+          {
+            "first": "Near target",
+            "distance": 766.6260710815981
+          }
+        ],
+        [
+          {
+            "first": "Far target",
+            "distance": 730.1686600087608
+          },
+          {
+            "first": "Near target",
+            "distance": 767.4632754138978
+          }
+        ]
+      ],
+      "sampledVertices": 41044,
+      "plateMargin": 32.81018349893645,
+      "footPoints": [
+        19,
+        20
+      ],
+      "contacts": {}
+    }
+  ]
+}

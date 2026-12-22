@@ -1,5 +1,6 @@
 // Authoring helpers only. Build standard editable Studio documents, no render-time dependency.
 import { runnerImport } from 'vite'
+import { Euler, Vector3 } from 'three'
 import { resolve, dirname } from 'node:path'
 import { writeFile, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -89,12 +90,24 @@ export function set(name, id, duration) {
     const [x, y, z] = b.map((v, i) => v - a[i]),
       length = Math.hypot(x, y, z),
       deg = 180 / Math.PI
+    // Studio uses intrinsic XYZ. A box extends along local Z, whose
+    // world Y component is -sin(rx) cos(ry). Preserve the pure XZ
+    // and ascending YZ conventions so axis-aligned recipes stay stable.
+    if (!(length > 0)) throw new Error('Empty beam ' + name)
+    const rotation =
+      y === 0 || (x === 0 && z >= 0)
+        ? [-Math.asin(y / length) * deg, Math.atan2(x, z) * deg, 0]
+        : [-Math.atan2(y, z) * deg, Math.atan2(x, Math.hypot(y, z)) * deg, 0]
+    const axis = new Vector3(0, 0, length).applyEuler(
+      new Euler(rotation[0] / deg, rotation[1] / deg, 0, 'XYZ'),
+    )
+    if (axis.distanceTo(new Vector3(x, y, z)) > 1e-6) throw Error('Endpoint mismatch on ' + name)
     return box(
       name,
       m,
       a.map((v, i) => (v + b[i]) / 2),
       [w, h, length],
-      [-Math.asin(y / length) * deg, Math.atan2(x, z) * deg, 0],
+      rotation,
     )
   }
   const save = async (path) => {
