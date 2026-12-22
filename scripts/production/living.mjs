@@ -306,15 +306,17 @@ try {
       const camera = process.env.MARK
         ? doc.bookmarks.find((b) => b.id === process.env.MARK).camera
         : undefined
+      const cameras = process.env.CAMERAS ? JSON.parse(process.env.CAMERAS) : undefined
       for (let i = 0; i < samples.length; i += batch) {
         const width = Number(process.env.WIDTH ?? 512)
         const times = samples.slice(i, i + batch)
         let name = (process.env.LABEL ?? id) + (i ? '-' + (i / batch + 1) : '')
         await capture(name, {
           camera,
+          cameras,
           width,
           height: Math.round((width * 9) / 16),
-          columns: Math.min(Number(process.env.COLS ?? 3), times.length),
+          columns: Math.min(Number(process.env.COLS ?? 3), times.length * (cameras?.length ?? 1)),
           times,
           labels: process.env.LABELS !== '0',
         })

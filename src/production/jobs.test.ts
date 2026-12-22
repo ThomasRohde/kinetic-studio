@@ -105,6 +105,31 @@ describe('revision-bound production queue', () => {
     expect(c.status).toBe('complete')
     expect(() => q.resume(a)).toThrow(/changed/)
   })
+  it('only offers continuation for validation and never delivers a cancelled movie', async () => {
+    const discard = vi.fn()
+    const q = mount(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return make(discard)
+    })
+    const film = q.start(seed())
+    const file = q.start({ ...seed(), format: 'project' })
+    const study = q.start({ ...seed(), format: 'validation' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(film.status).toBe('running')
+    for (const job of [study, file, film]) q.cancel(job)
+    expect(film.status).toBe('cancelling')
+    await vi.advanceTimersByTimeAsync(55)
+    for (const job of [film, file]) {
+      expect(job.status).toBe('cancelled')
+      expect(job.error?.message).toContain('start a new export')
+      expect(job.error?.message).not.toMatch(/chunks?|resume/i)
+      expect(job.artifact).toBeUndefined()
+      expect(() => q.resume(job)).toThrow(/validation/)
+    }
+    expect(discard).toHaveBeenCalledOnce()
+    expect(study.error?.message).toMatch(/Resume at this revision/)
+    expect(q.totals()).toMatchObject({ reservedMemoryBytes: 0, reservedFileBytes: 0 })
+  })
   it('resumes only a stopped validation job with a matching owner and revision', async () => {
     const remove = vi.fn(async () => {})
     const q = mount(async () => ({ summary: { poses: 42 } }), remove)

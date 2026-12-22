@@ -290,7 +290,12 @@ export class ProductionJobs {
   }
   cancel(
     job: Job,
-    reason: unknown = new SceneError('cancelled', 'Stopped by user. Completed chunks are still available.'),
+    reason: unknown = new SceneError(
+      'cancelled',
+      job.format === 'validation'
+        ? 'Study stopped. Resume at this revision to continue from the last completed chunk.'
+        : 'Export stopped. Use settings to start a new export.',
+    ),
   ) {
     if (!active(job) || job.status === 'cancelling') return job
     if (this.runner?.job === job) {
