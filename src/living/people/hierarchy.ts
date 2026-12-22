@@ -1,0 +1,111 @@
+import { child, directions, frame, rot, sideName, vec, type Frame, type Measures, type Side } from './math'
+import type { Person } from './schema'
+
+export type Poses = Record<string, Frame>
+export const digits = ['Index','Middle','Ring','Little','Thumb']
+export const fingerLengths = [
+  [39,26,21], [43,27,22], [39,26,21], [32,21,17], [30,25,18],
+]
+
+export function fingers(pose: Poses, side: Side, m: Measures, curl: number, precision=0) {
+  const name=sideName(side), wrist=pose[name+'Hand']
+  digits.forEach((finger,i)=>{
+    const thumb=i===4
+    const base=thumb ? vec(-side*18,32,-40) : vec(-side*2, 31-i*20.8,-84+(i===3?8:i===1?-4:0))
+    let previous=wrist
+    const c= i===0 ? curl*(1-precision) : curl
+    for (let j=0;j<3;j++) {
+      const offset=j===0?base:vec(0,0,-fingerLengths[i][j-1])
+      const bend=thumb
+        ? rot(j===0 ? 11-22*c : -13*c,side*([24,5,-12][j]+[27,16,-56][j]*c),0)
+        : rot(j===0?(1-c)*(1.3-i)*5:0,side*(3+[7,65,58][j]*c),0)
+      previous=child(previous,offset.multiplyScalar(m.hand),bend)
+      pose[name+finger+(j+1)]=previous
+    }
+  })
+}
+
+export function helpers(pose: Poses, side:Side){
+  const n=sideName(side)
+  for(const [a,b,key] of [['UpperLeg','LowerLeg','KneeFold'],['UpperArm','LowerArm','ElbowFold'],
+    ['Chest','UpperArm','ShoulderFold'],['LowerArm','Hand','Cuff']]){
+    const first=pose[a==='Chest'?a:n+a], next=pose[n+b]
+    pose[n+key]=frame(next.point.clone(),first.turn.clone().slerp(next.turn,.5))
+  }
+}
+
+export function restPose(m: Measures) {
+  const points:Poses=Object.create(null)
+  const torso=m.shoulder-m.hip
+  points.Hips=frame(vec(0,0,m.hip))
+  points.Spine=frame(vec(0,0,m.hip+torso*.22))
+  points.Chest=frame(vec(0,0,m.hip+torso*.57))
+  points.Neck=frame(vec(0,0,m.shoulder+31*m.scale))
+  points.Head=frame(vec(0,0,m.chin))
+  for(const side of directions){
+    const n=sideName(side)
+    points[n+'Eye']=frame(vec(32*side*m.face,72,109).multiplyScalar(m.skull).add(points.Head.point))
+    points[n+'Shoulder']=frame(vec(m.acromion*side*.4,0,m.shoulder))
+    points[n+'UpperArm']=frame(vec(m.acromion*side,0,m.shoulder))
+    points[n+'LowerArm']=frame(vec(m.acromion*side,0,m.shoulder-m.upper))
+    points[n+'Hand']=frame(vec(m.acromion*side,0,m.shoulder-m.upper-m.lower))
+    points[n+'UpperLeg']=frame(vec(m.pelvis*side,0,m.hip))
+    points[n+'LowerLeg']=frame(vec(m.pelvis*side,0,m.hip-m.thigh))
+    points[n+'Foot']=frame(vec(m.pelvis*side,0,m.ankle))
+    points[n+'Toe']=frame(vec(m.pelvis*side,116*m.scale,36*m.scale))
+    fingers(points,side,m,0)
+    helpers(points,side)
+  }
+  return points
+}
+
+export const hierarchy: Record<string,string|undefined> = {
+  Hips:undefined, Spine:'Hips', Chest:'Spine', Neck:'Chest', Head:'Neck',
+}
+for(const side of directions){
+  const n=sideName(side)
+  for(const [name,parent] of [
+    ['Eye','Head'], ['Shoulder','Chest'], ['UpperArm',n+'Shoulder'],
+    ['LowerArm',n+'UpperArm'], ['Hand',n+'LowerArm'], ['UpperLeg','Hips'],
+    ['LowerLeg',n+'UpperLeg'], ['Foot',n+'LowerLeg'], ['Toe',n+'Foot'],
+    ['ElbowFold',n+'LowerArm'], ['Cuff',n+'Hand'], ['KneeFold',n+'LowerLeg'], ['ShoulderFold',n+'UpperArm'],
+  ]) hierarchy[n+name]=parent
+  for(const digit of digits) for(let j=1;j<=3;j++)
+    hierarchy[n+digit+j]=j>1 ? n+digit+(j-1) : n+'Hand'
+}
+
+export function alternate(name:string) {
+  if(name.startsWith('Left')) return 'Right'+name.slice(4)
+  if(name.startsWith('Right')) return 'Left'+name.slice(5)
+  return name
+}
+
+/** Apply an offset once, in parent-before-child order. Avoid mutable
+ * identity matrices in a recursive traversal across a seek. */
+export function addPose(p:Person, frames:Poses) {
+  if (!p.pose?.length) return []
+  const issues:string[]=[]
+  const offsets = new Map<string,Frame['turn']>()
+  for(const entry of p.pose) {
+    const name=p.mirror ? alternate(entry.bone) : entry.bone
+    if(!Object.hasOwn(hierarchy,name)){
+      issues.push('No joint '+entry.bone+'. Choose a bone in the current rig.')
+      continue
+    }
+    const [x,y,z]=entry.rotation
+    offsets.set(name,rot(x,p.mirror?-y:y,p.mirror?-z:z))
+  }
+  const before = {...frames}
+  for(const [name,parent] of Object.entries(hierarchy)) {
+    const rest=before[name], offset=offsets.get(name)
+    let target=rest
+    if(parent && frames[parent]!==before[parent]){
+      const delta=frames[parent].turn.clone().multiply(before[parent].turn.clone().invert())
+      const point=rest.point.clone().sub(before[parent].point).applyQuaternion(delta).add(frames[parent].point)
+      target=frame(point,delta.multiply(rest.turn))
+    }
+    if(offset) target=frame(target.point,target.turn.clone().multiply(offset))
+    frames[name]=target
+  }
+  return issues
+}
