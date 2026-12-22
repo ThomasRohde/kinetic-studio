@@ -44,13 +44,9 @@ async function readScene(blob: Blob, signal?: AbortSignal) {
   return parseDocument(text)
 }
 
-/** Loading is side-effect free for the active scene and durable storage. The
- * caller still stages geometry and commits the replacement in the scene store. */
-export async function importProject(
-  file: Blob,
-  pool: AssetPool,
-  signal?: AbortSignal,
-): Promise<SceneDocument> {
+/** A recovery scan may read an intact document ahead of a damaged payload.
+ * This never registers assets, authorizes a save or commits a scene. */
+export async function readProjectIndex(file: Blob, signal?: AbortSignal) {
   signal?.throwIfAborted()
   if (file.size > maxPackageBytes)
     invalid('Project package exceeds the 16 MiB document and 48 MiB asset budgets.')
@@ -61,9 +57,8 @@ export async function importProject(
   )
   if (signature !== magic) {
     const doc = await readScene(file, signal)
-    if (doc.assets?.length)
-      invalid('This JSON file has asset references without their data. Open the complete .kinetic package.')
-    return doc
+    assertAssetBudget(doc.assets)
+    return { doc, binary: false, blobs: [] as (Blob | undefined)[] }
   }
   if (header.byteLength !== headerSize) invalid('Incomplete .kinetic package header.')
   const version = header.getUint32(8, true)
@@ -76,14 +71,31 @@ export async function importProject(
   if (!doc.assets?.length)
     invalid('The package contains no asset manifest. Use .kinetic.json for projects without assets.')
   let offset = headerSize + length
-  const payloads = doc.assets.map((asset) => {
+  const blobs = doc.assets.map((asset) => {
     const start = offset
     offset += asset.size
-    if (offset > file.size) invalid(`The package ends before “${asset.name}” is complete.`)
-    return file.slice(start, offset, asset.mime)
+    return offset > file.size ? undefined : file.slice(start, offset, asset.mime)
   })
-  if (offset !== file.size) invalid('Unexpected trailing data after the last asset in this package.')
-  await pool.hydrate(doc, payloads, signal)
+  if (offset < file.size) invalid('Unexpected trailing data after the last asset in this package.')
+  return { doc, binary: true, blobs }
+}
+
+/** Loading is side-effect free for the active scene and durable storage. The
+ * caller still stages geometry and commits the replacement in the scene store. */
+export async function importProject(
+  file: Blob,
+  pool: AssetPool,
+  signal?: AbortSignal,
+): Promise<SceneDocument> {
+  const { doc, binary, blobs } = await readProjectIndex(file, signal)
+  if (!binary) {
+    if (doc.assets?.length)
+      invalid('This JSON file has asset references without their data. Open the complete .kinetic package.')
+    return doc
+  }
+  const short = blobs.findIndex((b) => !b)
+  if (short >= 0) invalid(`The package ends before “${doc.assets![short].name}” is complete.`)
+  await pool.hydrate(doc, blobs, signal)
   signal?.throwIfAborted()
   return doc
 }

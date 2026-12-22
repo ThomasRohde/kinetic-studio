@@ -40,6 +40,7 @@ export type Sheet =
   | 'new'
   | 'library'
   | 'collection'
+  | 'files'
   | 'saveAs'
   | 'export'
   | 'shots'
@@ -229,6 +230,7 @@ export class Studio {
   }
   collectionKey?: string
   collectionModel?: File
+  recoveryTarget?: { id: string; kind: Parameters<Library['recoverySource']>[1] }
   async start() {
     try {
       const url = new URL(location.href)
@@ -412,6 +414,7 @@ export class Studio {
       this.activity = false
       this.sheet = undefined
       this.collectionModel = undefined
+      this.recoveryTarget = undefined
       this.sheetSelection = []
       this.tab = this.selected ? 'object' : 'scene'
       if (autoplay && !matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -458,6 +461,7 @@ export class Studio {
   }
   show(sheet?: Sheet) {
     if (sheet !== 'models') this.collectionModel = undefined
+    if (sheet !== 'files') this.recoveryTarget = undefined
     if (sheet !== 'inspection') this.reading = undefined
     if (sheet !== 'export') this.production.review = undefined
     if (sheet !== 'leaveUnsaved') this.unsavedSwitch = undefined

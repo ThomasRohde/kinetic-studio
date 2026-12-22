@@ -166,10 +166,8 @@ export class Library {
     )
   }
 
-  async stage(id: string, kind: Copy = 'text', signal?: AbortSignal) {
-    signal?.throwIfAborted()
-    const previousToken = this.sessions.get(id)?.token
-    const { doc, token, blobs } = await this.transaction('readonly', async (projects, payloads) => {
+  private async snapshot(id: string, kind: Copy) {
+    return this.transaction('readonly', async (projects, payloads) => {
       const rec = await result<RecordEntry | undefined>(projects.get(id))
       if (!rec?.[kind]) throw Error('This local copy is no longer available.')
       if (kind === 'text' && !rec.token)
@@ -179,6 +177,19 @@ export class Library {
         throw Error('The saved project identity is inconsistent. Open another recovery copy.')
       return { doc, token: rec.token, blobs: await readAssets(payloads, doc) }
     })
+  }
+
+  /** For explicitly recovering a separate copy. Never accept this snapshot
+   * as a working copy or borrow an optimistic write token from it. */
+  async recoverySource(id: string, kind: Copy) {
+    const { doc, blobs } = await this.snapshot(id, kind)
+    return { doc, blobs }
+  }
+
+  async stage(id: string, kind: Copy = 'text', signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    const previousToken = this.sessions.get(id)?.token
+    const { doc, token, blobs } = await this.snapshot(id, kind)
     // Hash and decode outside the IDB transaction, with a coherent snapshot
     // of both the document and its binary dependencies.
     await this.pool.hydrate(doc, blobs, signal)

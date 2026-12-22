@@ -84,6 +84,7 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
             { name: 'New project', icon: FilePlus2, key: 'Ctrl Alt N', click: () => s.show('new') },
             { name: 'Open project…', icon: FolderOpen, key: 'Ctrl O', click: () => s.show('library') },
             { name: 'Import project file…', icon: FileUp, click: () => input.current?.click() },
+            { name: 'Project files & recovery…', icon: Files, click: () => s.show('files') },
             ...(s.collectionKey
               ? [{ name: 'Local collection…', icon: Files, click: () => s.show('collection') }]
               : []),

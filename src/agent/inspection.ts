@@ -1,5 +1,6 @@
 import { measureAt } from '../production/tracking'
 import { catalogFilterFields } from '../living/assets/schema'
+import { projectFiles } from '../assets/inventory'
 import { publicAssetSummary, reviewRights } from '../living/assets/rights'
 import { z } from 'zod'
 import {
@@ -342,10 +343,12 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       uses: page(uses, offset, limit),
     }
   }
-  if (detail === 'assets')
+  if (detail === 'assets') {
+    const { rows, summary } = projectFiles(d, ports.workshop?.pool)
     return {
+      package: summary,
       assets: page(
-        (d.assets ?? []).map((a) => {
+        (d.assets ?? []).map((a, i) => {
           const uses = d.nodes.filter(
             (n) =>
               (n.living?.kind === 'model' && n.living.options.assetId === a.id) ||
@@ -356,6 +359,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
             const { triangles, dimensions, bones, skins, morphs, clips, materials, memory } = a.model
             return {
               id: a.id,
+              package: rows[i],
               ...publicAssetSummary(a),
               hash: a.hash,
               mime: a.mime,
@@ -368,12 +372,13 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
           }
           const row = { ...a, ...publicAssetSummary(a) }
           delete row.sources
-          return { ...row, uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
+          return { ...row, package: rows[i], uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
         }),
         offset,
         limit,
       ),
     }
+  }
   if (detail === 'palette') {
     const catalog = palette(d)
     if (args.materialId && !catalog.has(args.materialId))

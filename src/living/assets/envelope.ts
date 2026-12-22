@@ -79,8 +79,12 @@ export function checkInput(input: Blob, companions: readonly File[] = []) {
   )
     invalid('Choose a non-empty GLB or glTF and dependencies totalling at most 32 MiB.')
 }
-function pack(parts: Part[]) {
-  const table = encoding.encode(JSON.stringify(parts.map((p) => [p.name, p.bytes.byteLength])))
+export function packModelFiles(parts: { name: string; bytes: ArrayBuffer | Blob }[]) {
+  const table = encoding.encode(
+    JSON.stringify(
+      parts.map((p) => [companionName(p.name), p.bytes instanceof Blob ? p.bytes.size : p.bytes.byteLength]),
+    ),
+  )
   if (table.length > maxTable) invalid('Companion path table exceeds the storage budget.')
   const header = new DataView(new ArrayBuffer(12))
   header.setUint32(0, PACK, true)
@@ -170,7 +174,7 @@ export async function readModelInput(input: Blob, companions: readonly File[] = 
     : glb
       ? 'model/gltf-binary'
       : 'model/gltf+json'
-  const blob = companions.length ? pack(parts) : new Blob([source], { type: mime })
+  const blob = companions.length ? packModelFiles(parts) : new Blob([source], { type: mime })
   checkInput(blob)
   const hash = dependencies.size
     ? await digest(companions.length ? await blob.arrayBuffer() : source)

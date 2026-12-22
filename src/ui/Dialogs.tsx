@@ -85,6 +85,7 @@ function Library() {
   const [list, set] = useState<Summary[]>([])
   const [error, fail] = useState('')
   const [confirm, remove] = useState<Summary>()
+  const [restore, offer] = useState<typeof s.recoveryTarget>()
   const [loading, busy] = useState(false)
   const refresh = async () => set(await s.library.list())
   useEffect(() => {
@@ -93,11 +94,15 @@ function Library() {
   async function open(id: string, kind: 'text' | 'backup' | 'checkpoint' | 'original' = 'text') {
     busy(true)
     fail('')
+    offer(undefined)
     try {
       const leaving = s.doc
       if (s.storage !== 'saved' && !(await s.save(false)))
         throw Error('Save as a new project to keep your current work.')
-      const project = await s.library.stage(id, kind)
+      const project = await s.library.stage(id, kind).catch((e) => {
+        offer({ id, kind })
+        throw e
+      })
       if (leaving !== s.doc)
         throw Error('The current project changed. Review the latest edit before switching.')
       await s.open(
@@ -183,6 +188,18 @@ function Library() {
         ))}
       </div>
       {error && <pre role="alert">{error}</pre>}
+      {error && restore && (
+        <button
+          className="secondary"
+          disabled={loading}
+          onClick={() => {
+            s.recoveryTarget = restore
+            s.show('files')
+          }}
+        >
+          Check original files…
+        </button>
+      )}
       <div className="actions">
         <button onClick={() => s.show('examples')}>Examples</button>
         <button className="secondary" onClick={() => s.show('new')}>
@@ -567,6 +584,7 @@ function About({ studio: s }: { studio: Studio }) {
     </>
   )
 }
+const ProjectFiles = lazy(() => import('./ProjectFiles'))
 const LocalCollection = lazy(() => import('./LocalCollection'))
 const LivingWorlds = lazy(() => import('./LivingWorlds'))
 const SurfaceBrowser = lazy(() => import('./SurfaceBrowser'))
@@ -643,6 +661,8 @@ export function Dialogs() {
       return <ProjectName copy={s.sheet === 'saveAs'} />
     case 'library':
       return <Library />
+    case 'files':
+      return tool('Project files & recovery', <ProjectFiles />)
     case 'collection':
       return s.collectionKey ? tool('Local collection', <LocalCollection session={s.collectionKey} />) : null
     case 'examples':

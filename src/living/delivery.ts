@@ -30,7 +30,7 @@ export interface DeliveryOptions {
 /** Match effective visibility and material inheritance, including a visible
  * occurrence linked to a hidden master. Sound follows the mixer, independently
  * of visual visibility. An enabled binding may trigger late or have a tail. */
-function activeDependencies(doc: SceneDocument) {
+export function activeDependencies(doc: SceneDocument) {
   const graph = plan(doc)
   const visible = new Set<string>()
   const ids = new Set<string>()
