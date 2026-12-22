@@ -2,6 +2,7 @@ import { useMemo, useState, type PointerEvent } from 'react'
 import { Clapperboard, Wind, PersonStanding, Cog, Layers } from 'lucide-react'
 import { useStudio, humanize, short } from './state'
 import { gaitBands, type Lane } from '../living/schedule'
+import { nodeIcon } from './icons'
 import { roundTime } from './tracks'
 const icons = { cast: PersonStanding, weather: Wind, strip: Layers, machine: Cog, lens: Clapperboard }
 export function LivingLane({ row, seek }: { row: Lane; seek: (e: PointerEvent<HTMLDivElement>) => void }) {
@@ -63,7 +64,7 @@ export function LivingLane({ row, seek }: { row: Lane; seek: (e: PointerEvent<HT
     }
   }
   const jump = (t: number) => s.view.control({ time: Math.min(duration, t), playing: false })
-  const Icon = icons[row.role]
+  const Icon = row.role === 'cast' && node ? nodeIcon(node) : icons[row.role]
   const span = (start: number, end: number) => ({
     left: percent(start + delta),
     right: percent(duration - end - delta),
@@ -120,11 +121,21 @@ export function LivingLane({ row, seek }: { row: Lane; seek: (e: PointerEvent<HT
                   : {}),
               }}
               className="liveInterval"
+              aria-label={p.name + ' at ' + short(p.start, 3) + ' seconds'}
               title={p.name + ' · ' + short(p.start, 2) + ' – ' + short(p.end, 2) + ' s'}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => jump(p.start + delta)}
             >
-              {humanize(p.name)}
+              {row.role === 'lens' ? (
+                <>
+                  <span className="cutIndex" aria-hidden>
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <span className="cutName">{p.name.replace(/^\d+\s*\/\s*/, '')}</span>
+                </>
+              ) : (
+                <span>{humanize(p.name)}</span>
+              )}
             </button>
           ))}
         {row.markers.slice(0, 128).map((e, i) => (

@@ -602,6 +602,12 @@ canvas {
   flex-direction: column;
   align-items: center;
 }
+.startWorld {
+  color: var(--mint);
+  font-weight: 550;
+  min-height: 34px;
+  white-space: normal;
+}
 .start > svg {
   width: 44px;
   height: 44px;

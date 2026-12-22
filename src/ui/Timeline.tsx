@@ -487,7 +487,9 @@ export function Timeline({ collapse }: { collapse: () => void }) {
           {end < count && <div aria-hidden style={{ height: (count - end) * 28 }} />}
           {!count && !s.doc.sound?.sources.length && (
             <div className="empty tracksEmpty">
-              {only ? 'No tracks on selection.' : 'Select a solid and add motion, or record camera keys.'}
+              {only
+                ? 'No tracks on selection.'
+                : 'Add motion to an object, place an actor or record camera keys.'}
             </div>
           )}
           <div

@@ -423,6 +423,33 @@
   box-shadow: inset 2px 0 var(--cast-color);
   text-indent: 1px;
 }
+.liveInterval span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liveTrack.lens .liveInterval {
+  container-type: inline-size;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.cutIndex {
+  flex: none;
+  font-weight: 650;
+}
+.cutName {
+  display: none;
+}
+@container (min-width: 74px) {
+  .cutName {
+    display: block;
+  }
+}
+@container (max-width: 14px) {
+  .cutIndex {
+    display: none;
+  }
+}
 .liveInterval:nth-child(odd) {
   filter: brightness(0.91);
 }

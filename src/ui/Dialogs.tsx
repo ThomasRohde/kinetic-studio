@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import {
   FilePlus2,
+  Leaf,
   FolderOpen,
   History,
   Trash2,
@@ -349,6 +350,10 @@ function Add() {
           <input type="checkbox" checked={nest} onChange={(e) => toggle(e.target.checked)} />
         </label>
       )}
+      <button className="secondary startWorld" onClick={() => s.show('world')}>
+        <Leaf />
+        Living Worlds · People, nature &amp; models
+      </button>
       <p>New objects start at the local origin. Edit dimensions and add operations in the Object panel.</p>
     </Modal>
   )

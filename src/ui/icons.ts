@@ -10,6 +10,12 @@ import {
   Rotate3d,
   CodeXml,
   Folder,
+  PersonStanding,
+  TreePine,
+  Trees,
+  PawPrint,
+  Bird,
+  Boxes,
   Link2,
   Orbit,
   Axis3d,
@@ -56,5 +62,24 @@ export const motionNames = {
   explode: 'Explode',
 }
 export function nodeIcon(n: SceneNode) {
+  const r = n.living
+  if (r) {
+    switch (r.kind) {
+      case 'person':
+        return PersonStanding
+      case 'tree':
+        return TreePine
+      case 'terrain':
+        return Trees
+      case 'animal':
+        return r.options.species === 'raven' ? Bird : PawPrint
+      case 'herd':
+        return PawPrint
+      case 'mechanism':
+        return Cog
+      case 'model':
+        return Boxes
+    }
+  }
   return n.sourceId ? Link2 : (shapes[n.geometry?.kind ?? 'group'] ?? Axis3d)
 }

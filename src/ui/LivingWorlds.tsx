@@ -26,6 +26,7 @@ import { industrialWoodland, herdPopulation, herdLandscape } from '../living/nat
 import { replacementCommands } from '../living/assets/replacement'
 import type { ModelOptions } from '../living/assets/schema'
 import type { ModelPlacement } from '../living/assets/placement'
+import { operatorAt, restOf, servicePlatform, valveExercise } from '../living/exercise'
 import { Weather } from './LivingFields'
 import './living.css'
 
@@ -42,7 +43,7 @@ const library: Entry[] = [
     name: 'Service platform',
     description: 'Stairs, handrail and geared valve',
     icon: Cog,
-    recipe: { kind: 'mechanism', options: {} },
+    recipe: servicePlatform,
   },
   {
     name: 'Field hoist',
@@ -123,7 +124,7 @@ const library: Entry[] = [
     recipe: { kind: 'herd', options: herdPopulation },
   },
 ]
-function Turntable({ entry }: { entry: Entry }) {
+function Turntable({ entry, exercise }: { entry: Entry; exercise: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [info, report] = useState(''),
     [paused, pause] = useState(false)
@@ -133,12 +134,24 @@ function Turntable({ entry }: { entry: Entry }) {
     const canvas = ref.current!,
       controller = new AbortController()
     let actor: Occurrence | undefined,
+      platform: Occurrence | undefined,
       renderer: T.WebGLRenderer | undefined,
       controls: OrbitControls | undefined,
       id = 0
     report('Preparing preview…')
     async function run() {
-      const recipe = livingSchema.parse(entry.recipe)
+      const recipe = livingSchema.parse(exercise ? operatorAt(entry.recipe, 'valve') : entry.recipe)
+      if (exercise) {
+        const made = await buildOccurrence(
+          { id: 'valve', recipe: livingSchema.parse(servicePlatform) },
+          controller.signal,
+        )
+        if (controller.signal.aborted) {
+          disposeOccurrence(made)
+          return
+        }
+        platform = made
+      }
       const made = await buildOccurrence({ id: 'audition', recipe }, controller.signal)
       if (controller.signal.aborted) {
         disposeOccurrence(made)
@@ -152,9 +165,16 @@ function Turntable({ entry }: { entry: Entry }) {
       gl.setPixelRatio(Math.min(1.5, devicePixelRatio))
       gl.toneMapping = T.ACESFilmicToneMapping
       controls = new OrbitControls(camera, canvas)
-      const box = new T.Box3().setFromObject(actor.frame),
-        target = box.getCenter(new T.Vector3()),
+      const box = new T.Box3().setFromObject(actor.frame)
+      if (platform) {
+        box.expandByObject(platform.frame)
+        scene.add(platform.frame)
+      }
+      const target = box.getCenter(new T.Vector3()),
         radius = box.getBoundingSphere(new T.Sphere()).radius
+      // The exercise starts on the deck. Include the standing position
+      // as well as the approach pose when framing the lesson.
+      if (exercise) target.set(0, -320, 1170)
       const key = new T.DirectionalLight(0xffefd9, 2.4),
         rim = new T.DirectionalLight(0xc8e6ff, 2)
       key.position.set(1, 2, 3)
@@ -168,19 +188,25 @@ function Turntable({ entry }: { entry: Entry }) {
       camera.position
         .copy(target)
         .add(
-          new T.Vector3(0.58, 1, recipe.kind === 'terrain' ? 0.8 : 0.21)
+          (exercise
+            ? new T.Vector3(1, -0.43, 0.2)
+            : new T.Vector3(0.58, 1, recipe.kind === 'terrain' ? 0.8 : 0.21)
+          )
             .normalize()
-            .multiplyScalar(radius * 3.55),
+            .multiplyScalar(exercise ? 5710 : radius * 3.55),
         )
       controls.target.copy(target)
       controls.update()
       report(
-        (actor.diagnostic.size[2] / 1000).toFixed(2) +
-          ' m high  ·  ' +
-          Math.round(actor.diagnostic.triangles).toLocaleString() +
+        (exercise ? '1.78 m operator' : (actor.diagnostic.size[2] / 1000).toFixed(2) + ' m high') +
+          '  ·  ' +
+          Math.round(actor.diagnostic.triangles + (platform?.diagnostic.triangles ?? 0)).toLocaleString() +
           ' triangles',
       )
-      let t = 0,
+      const valve = platform?.source.recipe
+      const link =
+        valve?.kind === 'mechanism' ? { mechanism: valve.options, matrix: new T.Matrix4() } : undefined
+      let t = exercise ? 11 : 0,
         last = 0
       function tick(now: number) {
         if (controller.signal.aborted) return
@@ -194,7 +220,9 @@ function Turntable({ entry }: { entry: Entry }) {
         }
         if (playing.current) t += Math.min(0.08, (now - last) / 1000)
         last = now
-        made.instance.seek(t % 36, 3, camera.position.toArray(), 225)
+        const at = t % (exercise ? 32 : 36)
+        platform?.instance.seek(at, 3)
+        made.instance.seek(at, 3, camera.position.toArray(), 225, link)
         gl.render(scene, camera)
         id = requestAnimationFrame(tick)
       }
@@ -209,12 +237,13 @@ function Turntable({ entry }: { entry: Entry }) {
       cancelAnimationFrame(id)
       controls?.dispose()
       if (actor) disposeOccurrence(actor)
+      if (platform) disposeOccurrence(platform)
       renderer?.dispose()
       queueMicrotask(() => {
         if (!canvas.isConnected) renderer?.forceContextLoss()
       })
     }
-  }, [entry])
+  }, [entry, exercise])
   return (
     <div className="lw-turn">
       <canvas ref={ref} aria-label={entry.name + ' turntable'} />
@@ -235,7 +264,12 @@ export default function LivingWorlds() {
     [entry, choose] = useState(library[0]),
     [filter, search] = useState(''),
     [error, fail] = useState(''),
-    [working, busy] = useState(false)
+    [working, busy] = useState(false),
+    [pairing, pair] = useState(false),
+    [valveId, chooseValve] = useState<string>()
+  const valves = doc.nodes.filter((n) => n.living?.kind === 'mechanism' && n.living.options.kind === 'valve')
+  const owner = valveId === undefined ? valves[0] : valves.find((n) => n.id === valveId)
+  const exercise = pairing && entry.recipe.kind === 'person' && !doc.nodes.length
   const close = () => s.show()
   const usages = (id: string) =>
     doc.nodes.filter((n) => n.living?.kind === 'model' && n.living.options.assetId === id).map((n) => n.id)
@@ -246,10 +280,23 @@ export default function LivingWorlds() {
     const id = uid(living.kind)
     const commands: Command[] = []
     if (asset && !doc.assets?.some((a) => a === asset)) commands.push({ op: 'asset', asset })
-    const owner = doc.nodes.find((n) => n.living?.kind === 'mechanism' && n.living.options.kind === 'valve')
-    if (living.kind === 'person' && owner)
-      living = { ...living, mechanismId: owner.id, options: { ...living.options, action: 'operator' } }
-    commands.push({ op: 'create', node: { id, name, living, ...pose } }, { op: 'select', ids: [id] })
+    if (exercise && living.kind === 'person') {
+      await apply(
+        valveExercise(id, uid('platform'), name, living, doc.timeline.duration),
+        'Stage valve exercise',
+      )
+      close()
+      s.inspect('object')
+      s.view.control({ time: 0, playing: false })
+      s.message('Press Space to start. Try 14 s for the glove and valve.')
+      return
+    }
+    const match = living.kind === 'person' ? owner : undefined
+    if (match) living = operatorAt(living, match.id)
+    commands.push(
+      { op: 'create', node: { id, name, living, ...(match ? restOf(match) : pose) } },
+      { op: 'select', ids: [id] },
+    )
     const duration =
       living.kind === 'person' && owner
         ? 32
@@ -263,13 +310,14 @@ export default function LivingWorlds() {
     close()
     s.inspect('object')
     s.view.draw()
-    if (!pose) s.view.frame([id])
+    if (!pose) s.view.frame(match ? [id, match.id] : [id])
   }
   const visible = library.filter((e) =>
     (e.name + ' ' + e.description + ' ' + e.recipe.kind).toLowerCase().includes(filter.toLowerCase()),
   )
   const select = (next: Entry) => {
     choose(next)
+    pair(false)
     fail('')
   }
   return (
@@ -312,15 +360,39 @@ export default function LivingWorlds() {
             </div>
           </div>
           <div className="lw-detail">
-            <Turntable key={entry.name} entry={entry} />
+            <Turntable key={entry.name + exercise} entry={entry} exercise={exercise} />
             <div>
               <small>ORIGINAL / {entry.recipe.kind.toUpperCase()}</small>
               <h3>{entry.name}</h3>
-              <span>Drag to orbit. Place at the origin, then use Move or edit the inspector.</span>
-              {entry.recipe.kind === 'person' &&
-                doc.nodes.some(
-                  (n) => n.living?.kind === 'mechanism' && n.living.options.kind === 'valve',
-                ) && <p>Connects to the first service platform in this scene.</p>}
+              {exercise ? (
+                <span>Climb, grip and operate the valve with sound. Preview starts at 11 s.</span>
+              ) : entry.recipe.kind === 'person' && owner ? (
+                <span>
+                  Places the engineer at the equipment’s rest position. Check reach after moving either
+                  object.
+                </span>
+              ) : (
+                <span>Drag to orbit. Place at the origin, then use Move or edit the inspector.</span>
+              )}
+              {entry.recipe.kind === 'person' && !doc.nodes.length && (
+                <label className="tick lw-lesson">
+                  <input type="checkbox" checked={pairing} onChange={(e) => pair(e.target.checked)} /> Include
+                  service platform · 32 s exercise
+                </label>
+              )}
+              {entry.recipe.kind === 'person' && !!valves.length && (
+                <label className="pair lw-lesson">
+                  Equipment
+                  <select value={owner?.id ?? ''} onChange={(e) => chooseValve(e.target.value)}>
+                    <option value="">None · Standing</option>
+                    {valves.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {error && <p role="alert">{error}</p>}
             </div>
             <button
@@ -338,7 +410,7 @@ export default function LivingWorlds() {
               }}
             >
               <Plus />
-              {working ? 'Preparing…' : 'Place ' + entry.name}
+              {working ? 'Preparing…' : exercise ? 'Stage valve exercise' : 'Place ' + entry.name}
             </button>
           </div>
         </div>

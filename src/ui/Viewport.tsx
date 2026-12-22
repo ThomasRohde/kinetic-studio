@@ -8,6 +8,7 @@ import {
   Axis3d,
   UnfoldVertical,
   Boxes,
+  Leaf,
   Plus,
   PanelLeftOpen,
   PanelRightOpen,
@@ -315,6 +316,10 @@ export function Overlay({ panels }: { panels: PanelControls }) {
                   Examples
                 </button>
               </div>
+              <button className="startWorld" onClick={() => s.show('world')}>
+                <Leaf />
+                People, nature &amp; models
+              </button>
             </div>
           )}
         </>

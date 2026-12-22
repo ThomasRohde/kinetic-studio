@@ -309,7 +309,7 @@ function SceneTree() {
             {end < rows.length && <div aria-hidden style={{ height: (rows.length - end) * line }} />}
           </>
         ) : (
-          <div className="empty small">{query ? 'No matches' : 'Add your first solid or assembly.'}</div>
+          <div className="empty small">{query ? 'No matches' : 'Add an object or open Living Worlds.'}</div>
         )}
       </div>
       <div className="outFoot row">

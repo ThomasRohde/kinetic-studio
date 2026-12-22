@@ -69,6 +69,14 @@ dialog:has(.lw-tabs) {
   height: auto;
   justify-content: flex-start;
 }
+.lw-shelf button > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.lw-shelf button > svg {
+  flex: none;
+}
 .lw-shelf button[aria-pressed='true'],
 .lw-rig button[aria-pressed='true'] {
   background: var(--selected);
@@ -195,11 +203,22 @@ dialog:has(.lw-tabs) {
     flex-direction: column;
     min-height: auto;
   }
-  .lw-shelf > div {
-    max-height: 150px;
+  dialog:has(.lw-tabs) > .dialogBody {
+    padding: 14px;
+    gap: 10px;
   }
+  .lw-layout,
   .lw-detail {
-    min-height: 360px;
+    gap: 10px;
+  }
+  .lw-shelf {
+    flex-shrink: 0;
+  }
+  .lw-shelf > div {
+    max-height: clamp(86px, 17dvh, 156px);
+  }
+  .lw-detail .primary {
+    min-height: 40px;
   }
   .lw-tabs button {
     padding: 7px;
@@ -209,6 +228,90 @@ dialog:has(.lw-tabs) {
   }
 }
 
+@media (max-width: 425px) {
+  .lw-turn small {
+    max-width: 38%;
+    bottom: 6px;
+    left: 6px;
+    padding: 5px;
+  }
+  .lw-tabs {
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .lw-tabs button {
+    min-height: 36px;
+    padding: 5px;
+  }
+  .lw-tabs button svg {
+    display: none;
+  }
+  .lw-detail .primary {
+    width: 100%;
+  }
+}
+@media (max-height: 740px) and (max-width: 680px) {
+  dialog:has(.lw-tabs) > .dialogBody {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .lw-shelf {
+    gap: 4px;
+  }
+  .lw-turn {
+    min-height: clamp(134px, 23dvh, 184px);
+  }
+  .lw-layout,
+  .lw-detail {
+    gap: 7px;
+  }
+  .lw-detail > div:not(.lw-turn) > small {
+    display: none;
+  }
+  .lw-detail h3 {
+    margin: 0 0 3px;
+  }
+}
+@media (min-width: 560px) and (max-height: 530px) {
+  dialog:has(.lw-tabs) > .dialogBody {
+    gap: 7px;
+    padding: 9px;
+  }
+  .dialogBody:has(.lw-tabs) .dialogTitle {
+    position: absolute;
+    top: 11px;
+    right: 16px;
+  }
+  .dialogBody:has(.lw-tabs) .dialogTitle h2 {
+    display: none;
+  }
+  .lw-tabs {
+    margin-right: 40px;
+  }
+  .lw-layout {
+    display: grid;
+    grid-template-columns: minmax(180px, 32%) minmax(0, 1fr);
+    min-height: 0;
+  }
+  .lw-shelf > div {
+    max-height: 54dvh;
+  }
+  .lw-turn {
+    min-height: 128px;
+  }
+  .lw-detail {
+    gap: 5px;
+  }
+  .lw-detail > div:not(.lw-turn) > :is(h3, small, span) {
+    display: none;
+  }
+  .lw-detail .lw-lesson {
+    margin-top: 0;
+  }
+  .lw-detail .primary {
+    min-height: 34px;
+  }
+}
 .castIdentity {
   padding: 6px 8px;
   min-width: 0;
@@ -250,4 +353,14 @@ dialog:has(.lw-tabs) {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.lw-lesson {
+  margin-top: 8px;
+  min-height: 28px;
+  line-height: 1.4;
+  white-space: normal;
+}
+.lw-lesson select {
+  max-width: 230px;
 }
