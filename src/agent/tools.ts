@@ -553,7 +553,7 @@ export function tools(ports: AgentPorts): Tool[] {
   let probing = false
   add(
     'geometry_eval',
-    'Dry-run one or up to 16 geometries with unique IDs. Per-solid diagnostics in mm. estimate:true skips the kernel. See studio_describe profiles.',
+    'Dry-run 1–16 geometries by ID. Results in mm. estimate:true skips the kernel. See studio_describe profiles.',
     true,
     z.strictObject({
       timeoutMs: z.int().min(1).max(GEOMETRY_MS).optional(),
@@ -769,7 +769,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'scene_validate',
-    'Check topology. Add times, ground or interference to sample in a worker. See studio_describe spatial for scope, limits and interpretation.',
+    'Check topology, posed surfaces, ground or interference. See studio_describe spatial.',
     true,
     validation,
     async (args, signal) => {
@@ -800,7 +800,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'scene_capture',
-    'Inspect without moving the editor. Request inline PNG or estimate. Isolate, ghost, clip, inspect surfaces and replay a fixed-frame sheet. See studio_describe perception.',
+    'Capture inline PNG or estimate without moving the editor. Isolate, ghost, section or compare poses. See studio_describe perception.',
     true,
     captureFields,
     async (args, signal) => {

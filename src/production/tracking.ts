@@ -1,8 +1,9 @@
-import { Matrix4, Vector3 } from 'three'
+import type { Measure, Bounds } from '../core/bounds'
+import { Box3, Matrix4, Vector3 } from 'three'
 import type { Camera, CameraShot, SceneNode, SceneDocument } from '../core/schema'
 import { evaluate as posture } from '../living/people/pose'
 import { hoist, valve } from '../living/people/targets'
-import { Route } from '../living/nature/paths'
+import { Route, herdRoutes } from '../living/nature/paths'
 
 type Follow = NonNullable<CameraShot['follow']>
 /** Camera-only evaluation still needs the target, its carriers and any
@@ -20,6 +21,59 @@ export function includeSubjects(
     }
 }
 const routes = new WeakMap<object, Route>()
+const packs = new WeakMap<object, Route[]>()
+/** A framing aid, not a dimension certificate. Articulated actors can travel
+ * many metres below a stationary occurrence origin. Fit their posed joints
+ * plus garment, helmet and foot margins, not their initial-pose envelope. */
+export function measureAt(
+  doc: SceneDocument,
+  t: number,
+  matrices: Map<string, Matrix4>,
+  measure?: Measure,
+): Measure | undefined {
+  if (doc.version !== 5) return measure
+  const byId = new Map(doc.nodes.filter((n) => n.living).map((n) => [n.id, n.living!]))
+  const envelopes = new Map<string, Bounds>()
+  return (id: string) => {
+    const r = byId.get(id)
+    if (!r || (r.kind !== 'animal' && r.kind !== 'herd' && r.kind !== 'person')) return measure?.(id)
+    if (envelopes.has(id)) return envelopes.get(id)
+    const b = new Box3()
+    if (r.kind === 'person') {
+      const m = r.mechanismId ? byId.get(r.mechanismId) : undefined
+      const link =
+        m?.kind === 'mechanism' && r.mechanismId
+          ? {
+              mechanism: m.options,
+              matrix: matrices.get(id)!.clone().invert().multiply(matrices.get(r.mechanismId)!),
+            }
+          : undefined
+      const bones = posture(r.options, t, link).frames
+      for (const { point } of Object.values(bones)) b.expandByPoint(point)
+      const scale = r.options.height / 1780
+      b.expandByVector(new Vector3(180, 175, 122).multiplyScalar(scale))
+      b.max.z = Math.max(b.max.z, bones.Head.point.z + (r.options.helmet ? 295 : 210) * scale)
+    } else {
+      let pack = packs.get(r.options)
+      if (!pack) {
+        pack = r.kind === 'animal' ? [new Route(r.options, 0)] : herdRoutes(r.options)
+        packs.set(r.options, pack)
+      }
+      const bird = r.options.species === 'raven'
+      for (const route of pack) {
+        const p = new Vector3(...route.pose(t).position),
+          s = route.actor.scale
+        const reach = (bird ? 845 : 1580) * s
+        b.expandByPoint(p.clone().add(new Vector3(-reach, -reach, (bird ? -550 : -240) * s)))
+        b.expandByPoint(p.add(new Vector3(reach, reach, (bird ? 980 : 2570) * s)))
+      }
+    }
+    if (b.isEmpty()) return measure?.(id)
+    const bounds: Bounds = { min: b.min.toArray(), max: b.max.toArray() }
+    envelopes.set(id, bounds)
+    return bounds
+  }
+}
 
 /** Follow world-space subjects without retaining an editor, renderer, or a
  * prior pose. The path table depends on the immutable recipe, never time. */

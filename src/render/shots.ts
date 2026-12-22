@@ -1,3 +1,4 @@
+import { measureAt } from '../production/tracking'
 import { Box3, Vector3 } from 'three'
 import { z } from 'zod'
 import { evaluate, worldMatrices } from '../core/motion'
@@ -225,7 +226,10 @@ export function planShots(
     const matrices = worldMatrices(d, frame)
     if ((args.inline || still) && !args.estimate)
       poses.set(time, new Map(Array.from(matrices, ([id, m]) => [id, m.elements])))
-    const world = fit || args.inspection ? assemblyBounds(d, matrices, measure, true) : undefined
+    const world =
+      fit || args.inspection
+        ? assemblyBounds(d, matrices, measureAt(d, time, matrices, measure), true)
+        : undefined
     let subject: Box3 | undefined
     if (args.inspection && target && world) {
       subject = new Box3()

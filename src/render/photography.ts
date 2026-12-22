@@ -133,13 +133,14 @@ export class PhotoStudio {
       ctx.fillRect(0, 0, plan.width, plan.height)
     }
     let last: number | undefined
-    const inspection = plan.drawing ? drawInspection(this.renderer, this.model, plan.drawing) : undefined
+    const inspection = plan.drawing
+      ? drawInspection(this.renderer, this.model, plan.drawing, this.cast)
+      : undefined
     try {
       for (const [i, cell] of plan.cells.entries()) {
         signal?.throwIfAborted()
         if (last !== cell.time) {
           this.model.pose(plan.poses.get(cell.time)!)
-          inspection?.pose()
           this.renderer.shadowMap.needsUpdate = true
           last = cell.time
         }
@@ -148,6 +149,7 @@ export class PhotoStudio {
           poseCast(this.cast, cell.time, climate, cell.camera.position, plan.poses.get(cell.time)!)
           this.renderer.shadowMap.needsUpdate = true
         }
+        inspection?.pose()
         const camera = cell.camera.projection === 'perspective' ? this.perspective : this.ortho
         writeLens(camera, cell.camera, w / h)
         focusDepth(camera, this.model.root, camera.position.distanceTo(new T.Vector3(...cell.camera.target)))

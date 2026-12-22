@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { rigLayers, weightLayer } from './rig'
+import type { Cast } from '../../living/runtime'
 import { accents, swatch, type Drawing, type Plane } from './group'
 import type { restoreSnapshot } from '../snapshot'
 import type { Lighting } from '../../core/schema'
@@ -7,7 +9,7 @@ type Model = ReturnType<typeof restoreSnapshot>
 const planeOf = (p: Plane) => new T.Plane(new T.Vector3(...p.normal).normalize(), -p.offsetMm)
 export function inspectionLighting(settings: Drawing | undefined, lighting: Lighting) {
   if (!settings) return lighting
-  const flat = ['wireframe', 'materials', 'normals'].includes(settings.mode)
+  const flat = ['wireframe', 'materials', 'normals', 'weights'].includes(settings.mode)
   if (flat) return { ...lighting, shadows: false, bloom: undefined, rendering: undefined }
   if (settings.mode === 'shaded' || settings.mode === 'shadedWire') return lighting
   return { ...lighting, bloom: undefined }
@@ -15,7 +17,8 @@ export function inspectionLighting(settings: Drawing | undefined, lighting: Ligh
 
 /** Install transient passes only on the private, cached photo model. Undo
  * every mutation before the next request, including an aborted sheet. */
-export function drawInspection(renderer: T.WebGLRenderer, model: Model, plan: Drawing) {
+export function drawInspection(renderer: T.WebGLRenderer, model: Model, plan: Drawing, cast?: Cast) {
+  const layers = rigLayers(cast, plan)
   const before = renderer.clippingPlanes
   const owned = new Map<string, T.Material>()
   const undo: (() => void)[] = []
@@ -65,7 +68,7 @@ export function drawInspection(renderer: T.WebGLRenderer, model: Model, plan: Dr
   }
   function clearOverlays() {
     for (const child of overlays.children) {
-      if (child instanceof T.LineSegments) {
+      if (child instanceof T.LineSegments || child instanceof T.Points) {
         child.geometry.dispose()
         for (const m of [child.material].flat()) m.dispose()
       }
@@ -83,7 +86,7 @@ export function drawInspection(renderer: T.WebGLRenderer, model: Model, plan: Dr
   try {
     if (section) renderer.clippingPlanes = [section]
     model.root.add(overlays)
-    for (const row of model.meshes) {
+    for (const row of [...model.meshes, ...layers.rows]) {
       const mesh = row.mesh as T.Mesh
       const { material, castShadow, receiveShadow, visible, renderOrder } = mesh
       const role = primary.has(row.owner) ? 1 : secondary.has(row.owner) ? 2 : 0
@@ -112,27 +115,46 @@ export function drawInspection(renderer: T.WebGLRenderer, model: Model, plan: Dr
       }
       relevant.push(mesh)
       const wire = mode === 'shadedWire'
-      mesh.material = Array.isArray(material) ? material.map((m) => select(m, role)) : select(material, role)
+      const index = mesh instanceof T.SkinnedMesh ? layers.weights.get(mesh) : undefined
+      mesh.material =
+        index !== undefined
+          ? keep('joint/' + index, () => weightLayer(index))
+          : mode === 'weights'
+            ? neutral('nonSkin', '#202735')
+            : Array.isArray(material)
+              ? material.map((m) => select(m, role))
+              : select(material, role)
       if (section || wire) for (const m of [mesh.material].flat()) decorate(m, wire)
       if (wire) {
-        const overlay = new T.Mesh(
-          mesh.geometry,
-          keep(
-            'over',
-            () =>
-              new T.MeshBasicMaterial({
-                color: '#0a1622',
-                transparent: true,
-                opacity: 0.46,
-                wireframe: true,
-                depthWrite: false,
-                toneMapped: false,
-              }),
-          ),
+        const overlay =
+          mesh instanceof T.SkinnedMesh || mesh instanceof T.InstancedMesh
+            ? mesh.clone(false)
+            : new T.Mesh(mesh.geometry)
+        overlay.material = keep(
+          'over',
+          () =>
+            new T.MeshBasicMaterial({
+              color: '#0a1622',
+              transparent: true,
+              opacity: 0.46,
+              wireframe: true,
+              depthWrite: false,
+              toneMapped: false,
+            }),
         )
+        overlay.position.set(0, 0, 0)
+        overlay.quaternion.identity()
+        overlay.scale.setScalar(1)
+        overlay.matrix.identity()
+        overlay.castShadow = overlay.receiveShadow = false
+        overlay.morphTargetInfluences = mesh.morphTargetInfluences
+        overlay.frustumCulled = false
         overlay.renderOrder = 10
         mesh.add(overlay)
-        undo.push(() => overlay.removeFromParent())
+        undo.push(() => {
+          overlay.removeFromParent()
+          if (overlay instanceof T.InstancedMesh) overlay.dispose()
+        })
       }
     }
   } catch (e) {
@@ -142,8 +164,9 @@ export function drawInspection(renderer: T.WebGLRenderer, model: Model, plan: Dr
   return {
     restore,
     pose: () => {
-      if (!section && !datum) return
+      if (!section && !datum && mode !== 'skeleton') return
       clearOverlays()
+      layers.pose(overlays)
       const bounds = new T.Box3()
       for (const mesh of relevant) bounds.expandByObject(mesh)
       const length = Math.max(1, bounds.getSize(new T.Vector3()).length())
@@ -188,27 +211,42 @@ export function sectionEdges(meshes: T.Mesh[], plane: T.Plane) {
   for (const mesh of meshes) {
     const g = mesh.geometry as T.BufferGeometry
     if (!g.boundingBox) g.computeBoundingBox()
-    local.copy(plane).applyMatrix4(inverse.copy(mesh.matrixWorld).invert())
-    if (!local.intersectsBox(g.boundingBox!)) continue
-    const a = g.attributes.position
-    const index = g.index,
-      count = index?.count ?? a.count
-    for (let i = 0; i < count; i += 3) {
-      for (let j = 0; j < 3; j++) {
-        points[j].fromBufferAttribute(a, index?.getX(i + j) ?? i + j)
-        distances[j] = local.distanceToPoint(points[j])
+    const world = new T.Matrix4(),
+      instance = new T.Matrix4()
+    const n = mesh instanceof T.InstancedMesh ? mesh.count : 1
+    for (let s = 0; s < n; s++) {
+      world.copy(mesh.matrixWorld)
+      if (mesh instanceof T.InstancedMesh) {
+        mesh.getMatrixAt(s, instance)
+        world.multiply(instance)
       }
-      if (distances[0] >= 0 === distances[1] >= 0 && distances[1] >= 0 === distances[2] >= 0) continue
-      for (let j = 0; j < 3; j++) {
-        const next = (j + 1) % 3
-        if (distances[j] < 0 === distances[next] < 0) continue
-        point
-          .lerpVectors(points[j], points[next], distances[j] / (distances[j] - distances[next]))
-          .applyMatrix4(mesh.matrixWorld)
-        edges.push(point.x, point.y, point.z)
+      local.copy(plane).applyMatrix4(inverse.copy(world).invert())
+      if (
+        !(mesh instanceof T.SkinnedMesh) &&
+        !mesh.morphTargetInfluences &&
+        !local.intersectsBox(g.boundingBox!)
+      )
+        continue
+      const a = g.attributes.position
+      const index = g.index,
+        count = index?.count ?? a.count
+      for (let i = 0; i < count; i += 3) {
+        for (let j = 0; j < 3; j++) {
+          mesh.getVertexPosition(index?.getX(i + j) ?? i + j, points[j])
+          distances[j] = local.distanceToPoint(points[j])
+        }
+        if (distances[0] >= 0 === distances[1] >= 0 && distances[1] >= 0 === distances[2] >= 0) continue
+        for (let j = 0; j < 3; j++) {
+          const next = (j + 1) % 3
+          if (distances[j] < 0 === distances[next] < 0) continue
+          point
+            .lerpVectors(points[j], points[next], distances[j] / (distances[j] - distances[next]))
+            .applyMatrix4(world)
+          edges.push(point.x, point.y, point.z)
+        }
+        if (edges.length > 6 * 120000)
+          throw Error('The cut exceeds 120,000 edge segments. Isolate fewer parts or move the plane.')
       }
-      if (edges.length > 6 * 120000)
-        throw Error('The cut exceeds 120,000 edge segments. Isolate fewer parts or move the plane.')
     }
   }
   return edges

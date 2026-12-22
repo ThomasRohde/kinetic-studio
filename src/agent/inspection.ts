@@ -1,3 +1,4 @@
+import { measureAt } from '../production/tracking'
 import { catalogFilterFields } from '../living/assets/schema'
 import { z } from 'zod'
 import {
@@ -526,7 +527,10 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       ? evaluate(d, time, args.explode ?? timeline.explode)
       : undefined
   const matrices = frame ? worldMatrices(d, frame) : undefined
-  const bounds = matrices && detail !== 'pins' ? assemblyBounds(d, matrices, ports.diagnostic) : undefined
+  const bounds =
+    matrices && detail !== 'pins'
+      ? assemblyBounds(d, matrices, measureAt(d, time, matrices, ports.diagnostic))
+      : undefined
   if (detail === 'tree') {
     const p = page(filter ? d.nodes.filter((n) => filter.has(n.id)) : d.nodes, offset, limit)
     const listed = new Set(p.items.map((n) => n.id))
@@ -836,9 +840,13 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
   if (missing) return missing
   const ids = requested ? new Set(requested) : undefined
   if (ids) {
-    const groups = d.nodes.filter((n) => ids.has(n.id) && !n.geometry && !n.sourceId).map((n) => n.id)
+    const groups = d.nodes
+      .filter((n) => ids.has(n.id) && !n.geometry && !n.sourceId && !n.living)
+      .map((n) => n.id)
     if (groups.length) for (const id of descendants(d, groups)) ids.add(id)
   }
+  let livingSurfaces = 0,
+    livingTriangles = 0
   let solids = 0,
     triangles = 0,
     unavailable = 0,
@@ -850,6 +858,16 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
   }
   for (const n of d.nodes) {
     if (ids && !ids.has(n.id)) continue
+    if (n.living) {
+      const base = ports.diagnostic?.(n.id)
+      livingSurfaces++
+      if (base) livingTriangles += base.triangles
+      else if (ports.diagnostic) {
+        unavailable++
+        report(n.id, 'No living surface diagnostics yet.')
+      }
+      continue
+    }
     if (!n.geometry && !n.sourceId) continue
     solids++
     const diag = ports.diagnostic?.(n.id) ?? ports.diagnostic?.(n.sourceId ?? n.id)
@@ -905,6 +923,14 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
       report(pin.targetId, 'Replace invalidated pin ' + pin.id + ' after geometry changes.')
     }
   return {
+    ...(livingSurfaces
+      ? {
+          livingSurfaces,
+          livingTriangles,
+          topology:
+            'Living initial surfaces have no certified volume. Request a spatial sample for their evaluated pose.',
+        }
+      : {}),
     usedImages: used.size,
     bodyCount: bodies.length,
     colliderCount: bodies.reduce((sum, b) => sum + b.colliders.length, 0),

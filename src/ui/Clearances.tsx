@@ -171,7 +171,7 @@ export function ClearanceSetup({
   }
   const mode = (mode: string) => {
     const ids = s.doc.selection.length ? s.doc.selection : undefined
-    const defaults = s.doc.nodes.filter((n) => n.geometry || n.sourceId).map((n) => n.id)
+    const defaults = s.doc.nodes.filter((n) => n.geometry || n.sourceId || n.living).map((n) => n.id)
     const a = pair[0] ?? defaults[0],
       b = pair[1] ?? defaults.find((id) => id !== a) ?? a
     pick([a, b])
@@ -277,6 +277,47 @@ export function ClearanceSetup({
                 </label>
               )}
             </>
+          )}
+          {s.doc.nodes.some((n) => n.living) && (
+            <details>
+              <summary>Living surfaces</summary>
+              <label>
+                Local pose
+                <select value={demo.pose ?? 'current'} onChange={(e) => update({ pose: e.target.value })}>
+                  <option value="current">Evaluate at each sample</option>
+                  <option value="setup">Hold at zero below each parent</option>
+                </select>
+              </label>
+              <small>
+                Leave blank for the whole actor. Filter by a name such as Gloves or wheel, @bones for joint
+                capsules, @land for bare terrain, or @plant:ID for one specimen.
+              </small>
+              {s.doc.nodes
+                .filter(
+                  (n) =>
+                    n.living &&
+                    (!demo.ids || demo.ids.includes(n.id) || demo.surfaces?.[n.id]) &&
+                    (!test?.pairs || test.pairs.flat().includes(n.id)),
+                )
+                .slice(0, 32)
+                .map((n) => (
+                  <label key={n.id}>
+                    {n.name}
+                    <input
+                      aria-label={n.name + ' surface'}
+                      maxLength={128}
+                      placeholder="All surfaces"
+                      value={demo.surfaces?.[n.id] ?? ''}
+                      onChange={(e) => {
+                        const filters = { ...demo.surfaces }
+                        if (e.target.value.trim()) filters[n.id] = e.target.value
+                        else delete filters[n.id]
+                        update({ surfaces: filters })
+                      }}
+                    />
+                  </label>
+                ))}
+            </details>
           )}
           {demo.ground && (
             <div className="row">

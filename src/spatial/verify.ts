@@ -31,7 +31,8 @@ export function rank(v: Finding) {
           : 0
 }
 
-export function verify(request: Request, cache = new PoseCache()) {
+export function verify(request: Request, cache = new PoseCache(), live?: import('./posed').LivingProbe) {
+  if (request.living?.length && !live) throw Error('Missing living pose sampler. Retry in a fresh worker.')
   const { doc, spec, scope, solids, study } = request
   const oldHits = cache.hits,
     oldPoses = cache.poseReuses
@@ -55,11 +56,14 @@ export function verify(request: Request, cache = new PoseCache()) {
     const area = new Box3()
     const surfaces = new Map<string, Surface>(),
       boxes = new Map<string, Box3>()
+    const cast = live?.sample(request, time, poses, plane)
     for (const [id, part] of solids) {
       const world = poses.get(id)!
       if (!world.elements.every(Number.isFinite))
         throw Error('Non-finite pose for ' + id + ' at ' + time + ' s.')
-      const box = boxOf(part.bounds).applyMatrix4(world)
+      const sample = cast?.get(id)
+      if (sample) surfaces.set(id, sample)
+      const box = sample?.box ?? boxOf(part.bounds).applyMatrix4(world)
       boxes.set(id, box)
       area.union(box)
       if (part.meshes.length) surfaces.set(id, cache.surface(id, part.meshes, world, plane))
@@ -151,6 +155,13 @@ export function verify(request: Request, cache = new PoseCache()) {
             : state === 'candidate' || state === 'overlap'
               ? 'review'
               : 'info'
+        if (cast?.has(a) || cast?.has(b)) {
+          const proxy = [a, b].some((id) => spec.surfaces?.[id]?.toLowerCase().startsWith('@bones'))
+          method +=
+            ' · ' +
+            (spec.pose === 'setup' ? 'initial local pose' : 'current deformed pose') +
+            (proxy ? ' · bone proxies' : '')
+        }
         return { time, a, b, state, gap: round(gap), method, severity }
       }
       if (pairs) {
@@ -204,6 +215,17 @@ export function verify(request: Request, cache = new PoseCache()) {
   return {
     units: 'mm',
     solids: solids.size,
+    ...(live
+      ? {
+          living: {
+            pose: spec.pose ?? 'current',
+            surfaces: spec.surfaces,
+            samples: live.samples,
+            method:
+              'CPU skin, morph and wind on visible triangles within each placement at a fixed analysis LOD. @bones uses approximate capsules. Terrain bounds use padded tile spheres. Alpha masks do not cut holes. Open surfaces have no certified volume. Setup freezes local deformation at zero while rigid parents keep their sample time.',
+          },
+        }
+      : {}),
     ...(study ? { cache: { surfaces: cache.hits - oldHits, poses: cache.poseReuses - oldPoses } } : {}),
     samples,
     ground: ground && {

@@ -15,6 +15,7 @@ export interface Request {
   explode?: number
   solids: Map<string, { bounds: Bounds; meshes: MeshData[] }>
   study?: boolean
+  living?: import('../living/runtime').Source[]
 }
 export interface Branch {
   box: Box3
@@ -24,6 +25,8 @@ export interface Branch {
   b?: Branch
 }
 export interface Surface {
+  open?: boolean
+  components?: { name: string; end: number }[]
   box: Box3
   points: Float64Array
   index: Uint32Array

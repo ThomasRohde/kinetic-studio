@@ -13,6 +13,8 @@ const pairs = z
   .max(64)
 export const validation = z.strictObject({
   ids: ids.optional(),
+  pose: z.enum(['current', 'setup']).optional(),
+  surfaces: z.record(z.string(), z.string().trim().min(1).max(128)).optional(),
   time: time.optional(),
   times: z.array(time).min(1).max(24).optional(),
   ground: z
@@ -73,9 +75,13 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number, plann
   if (ground && Math.hypot(...ground.normal) < 1e-8) invalid('Supply a nonzero ground normal.')
   const spec = q.interference
   if (spec?.movingOnly && spec.pairs) invalid('movingOnly filters open searches. Omit it for explicit pairs.')
+  for (const id of Object.keys(q.surfaces ?? {})) {
+    if (!nodes.get(id)?.living) invalid('Choose a living occurrence for the surface filter on ' + id + '.')
+  }
   const carriers = new Map<string, string>()
   if (spec?.movingOnly) {
     const active = new Set(doc.motions.filter((m) => m.enabled).map((m) => m.targetId))
+    if (q.pose !== 'setup') for (const n of doc.nodes) if (n.living) active.add(n.id)
     for (const target of mechanicalTargets(doc)) active.add(target)
     if (doc.physics?.enabled) for (const t of doc.physics.bake?.tracks ?? []) active.add(t.targetId)
     for (const n of parentsFirst)
@@ -83,7 +89,7 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number, plann
   }
   if (spec?.maxGap !== undefined && (!spec.pairs || spec.maxGap < spec.clearance))
     invalid('Use maxGap with explicit pairs, at least as large as clearance.')
-  const solids = doc.nodes.filter((n) => !!(n.geometry || n.sourceId)).map((n) => n.id)
+  const solids = doc.nodes.filter((n) => !!(n.geometry || n.sourceId || n.living)).map((n) => n.id)
   const bodies = new Set(solids)
   const sets = new Map<string, string[]>()
   let groups: Map<string, string[]> | undefined

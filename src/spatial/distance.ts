@@ -210,7 +210,14 @@ export function closest(
   }
   visit(treeFor(A), treeFor(B), 0)
   if (best < 0) return { gap: 0, evidence: 'triangle crossing' as const }
-  if (A.box.intersectsBox(B.box) && (samplesInside(A, B, budget) || samplesInside(B, A, budget)))
+  // A loose coat, a leaf or an imported character has no certified solid
+  // interior. Never infer volume containment from an open living surface.
+  if (
+    !A.open &&
+    !B.open &&
+    A.box.intersectsBox(B.box) &&
+    (samplesInside(A, B, budget) || samplesInside(B, A, budget))
+  )
     return { gap: 0, evidence: 'interior sample' as const }
   return best > limit * limit ? undefined : { gap: Math.sqrt(best), evidence: 'surface distance' as const }
 }

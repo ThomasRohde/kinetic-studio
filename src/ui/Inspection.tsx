@@ -25,6 +25,8 @@ const label: Record<Mode, string> = {
   materials: 'Material IDs',
   normals: 'Surface normals',
   clay: 'Clay',
+  weights: 'Skin weights',
+  skeleton: 'Skeleton and sockets',
   highlight: 'Highlight',
   clearance: 'Clearance',
 }
@@ -527,6 +529,27 @@ export default function Inspection() {
                       </small>
                     ))}
                   </>
+                )}
+                {draft.mode === 'weights' && (
+                  <>
+                    <label>
+                      Joint
+                      <input
+                        aria-label="Joint for skin weights"
+                        maxLength={128}
+                        placeholder="Strongest influence"
+                        value={draft.bone ?? ''}
+                        onChange={(e) => update({ bone: e.target.value })}
+                      />
+                    </label>
+                    <small>
+                      Enter a joint name such as LeftHand. Blue is zero, red is full weight. Leave empty to
+                      map the strongest influence at each vertex.
+                    </small>
+                  </>
+                )}
+                {draft.mode === 'skeleton' && (
+                  <small>Joint chains in cyan. Orange markers indicate grip and contact sockets.</small>
                 )}
                 {draft.mode === 'normals' && <small>View-space normals · RGB encodes XYZ</small>}
               </section>

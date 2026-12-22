@@ -221,6 +221,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       }
     case 'spatial':
       return {
+        living:
+          'pose defaults to current. Use setup for the time-zero local rig under the sampled parent transform. For example surfaces:{lin:"gloves",service:"wheel",moor:"@land"}. Per placement use a component name fragment, @bones or @bones:Hand for capsule proxies, @land for terrain only or @plant:ID for one specimen. For open living surfaces mesh mode measures sampled triangles, without volume containment or alpha cutouts. A large tile requires a filter. The analysis LOD is independent of viewport zoom.',
         large:
           'Use project_export action estimate then start with format validation and options.cases. See studio_describe production.',
         use: 'Call scene_validate with time or up to 24 times in seconds. Use scene_inspect world for world matrices and conservative bounds of a group, selection or assembly. All dimensions in mm. Includes hidden parts. Solid IDs mean that solid, group IDs include descendants. Top-level ids scope the checks.',
@@ -252,7 +254,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         inspection:
           'Optional inspection selects a temporary render mode. ids is an array of solid or group IDs, or "selection". Omit for all visible solids. scope nodes is literal. subtrees (default) includes children. linked also includes source and variants, driven follows enabled downstream drivers, mechanism includes their inputs. Hidden branches stay hidden. context hide, ghost or show. ghostOpacity 0.015 to 0.65.',
         modes:
-          'shaded, wireframe, shadedWire, materials (ID colors), normals (view-space), clay, highlight, clearance. For clearance use ids and peers, or datum:{normal:[0,0,1],offsetMm:0}. This colors the two groups. Use scene_validate or production validation for numbers. For an open section add section:{normal:[0,-1,0],offsetMm:0} inside inspection. Keep dot(unit normal, world XYZ) >= offsetMm. Cut contours are rose.',
+          'shaded, wireframe, shadedWire, materials (ID colors), normals (view-space), skeleton (joint chains and orange sockets), weights (optionally specify bone by name, e.g. RightHand), clay, highlight, clearance. For clearance use ids and peers, or datum:{normal:[0,0,1],offsetMm:0}. This colors the two groups. Use scene_validate or production validation for numbers. For an open section add section:{normal:[0,-1,0],offsetMm:0} inside inspection. Keep dot(unit normal, world XYZ) >= offsetMm. Cut contours are rose.',
         compare:
           'For times and views use fixedFrame:true to hold the first lens per angle and fit the union at all sampled times. This defaults on with inspection. Supply both dimensions. Repeat the returned replay with identical inspection across edits. It fixes cameras and lighting. stage optionally locks floor and light bounds. estimate:true skips PNG. Metadata lists candidate targets before clipping and occlusion, with material assignments and sampling limits.',
         inspect:

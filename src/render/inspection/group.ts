@@ -14,6 +14,8 @@ export const modes = [
   'shadedWire',
   'materials',
   'normals',
+  'skeleton',
+  'weights',
   'clay',
   'highlight',
   'clearance',
@@ -26,6 +28,7 @@ export const inspectionSchema = z.strictObject({
   peers: collection.optional(),
   scope: z.enum(scopes).optional(),
   mode: z.enum(modes).optional(),
+  bone: z.string().trim().min(1).max(128).optional(),
   context: z.enum(['hide', 'ghost', 'show']).optional(),
   ghostOpacity: z.number().min(0.015).max(0.65).optional(),
   section: sectionSchema.optional(),
@@ -40,6 +43,7 @@ export type Drawing = {
   secondary: Set<string>
   context: NonNullable<Inspection['context']>
   mode: Mode
+  bone?: string
   ghostOpacity: number
   section?: Plane
   datum?: Plane
@@ -162,7 +166,16 @@ export function inspected(doc: SceneDocument, options: Inspection, measure?: Mea
   for (const id of secondary)
     if (primary.has(id))
       invalid('Inspection groups overlap at “' + id + '”. Choose distinct nodes or a narrower scope.')
-  const drawing: Drawing = { primary, secondary, context, mode, ghostOpacity, section, datum }
+  const drawing: Drawing = {
+    primary,
+    secondary,
+    context,
+    mode,
+    ghostOpacity,
+    section,
+    datum,
+    ...(options.bone ? { bone: options.bone } : {}),
+  }
   const lit = new Set([...primary, ...secondary])
   const materials = new Map<string, { name: string; color: string; assignments: number }>()
   const assignments: { id: string; part: string; finish: string; side: 'focus' | 'peer' }[] = []
@@ -206,6 +219,7 @@ export function inspected(doc: SceneDocument, options: Inspection, measure?: Mea
       context,
       section,
       datum,
+      ...(options.bone ? { bone: options.bone } : {}),
       ...(context === 'ghost' ? { ghostOpacity } : {}),
       focus: portion(primary),
       peers: portion(secondary),

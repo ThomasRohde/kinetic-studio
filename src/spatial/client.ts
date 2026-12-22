@@ -21,6 +21,7 @@ export function prepare(
   const scope = planned ?? scopeFor(doc, spec, now)
   const solids: Request['solids'] = new Map()
   const known = new Map<BufferGeometry, Buffer>()
+  const actors = new Set<string>()
   const buffers = new Set<ArrayBufferLike>()
   let bytes = 0,
     triangles = 0,
@@ -36,7 +37,12 @@ export function prepare(
     const diag = model.diagnostics(id)
     if (!diag) invalid('Missing dimensions for “' + id + '”. Wait for geometry to finish.')
     const part: MeshData[] = []
-    if (scope.meshIds.has(id)) {
+    const o = model.cast?.get(id)
+    if (o) {
+      actors.add(id)
+      const r = o.source.recipe
+      if (r.kind === 'person' && r.mechanismId) actors.add(r.mechanismId)
+    } else if (scope.meshIds.has(id)) {
       const root = model.parts.get(id)?.solid
       if (!root) invalid('Missing mesh for “' + id + '”.')
       localMeshes(root, (mesh, matrix) => {
@@ -98,7 +104,9 @@ export function prepare(
     motions: doc.motions,
     constraints: doc.constraints,
     attachments: doc.attachments,
-    shots: doc.shots,
+    climate: doc.climate,
+    // Optical tracking does not steer a body or change a contact.
+    shots: doc.shots?.map(({ follow: _, ...shot }) => shot),
     nodes: doc.nodes.map(({ id, parentId, position, pivot, scale, rotation, visible }) => ({
       id,
       parentId,
@@ -116,7 +124,13 @@ export function prepare(
         ? { ...doc.physics, bodies: [], joints: [], bake: { ...bake, acoustic: undefined } }
         : undefined,
   }
-  return { doc: poseDoc, scope, solids, spec, explode, study: !!planned }
+  const living = actors.size ? [...actors].map((id) => model.cast!.get(id)!.source) : undefined
+  if (living) {
+    const files = new Set(living.flatMap((a) => (a.blob ? [a.blob] : [])))
+    if ([...files].reduce((n, b) => n + b.size, 0) > 64 * 1024 ** 2)
+      invalid('Validation model sources exceed 64 MiB. Narrow the scope.')
+  }
+  return { doc: poseDoc, scope, solids, spec, explode, living, study: !!planned }
 }
 
 export class SpatialInspector {

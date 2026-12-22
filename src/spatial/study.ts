@@ -345,6 +345,8 @@ export function subset({ ctx, time, lane }: Chunk) {
   return {
     scope: part,
     spec: {
+      pose: spec.pose,
+      surfaces: spec.surfaces,
       ground: ground ? { ...ground, ids: undefined } : undefined,
       interference,
       limit: rowLimit,

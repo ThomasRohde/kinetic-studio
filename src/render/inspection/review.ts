@@ -14,7 +14,7 @@ export interface Reading {
   repeat: Study
 }
 export function review(job: Pick<Job, 'options' | 'explode'>, row: Measurement): Reading {
-  const { ground, interference } = (job.options as Study).cases[row.case]
+  const { ground, interference, pose, surfaces } = (job.options as Study).cases[row.case]
   // A group can acquire a different closest witness after an edit.
   // Recheck the two actual solids to compare the same participants.
   const test = row.b
@@ -32,7 +32,17 @@ export function review(job: Pick<Job, 'options' | 'explode'>, row: Measurement):
     row,
     explode: job.explode,
     datum: !row.b && ground ? { normal: ground.normal, offsetMm: ground.height } : undefined,
-    repeat: { cases: { [row.case]: { ...test, time: row.time, limit: 1 } } },
+    repeat: {
+      cases: {
+        [row.case]: {
+          ...test,
+          ...(pose ? { pose } : {}),
+          ...(surfaces ? { surfaces } : {}),
+          time: row.time,
+          limit: 1,
+        },
+      },
+    },
   }
 }
 export function matches(a?: Reading, b?: Reading) {
@@ -43,6 +53,7 @@ export function matches(a?: Reading, b?: Reading) {
 export const views = ['iso', 'front', 'top', 'right', 'back', 'bottom', 'left', 'live', 'sheet'] as const
 export type Draft = {
   mode: Mode
+  bone?: string
   scope: Scope
   target: 'all' | 'selected' | 'parts' | 'parents'
   context: NonNullable<Inspection['context']>
@@ -108,6 +119,7 @@ export function requestFor(
       ids,
       peers: b && both ? [b] : undefined,
       mode: d.mode,
+      ...(d.mode === 'weights' && d.bone?.trim() ? { bone: d.bone.trim() } : {}),
       scope: both ? 'nodes' : d.target === 'parents' ? 'subtrees' : d.scope,
       context: ids ? d.context : 'hide',
       ghostOpacity: d.opacity,
