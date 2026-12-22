@@ -204,13 +204,15 @@ export function prepareWork(studio: Studio, format: Product, raw: unknown = {}):
       break
     }
   }
+  let rights: JobSeed['rights']
   const use = intendedUse(format, options.profile)
   if (use && doc.assets?.length) {
-    const { blockers, warnings } = licensingMessages(doc, use, {
+    const { blockers, warnings, review } = licensingMessages(doc, use, {
       format,
       profile: options.profile,
       includeSound: options.includeSound,
     })
+    if (review.included) rights = review
     if (blockers.length) {
       estimate.feasible = false
       estimate.blockers = [...(estimate.blockers ?? []), ...blockers]
@@ -232,6 +234,7 @@ export function prepareWork(studio: Studio, format: Product, raw: unknown = {}):
     explode,
     options,
     estimate,
+    rights,
     previewId: studio.simulation.previewId,
   }
 }

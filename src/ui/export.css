@@ -457,6 +457,25 @@ dialog.wide:has(.production) {
   margin-left: auto;
   flex: none;
 }
+.jobRights {
+  border-inline-start: 2px solid var(--mid);
+  padding-inline-start: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.jobRights small,
+.jobRights details {
+  display: block;
+  margin-block: 5px;
+}
+.jobRights summary {
+  cursor: pointer;
+}
+.jobRights .row {
+  margin-top: 8px;
+  flex-wrap: wrap;
+  justify-content: start;
+}
 .jobActions {
   flex-wrap: wrap;
   gap: 5px;

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { active, bound, type Job } from '../production/jobs'
 import { deliver, supportsSave } from '../production/delivery'
+import { RightsFiles } from './DeliveryRights'
 import { PairResults } from './Clearances'
 import { useStudio } from './state'
 import { IconButton } from './controls'
@@ -25,6 +26,42 @@ export const size = (n: number) =>
     : n >= 1024 ** 2
       ? (n / 1024 ** 2).toFixed(1) + ' MiB'
       : Math.ceil(n / 1024) + ' KiB'
+function JobRights({ review }: { review: NonNullable<Job['rights']> }) {
+  const project = review.manifest.delivery === 'project'
+  const credit = review.issues.some((i) => i.severity === 'credit')
+  return (
+    <section className="jobRights" aria-label="Delivery rights">
+      <strong className={review.blocked || credit ? 'jobOld' : ''}>
+        {review.blocked ? 'Private backup only' : credit ? 'Attribution required' : 'Asset rights'}
+      </strong>
+      <small>
+        {review.included} included · {review.excluded} excluded
+        {project && ' · Keeps originals and private metadata'}
+        {project && !!review.unused && ' · ' + review.unused + ' unused, hidden or muted'}
+      </small>
+      {review.blocked && <small>Clear the restricted sources before sharing this project.</small>}
+      {credit && (
+        <small>
+          Include the required credits when sharing. Verify source links and describe your changes.
+        </small>
+      )}
+      {!!review.issues.length && (
+        <details>
+          <summary>
+            Review {review.issues.length} {review.issues.length === 1 ? 'notice' : 'notices'}
+          </summary>
+          {review.issues.map((i, index) => (
+            <small key={index}>
+              <b>{i.name}</b> · {i.reason} {i.action}
+            </small>
+          ))}
+        </details>
+      )}
+      <RightsFiles review={review} />
+    </section>
+  )
+}
+
 export function Progress({ job }: { job: Job }) {
   return (
     <div className="exportProgress">
@@ -179,6 +216,7 @@ export function JobLog({
               ))}
             </div>
           ) : null}
+          {j.artifact && j.rights && <JobRights review={j.rights} />}
           <div className="jobActions">
             {active(j) ? (
               <button

@@ -12,6 +12,24 @@ function saveText(name: string, data: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000)
 }
 
+export function RightsFiles({ review }: { review: ReturnType<typeof deliveryReview> }) {
+  return (
+    <div className="row">
+      <button className="secondary" onClick={() => saveText('CREDITS.md', review.credits, 'text/markdown')}>
+        Credits
+      </button>
+      <button
+        className="secondary"
+        onClick={() =>
+          saveText('provenance.json', JSON.stringify(review.manifest, null, 2), 'application/json')
+        }
+      >
+        Provenance
+      </button>
+    </div>
+  )
+}
+
 interface Props {
   format: string
   profile?: unknown
@@ -126,24 +144,7 @@ export function DeliveryRights({ format, profile, includeSound, disabled, onEdit
           </div>
         )
       })}
-      {!editor && (
-        <div className="row">
-          <button
-            className="secondary"
-            onClick={() => saveText('CREDITS.md', review.credits, 'text/markdown')}
-          >
-            Credits
-          </button>
-          <button
-            className="secondary"
-            onClick={() =>
-              saveText('provenance.json', JSON.stringify(review.manifest, null, 2), 'application/json')
-            }
-          >
-            Provenance
-          </button>
-        </div>
-      )}
+      {!editor && <RightsFiles review={review} />}
     </details>
   )
 }

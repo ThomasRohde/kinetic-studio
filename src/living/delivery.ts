@@ -85,7 +85,7 @@ export function licensingMessages(doc: SceneDocument, use: Delivery, options: De
   const review = deliveryReview(doc, use, options)
   const blockers: string[] = [],
     warnings: string[] = []
-  if (!review.included) return { warnings, blockers }
+  if (!review.included) return { warnings, blockers, review }
   for (const i of review.issues) {
     const block = i.severity === 'block'
     const out = block && use !== 'project' ? blockers : warnings
@@ -103,5 +103,5 @@ export function licensingMessages(doc: SceneDocument, use: Delivery, options: De
     warnings.push(
       review.unused + ' unused, hidden or muted assets included. Remove unneeded sources before sharing.',
     )
-  return { warnings, blockers }
+  return { warnings, blockers, review }
 }

@@ -53,3 +53,47 @@ Opened File and projects → New project. THE HERD returned 0 nodes at r0 v8 s2.
 | 8 v16 | Decoding the complete movie exposed foreground foliage in the last frames of Keeping pace. Read scene_inspect detail shots. Dry-run proposed r8, applied a single shot replacement with the same timing and lens, raising the end camera from 1640 to 2530 mm and aim from 1370 to 1460 mm. Two native 400 × 225 capture sheets verified 9, 10.25, 10.75, 11.3, 11.67 and 11.958333 s. Download receipt verified. Only revision and shots changed. Final SHA-256 a61e3c42a033fa7d81658e23fd7ed2b9795c200dd91a238b30e0232c1f7cfa0a. |
 
 The r7 download had SHA-256 d508b005256744ff181fcf0a06796a573509ca43a2323af46773a7423c17d08b. Host timings for the first scene dry run and commit were 3.951 and 4.142 s. For the lens sequence they were 5.322 and 2.526 s. Separate Chrome engineering tests reopened the file, rendered a 120-frame clip with local resources, and caught a failed nested terrain-worker launch under simulated network loss. Worker hosts can prepare terrain directly, while main-thread work still uses a cancellable dedicated worker.
+
+## Changing the performer and staging a local model
+
+On the isolated 5334 preview, studio_describe reported 2.4.0, 18 tools and an empty r0 v3 s1. The host file chooser timed out in two sessions. A native window inventory exposed no picker. No time spent waiting for that UI is charged to Studio. For the first retest I opened the identical public copy of THE OPERATOR via Examples. It returned 310 nodes r0 v7 s2, format 5 and two sound sources. This is a gallery load. The subsequent import test used the public chunk protocol from a blank project.
+
+| Stamp | Native action and observation |
+|---|---|
+| r0 v8 s2 | timeline_control 14 s. simulation_control fabric on lin, then inspect by previewId. Review returned 1921 poses at 60 Hz with 56 particles (645456 B), 829 ms, checksum c33cde7a4bf9082e. Peak strain 2.8783%, maximum measured proxy penetration 0.06581 mm. |
+| r0 v8 s2 | scene_validate at 14 and 21 s with surfaces lin=leather and wheel=wheel, mesh pair lin/wheel. 307 solids, two placed surfaces, 13848 triangles and 9579 vertices per sample. 1104 triangle tests found actual crossings at the compressed fingers. |
+| r1 | Baked the reviewed simulation, then photographed the rig with ghost poses using scene_capture. |
+| r2 v8 s3 | scene_apply dry run and commit. Changed lin to the Field rig, teal suit, amber helmet, jacket and 1.027 fit, then selected lin. scene_inspect across 32 s sampled 1921 poses at 60 Hz, 5306 active constraints. Worst anchor distance 3.23e−13 mm, worst angle 0.000002415°. |
+| r2 | The old simulation reported baked, source revision 0. Reapplying it was rejected in 5 ms. A second fabric solve had already reached review (434 ms) before the cancellation request arrived. I discarded it. This is a completed solve with a late request, not a cancellation pass. |
+| r3 | Clicked Rig, LeftLowerArm and LeftArmRoll. A 127-bone Y-axis rig reported 97.4° bend out of 148°. Typed a 5° Joint rotation X offset. On [14,14.1] at 60 Hz, with seven poses and 28 active readings, first failure at 14 s was the left hand at 27.11798 mm, 5°. |
+| r4 | Reset joint offsets and reran the identical interval. Worst positional error 2.34e−13 mm and angle 0.000002415°. |
+
+### Gauge and motion
+
+File and projects → New project. Empty r0 v11 s4. asset_import choose for a model reached the visible Models control, but no file dialog was exposed to automation. I built a 10-section metric staff as a local GLB and transferred its actual bytes. No project data or internal methods were injected into Studio.
+
+| Stamp | Public operations and result |
+|---|---|
+| r0 v11 s4 | asset_import begin for Metric staff.glb (2428 bytes), chunk 0–1199. Deliberately replaying offset 0 returned “Send the next chunk at byte 1200.” in 8 ms. No revision advanced. |
+| r1 | Sent the remaining bytes from 1200 and finished. 110 × 110 × 998.5 mm. SHA-256 c424ef08dc76a332fef96c298e1d16faf7b152b008ec2e8ce2212c659b0bbeeb. |
+| r2 | Placed staff at X −900 mm. scene_inspect rights for game blocked the undeclared original. |
+| r3 | scene_inspect catalog query human. asset_import catalog RiggedFigure. Verified Cesium 2017, CC BY 4.0, 50116 bytes, hash d6be85417d3e256861ee733eea6916093a7af7c79c16366181fd8abcaeb38cf5. Deep asset inspection reported 256 triangles, 19 joints, 1449.92 mm. |
+| r4 v11 s5 | Placed testRig neutral (clip −1) and selected. Retarget motion suggested 19/21 manual mappings. The two missing roles were clavicles. |
+| r5–6 | Dry run and commit of grounded Walk, weight 1, height 1780, scale 1780/1449.92. Compared front and profile at 0.1, 0.38, 0.72 s. Repeated with Reach at 0, 0.6, 1.3 s. Game estimate infeasible with staff. |
+| r7 | Timeline 32 s at 24 fps and Operator mapping. The figure climbed empty space. At 14 s the retarget report showed gaps of 0.000276 and 0.0000333 mm for the two reference hand joints. This is joint correspondence. The imported figure has no articulated fingers. |
+| r8 v13 s5 | Disabled inPlace, added the valve platform and explicitly hid the staff. Captured 10.5, 14 and 21 s at [3570,−210,1720] looking at [0,218,1560], vertical FOV 36°. camera_control frame and timeline_control 14 s. Game estimate feasible, one hidden node omitted, Cesium attribution required. |
+
+The manual mapping used source indices 2,11,12,19,20 for hips through head, 16,13,17,14,18,15 for left/right upper arms, lower arms and hands, and 7,3,8,4,9,5,10,6 for thighs, shins, feet and toes.
+
+project_export start → status → review. Runtime GLB 10–15 s at 60 Hz completed in 772 ms. Editable backup completed in 4 ms. These are reported job times. I clicked Download in Jobs separately for each. The browser reported file paths and the two received files matched independent local copies.
+
+| Output | Bytes | SHA-256 |
+|---|---:|---|
+| Runtime GLB | 2203124 | d610d283a19412f1cffcd24eabf8b6992e319b3035496ce6d0316364c82a4448 |
+| Private backup | 58070 | 3d08aaeae46d1354025eb317a4a4d9b80e4e3c0cd73ee2b49f68d18d27f43ddd |
+
+Khronos validation found two skins, 125 tracks, zero errors and zero warnings. Sixteen informational findings concerned unused texture coordinates.
+
+The cold Chrome import of this backup initially displayed all three nodes but failed in scene_capture with “Model worker stopped.” As with planting, offline delivery workers now decode directly inside the disposable worker and repeat the original hash and metadata checks. Initial import still uses an abortable model worker and a 30-second ceiling. Repeating the three captures with the same backup succeeded, and the standalone player opened the exported file. Both checks used the installed distribution with no external requests.
+
+The Jobs download view now displays the source revision’s sharing restrictions and provides separate credits and provenance files. An independent [browser regression](../tests/browser/living-offline.spec.mjs) adds a third original after producing a two-asset private backup, verifies the stale job retains exactly its two sources, reimports the download in a new offline profile with no catalogue access and compares two frames of the animated skin.

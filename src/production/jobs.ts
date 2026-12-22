@@ -1,3 +1,4 @@
+import type { deliveryReview } from '../living/delivery'
 import type { SceneDocument } from '../core/schema'
 import { SceneError } from '../core/errors'
 import type { StudyOutput } from '../spatial/study'
@@ -41,6 +42,9 @@ export type Job = {
     message: string
   }
   error?: { code: string; message: string; details?: Record<string, unknown> }
+  // Capture the rights text with its originating revision. Do not retain the
+  // document or attach manifests to ordinary WebMCP status responses.
+  rights?: ReturnType<typeof deliveryReview>
   artifact?: Deliverable
   output?: StudyOutput
   summary?: Record<string, unknown>
@@ -50,7 +54,7 @@ export type Job = {
 }
 export type JobSeed = Pick<
   Job,
-  'title' | 'format' | 'estimate' | 'options' | 'time' | 'explode' | 'previewId'
+  'title' | 'format' | 'estimate' | 'options' | 'time' | 'explode' | 'previewId' | 'rights'
 >
 export type JobRunner = (
   job: Job,

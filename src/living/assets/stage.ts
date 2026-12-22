@@ -29,7 +29,12 @@ export function equivalentInfo(a: ModelInfo, b: ModelInfo) {
 function start(input: Blob, companions?: readonly File[], signal?: AbortSignal): Promise<Prepared> {
   signal?.throwIfAborted()
   checkInput(input, companions)
-  if (typeof Worker === 'undefined') return import('./decode').then((m) => m.prepare(input, companions))
+  // Originals are checked in a dedicated, time-bounded worker before publication.
+  // Capture, validation and export run in their own disposable workers. Decode
+  // their immutable snapshots there too. A nested worker would require a
+  // separate script fetch on hosts that cannot load subworkers offline.
+  if (typeof Worker === 'undefined' || (typeof document === 'undefined' && 'WorkerGlobalScope' in globalThis))
+    return import('./decode').then((m) => m.prepare(input, companions))
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./model.worker.ts', import.meta.url), {
       type: 'module',

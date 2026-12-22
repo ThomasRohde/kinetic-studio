@@ -517,6 +517,19 @@ describe('registered model pipeline', () => {
     expect(filterCatalog('quadruped walk offline')).toHaveLength(3)
     expect(clipTime({ assetId: 'a', speed: -2, start: 1, end: 5 }, 0, 7, 0.25)).toBe(4.5)
   })
+  it('decodes an offline snapshot inside its host worker and verifies the original metadata again', async () => {
+    const file = synth().glb()
+    const asset = await new AssetPool().registerModel(file, 'Measured')
+    vi.stubGlobal('WorkerGlobalScope', class {})
+    const forbidden = vi.fn(() => {
+      throw Error('Nested workers unavailable')
+    })
+    vi.stubGlobal('Worker', forbidden)
+    const { preparedModel } = await import('./stage')
+    expect((await preparedModel(file, asset)).record.hash).toEqual(asset.hash)
+    await expect(preparedModel(file, { ...asset, hash: '0'.repeat(64) })).rejects.toThrow(/no longer matches/)
+    expect(forbidden).not.toHaveBeenCalled()
+  })
   it('aborts a running worker, handles error and timeout, and recovers in the same asset pool', async () => {
     const pool = new AssetPool(),
       file = synth().glb()
