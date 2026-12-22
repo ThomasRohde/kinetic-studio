@@ -143,7 +143,106 @@ try {
   const at = Number(process.env.AT ?? Math.min(14, doc.timeline.duration))
   await seek(at)
   for (const id of jobs) {
-    if (id === 'light') {
+    if (id === 'rig') {
+      const ids = [process.env.ID || 'lin']
+      const camera = process.env.MARK
+        ? doc.bookmarks.find((b) => b.id === process.env.MARK).camera
+        : undefined
+      for (const mode of ['skeleton', 'weights', 'clay', 'highlight', 'shadedWire', 'normals']) {
+        console.log('Inspecting', mode)
+        await capture(mode, {
+          time: at,
+          camera,
+          inspection: {
+            ids,
+            mode,
+            context: 'ghost',
+            ...(mode === 'weights' ? { bone: process.env.BONE || 'RightHand' } : {}),
+          },
+        })
+      }
+      await capture('slice', {
+        time: at,
+        camera,
+        inspection: {
+          ids,
+          mode: 'clay',
+          section: { normal: [1, 0, 0], offsetMm: Number(process.env.PLANE || 0) },
+        },
+      })
+    } else if (id === 'surfaces') {
+      const plans =
+        title === 'operator'
+          ? [
+              { times: [4, 14, 24], ids: ['lin'], ground: {} },
+              {
+                times: [14, 21],
+                surfaces: { lin: 'leather', wheel: 'wheel' },
+                interference: { pairs: [['lin', 'wheel']], mode: 'mesh' },
+              },
+              {
+                times: [14, 21],
+                pose: 'setup',
+                surfaces: { lin: 'leather', wheel: 'wheel' },
+                interference: { pairs: [['lin', 'wheel']], mode: 'mesh' },
+              },
+              {
+                times: [14, 21],
+                surfaces: { lin: '@bones:hand', wheel: 'wheel' },
+                interference: { pairs: [['lin', 'wheel']], mode: 'mesh' },
+              },
+            ]
+          : title === 'field'
+            ? [
+                {
+                  times: [10, 11, 11.1],
+                  surfaces: { omar: 'leather', lift: 'load' },
+                  interference: { pairs: [['omar', 'lift']], mode: 'mesh' },
+                },
+                {
+                  times: [31, 33],
+                  surfaces: { ivar: '@bones:hand', lift: 'load' },
+                  interference: { pairs: [['ivar', 'lift']], mode: 'mesh' },
+                },
+              ]
+            : [
+                {
+                  times: [7, 22],
+                  surfaces: { herd: 'member-15', land: '@land' },
+                  interference: { pairs: [['herd', 'land']], mode: 'mesh' },
+                },
+              ]
+      rec.surfaces = []
+      for (const query of plans) {
+        const result = await api('scene_validate', query)
+        console.log(
+          'Spatial',
+          result.spatial.living?.samples?.[0],
+          JSON.stringify(
+            result.spatial.interference?.findings?.slice(0, 1) ??
+              result.spatial.samples.map((s) => s.ground?.[0]?.gap),
+          ).slice(0, 390),
+        )
+        rec.surfaces.push({ query, result })
+        const row = result.spatial.interference?.findings?.[0]
+        if (row?.witness && !query.pose) {
+          const { a, b } = row.witness
+          await capture('witness-' + rec.surfaces.length, {
+            time: row.time,
+            width: 800,
+            height: 450,
+            inspection: {
+              ids: [row.a],
+              peers: [row.b],
+              mode: 'clearance',
+              context: 'ghost',
+              witness: [a.point, b.point],
+            },
+          })
+        }
+        await record()
+      }
+    } else if (id === 'light') {
       const width = Number(process.env.WIDTH ?? 880)
       const times = (process.env.TIMES ?? String(at)).split(',').map(Number)
       let { lighting, climate } = doc
@@ -375,9 +474,33 @@ try {
     } else if (id === 'report') {
       rec.rights = (await api('scene_inspect', { detail: 'rights', delivery: 'game' })).review
       rec.events = await api('sound_inspect', { detail: 'events', limit: 40 })
+      while (rec.events.nextOffset != null && rec.events.items.length < 8192) {
+        const more = await api('sound_inspect', {
+          detail: 'events',
+          offset: rec.events.nextOffset,
+          limit: 40,
+        })
+        if (!more.items.length || more.nextOffset === rec.events.nextOffset) break
+        rec.events.items.push(...more.items)
+        rec.events.nextOffset = more.nextOffset
+      }
       rec.streams = await api('sound_inspect', { detail: 'streams', limit: 40 })
       rec.workload = await api('sound_inspect', { detail: 'workload' })
       console.log(JSON.stringify(rec.workload).slice(0, 512))
+    } else if (id === 'masterwav' || id === 'uhdwav') {
+      await render(
+        id,
+        'wav',
+        {
+          rate: 48000,
+          bits: 24,
+          ...(id === 'masterwav'
+            ? { camera: doc.bookmarks.find((b) => b.id === 'master').camera }
+            : { start: at, duration: Number(process.env.LENGTH || 5) }),
+        },
+        'films',
+        title + (id === 'masterwav' ? '-master' : '-uhd') + '.wav',
+      )
     } else if (id === 'wav') await render(id, 'wav', { rate: 48000, bits: 24 }, 'films', title + '.wav')
     else if (['film', 'master', 'uhd', 'clip', 'draft'].includes(id)) {
       const wide = id === 'uhd',

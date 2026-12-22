@@ -16,12 +16,12 @@ Follow the command → strict document → staged Assembly → pose → snapshot
 |---|---|---|
 | 1–4 | Foundation, field references, research and architecture | Baseline verified |
 | 5–6 | Browser, rights, model pipeline and independent round trip | In development |
-| 7–9 | Character, motion, contact, wardrobe and deformation | In development |
-| 10–12 | Terrain, scatter, wildlife, weather and light | In development |
-| 13–15 | Inspection, runtime, native movies and sound | Open |
-| 16–18 | Editing, WebMCP, compatibility and packaging | Open |
-| 19–21 | Four productions, actual native authoring and visual review | Open |
-| 22–24 | Tests, measured gates and budgets | Open |
+| 7–9 | Character, motion, contact, wardrobe and deformation | [People guide and results](living-people.md) |
+| 10–12 | Terrain, scatter, wildlife, weather and light | [Environment guide and measurements](living-nature.md) |
+| 13–15 | Inspection, runtime, native movies and sound | Under independent review |
+| 16–18 | Editing, WebMCP, compatibility and packaging | Native trials active |
+| 19–21 | Four productions, actual native authoring and visual review | [Authoring log](living-native.md), all movies rendered |
+| 22–24 | Tests, measured gates and budgets | See workload ladder and legacy checks below |
 | 25–30 | Documentation, review and delivery | Open |
 
 ## First integrated candidate
@@ -39,3 +39,11 @@ The original in-app operator and herd documents are saved outside Git. The publi
 The 1080p mixed shot clocked a 20.498 fps median in Chrome 159 on the 4060 Laptop GPU. Profiling highlighted repeated projection, shadow, surface, transparency and world-matrix traversal of the static hierarchy. The temporary render layer now borrows whole animated subtrees and delegates static solids to drawing proxies. A diagnostic A/B using the same input starting 709454419b58, same 44–49 s, full-quality 1920 × 1080 and 1 warm-up + 3 passes measured 49.213 / 36.589 / 46.875 fps on snapshot 11. That second pass coincided with other local work. Keep this exploratory comparison separate from controlled measurements with the final moving camera, clouds and aerial perspective. See the [asset audit](living-assets.md) for model and placement tests.
 
 Still open at this checkpoint are independent mixed round trips, film delivery and complete real-time review, sampled spatial inspection on deforming surfaces, game workflows, graphics recovery, native host retests, gallery, field baseline and release engineering. Diagnostic films and early passes are not final deliverables.
+
+## Candidate 20 · 03:07 UTC
+
+The original 2.3 master and 22 clearance reports were copied to a private fixture after checking the project, case and batch hashes. Production scripts clearance.mjs and reel.mjs master uhd motion game wav ran against the build with index-C1P8mWp3.js. Cancellation after 98 rows, checkpoint reload and resume finished the study in 53,811 ms. All 1,241 pairs and 184 ground readings reproduced exactly. No pending comparisons remained. The least positive clearance was 1.999998 mm. The independent inspect-reel.mjs check decoded the 1,872-frame original, all twelve cuts, the separate UHD range and stereo WAV. The full film took 40.073 s to deliver, SHA-256 b498a58c9aae4d64bc73d8e1279ab95d6b6b6b9329ccc4c4ae4cef3fb4653a99.
+
+Standalone runtime supports actor movement, equipment, event markers, wind and an independently driven mechanism. Its v2 motion clips contain compatible-rig pose channels. Current-pose mesh probes run separately from the interactive scene. The initial solution kept the wrist near the grip but buried a finger. Corrected local axes and individual curls keep outer glove intrusion below 0.7 mm at the original scale. The final master lens, edited operator and five-second UHD take have 768, 768 and 120 distinct frames. The last herd shot correction and three new industrial camera paths have been rendered. All five assembled movies have a separate PCM reference.
+
+Current checks include animated Blender replay, GLB and native film audits, repeated world-space witnesses and real host exercises. Remaining work includes the gallery, voice cue example, complete review of picture and sound, compatibility and packaging, independent runtime trials on full bundles, clean distribution and final tests. Local private media and project data stay outside Git.
