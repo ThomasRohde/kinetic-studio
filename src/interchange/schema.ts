@@ -37,8 +37,49 @@ export const profiles = ['articulated', 'runtime', 'static', 'clip', 'collision'
 export const detailLevels = ['full', 'medium', 'distant'] as const
 export const collisionKinds = ['box', 'sphere', 'capsule', 'hull', 'compound', 'mesh', 'manual'] as const
 const scope = z.array(id).max(12000)
+export const gameActionSchema = z.strictObject({
+  id,
+  name: label,
+  rangeSeconds: z.tuple([z.number().nonnegative(), z.number().positive()]),
+  bindings: z
+    .array(
+      z.strictObject({
+        partId: z.union([id, z.literal('$camera')]),
+        property: z.enum(['position', 'quaternion', 'scale', 'deformation']),
+      }),
+    )
+    .min(1)
+    .max(12000),
+  playback: z.enum(['normalized', 'once', 'loop']).default('once'),
+  stop: z.enum(['rest', 'hold']).default('hold'),
+  reference: z.literal('export-start').default('export-start'),
+})
+export type GameAction = z.output<typeof gameActionSchema>
+const budget = z.int().min(1).max(Number.MAX_SAFE_INTEGER)
+const levelBudget = z.strictObject({
+  modelDraws: budget.optional(),
+  triangles: budget.optional(),
+  geometryBytes: budget.optional(),
+  onExceeded: z.enum(['warn', 'block']).optional(),
+})
+export const optimizationSchema = z.strictObject({
+  policy: z.enum(['balanced', 'low-draw', 'low-memory']).default('balanced'),
+  instancing: z.enum(['auto', 'off']).default('auto'),
+  budgets: z
+    .strictObject({
+      full: levelBudget.optional(),
+      medium: levelBudget.optional(),
+      distant: levelBudget.optional(),
+      collision: levelBudget.optional(),
+      deliveryBytes: budget.optional(),
+      onExceeded: z.enum(['warn', 'block']).default('warn'),
+    })
+    .optional(),
+})
 export const gameOptionsSchema = z.strictObject({
   profile: z.enum(profiles).optional(),
+  actionIds: z.array(id).min(1).max(128).optional(),
+  optimization: optimizationSchema.optional(),
   aspect: z.number().min(0.1).max(10).optional(),
   fps: z.number().int().min(1).max(240).optional(),
   clipName: label.optional(),

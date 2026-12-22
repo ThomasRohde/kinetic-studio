@@ -5,7 +5,7 @@ import { soundSchema, soundCommands } from '../sound/schema'
 import { geometrySchema } from '../geometry/schema'
 import { renderingSchema } from '../render/lighting/settings'
 import { mechanicalFields, mechanicalCommands } from '../mechanics/schema'
-import { semanticSchema } from '../interchange/schema'
+import { semanticSchema, gameActionSchema } from '../interchange/schema'
 import { finishes, proceduralSchema } from '../finishes/schema'
 import { bakeSchema, bodySchema, jointSchema, physicsSchema, worldPatchSchema } from '../physics/schema'
 export type {
@@ -206,6 +206,7 @@ export const lightingSchema = z.strictObject({
   shadows: z.boolean(),
 })
 export const timelineSchema = z.strictObject({
+  actions: z.array(gameActionSchema).max(128).optional(),
   duration: z.number().min(0.01).max(MAX_TIME),
   fps: z.number().int().min(1).max(240),
   loop: z.boolean(),

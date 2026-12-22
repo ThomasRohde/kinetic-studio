@@ -9,6 +9,8 @@ import { outputLimit, type Settings } from './plan'
 import type { Piece } from './geometry'
 import type { Take } from './animation'
 import { deliveryReview } from '../living/delivery'
+import { addAnimations } from './actions'
+import { encodedCost } from '../../runtime/cost'
 
 export type ExportScene = {
   delivery?: import('../living/assets/schema').Delivery
@@ -31,11 +33,29 @@ export type ExportScene = {
 export async function encodeScene(input: ExportScene, pieces: Piece[], level: NonNullable<Model['level']>) {
   const { doc, scope, options, frame, take, model, signal, all } = input
   signal.throwIfAborted()
-  const h = hierarchy(doc, scope, { ...model, level }, options, frame, take, all)
+  const exported = { ...model, level }
+  if (
+    level === 'collision' &&
+    model.actions?.some((a) => a.bindings.some((b) => b.property === 'deformation'))
+  ) {
+    exported.actions = model.actions.filter((a) => a.bindings.every((b) => b.property !== 'deformation'))
+  }
+  const h = hierarchy(doc, scope, exported, options, frame, take, all)
   const mapped = pieces.some((p) => p.material.normalMap)
     ? await (await import('./tangents')).normalCharts(pieces, signal)
     : pieces
-  const stats = assemble(h, mapped, options.batchVertices, all)
+  const stats = assemble(
+    h,
+    mapped,
+    options.batchVertices,
+    all,
+    level === 'collision' ? undefined : options.optimization,
+  )
+  if (stats.choices?.instances)
+    exported.capabilities = {
+      version: 1,
+      required: [...(exported.capabilities?.required ?? []), 'instance-owners/1'],
+    }
   const actor =
     level !== 'collision' && input.living?.length
       ? await (await import('../living/bake')).bakeLiving(input, h, level)
@@ -57,6 +77,7 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
     }
     if (!stats.draws)
       throw Error('This export has no geometry. Review visibility, suppression and collision filters.')
+    addAnimations(h, exported, signal)
     uniqueNames(h.scene)
     const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
     signal.throwIfAborted()
@@ -71,7 +92,14 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
     if (bytes.byteLength > outputLimit)
       throw Error('GLB exceeds 256 MiB. Reduce image resolution or choose a smaller set of solids.')
     const blob = packGlb(bytes, h.animations.length > 0)
-    return { blob, stats: { ...stats, level, bytes: blob.size }, livingTriangles: actor?.triangles ?? 0 }
+    const measured = await encodedCost(blob)
+    if (measured.geometryBytes > 160 * 1024 ** 2)
+      throw Error('Decoded geometry exceeds 160 MiB. Select fewer solids or use a coarser level.')
+    return {
+      blob,
+      stats: { ...stats, ...measured, level, bytes: blob.size },
+      livingTriangles: actor?.triangles ?? 0,
+    }
   } finally {
     actor?.dispose()
   }

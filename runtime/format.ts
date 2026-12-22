@@ -52,8 +52,21 @@ export type Timing = {
   sourceStart?: number
   events?: [number, string, string][]
 }
+export type GameAction = {
+  id: string
+  name: string
+  animation: string
+  duration: number
+  bindings: { partId: string; property: Property | 'deformation' }[]
+  rangeSeconds: [number, number]
+  playback: 'normalized' | 'once' | 'loop'
+  stop: 'hold' | 'rest'
+  reference: 'export-start'
+}
 export type Model = {
   format: 'kinetic-model'
+  capabilities?: { version: 1; required: string[] }
+  actions?: GameAction[]
   version: 1
   fingerprint: string
   source: { id: string; name: string; revision: number; version: number }

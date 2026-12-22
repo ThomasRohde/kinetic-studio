@@ -6,6 +6,7 @@ export const actions = [
   'status',
   'result',
   'read',
+  'inspect',
   'review',
   'cancel',
   'resume',
@@ -24,4 +25,9 @@ export type ProductionRequest = {
   recipient?: string
   resultId?: string
   pinned?: boolean
+  level?: 'full' | 'medium' | 'distant' | 'collision'
+  section?: 'owners' | 'surfaces' | 'actions' | 'colliders' | 'diagnostics'
+  owner?: string
+  query?: string
+  poses?: { id: string; phase: number }[]
 }

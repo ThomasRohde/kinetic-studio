@@ -165,6 +165,46 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
       )
   }
   const animated = profile !== 'static' && (scope.targets.size > 0 || (animate && !collision))
+  const actions = new Map(doc.timeline.actions?.map((a) => [a.id, a]))
+  const selected = options.actionIds ?? []
+  let bindings = 0
+  if (new Set(selected).size !== selected.length) issues.push('Choose each action ID only once.')
+  if (selected.length && !animated) issues.push('Named actions need an animated profile and visible motion.')
+  if (clip && selected.length > 1)
+    issues.push('Select one named action for a standalone clip, or export a bundle.')
+  for (const id of selected) {
+    const a = actions.get(id)
+    if (!a) {
+      issues.push('Unknown action ' + id + '. Refresh the action list.')
+      continue
+    }
+    if ('action_' + id === options.clipName) issues.push('Rename the take to avoid action_' + id + '.')
+    if (a.rangeSeconds[0] < start || a.rangeSeconds[1] > end)
+      issues.push('Action ' + id + ' is outside the export range. Widen In and Out.')
+    bindings += a.bindings.length
+    for (const { partId, property } of a.bindings) {
+      if (
+        (partId !== '$camera' && !scope.visible.has(partId)) ||
+        (property !== 'deformation' && !scope.targets.has(partId))
+      ) {
+        issues.push(
+          'Action ' + id + ' needs visible motion for ' + partId + '.' + property + '. Check its mask.',
+        )
+        break
+      }
+      if (
+        property === 'deformation' &&
+        (collision || (clip && (a.rangeSeconds[0] !== start || a.rangeSeconds[1] !== end)))
+      ) {
+        issues.push(
+          'Action ' +
+            id +
+            ' needs a visual model or matching full-range actor clip. Set In and Out to its exact range.',
+        )
+        break
+      }
+    }
+  }
   const rate = samplingRate(scope.sparse)
   const { geometry, expanded, images, tangents, expandedTangents, tangentScratch } = source
     ? geometryCost(source)
@@ -292,7 +332,10 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
     warnings.push(
       'All controls changing would exceed 96 MiB of rig keys. Constant channels cost no keys. The recorder stops at the limit.',
     )
-  const records = 320 * (visible + actors.controls)
+  const actionBytes = bindings * (160 + 20 * samples)
+  if (actionBytes > 128 * MiB)
+    issues.push('Action masks exceed 128 MiB of sampled channels. Select fewer actions or lower fps.')
+  const records = 320 * (visible + actors.controls) + actionBytes
   const { base: poseBytes, maxKeyBytes, maxPoseBytes } = motionCost(scope, animated ? samples : 0)
   const glb =
     records +
@@ -321,6 +364,10 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   )
   return {
     feasible: issues.length === 0,
+    actionIds: selected,
+    actionBindings: bindings,
+    budgets: options.optimization?.budgets,
+    costBasis: 'estimate' as 'estimate' | 'encoded',
     issues,
     warnings,
     nodes,

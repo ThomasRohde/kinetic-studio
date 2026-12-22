@@ -1,6 +1,7 @@
 import demoUrl from './marlow.zip?url'
 import serviceUrl from './service.kinetic.clip.json?url'
-import { archiveLimit, entryLimit, readArchive } from './archive'
+import { archiveLimit, entryLimit } from './archive'
+import { unpackGame } from './package'
 import { readMotion } from './motion'
 import type { Model, MotionFile } from './format'
 
@@ -27,21 +28,8 @@ export async function example(signal: AbortSignal) {
 }
 
 export async function unpack(blob: Blob, signal: AbortSignal): Promise<Files> {
-  const all = await readArchive(blob, signal)
-  const manifest = all.get('manifest.json')!
-  if (manifest.size > 1024 * 1024) throw Error('The bundle manifest is too large.')
-  const record = JSON.parse(await manifest.text())
-  if (record?.format !== 'kinetic-runtime' || record.version !== 1)
-    throw Error('Unsupported runtime package. Open an individual GLB.')
-  const variants = new Map<Level, Blob>(),
-    recommendations = new Map<Level, number>()
-  for (const level of levels) {
-    const file = all.get(`${level}.glb`)
-    if (file) variants.set(level, file)
-    const metres = record.levels?.find((x: { level: string }) => x.level === level)?.distanceM
-    if (Number.isFinite(metres) && metres > 0) recommendations.set(level, metres)
-  }
-  return { variants, recommendations, clips: [], fingerprint: record.fingerprint }
+  const { variants, recommendations, fingerprint } = await unpackGame(blob, signal)
+  return { variants, recommendations, clips: [], fingerprint }
 }
 
 export async function collect(files: File[], signal: AbortSignal): Promise<Files> {

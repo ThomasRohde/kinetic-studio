@@ -28,6 +28,7 @@ function retained(doc: SceneDocument, scope: MotionScope, model: Model, options:
   }
   for (const s of model.sockets) keep.add(s.targetId)
   for (const id of options.separateIds ?? []) keep.add(id)
+  for (const action of model.actions ?? []) for (const { partId } of action.bindings) keep.add(partId)
   for (const id of model.audioAnchors ?? []) keep.add(id)
   for (const a of model.assemblies ?? []) keep.add(a.rootId)
   for (const o of model.occurrences ?? []) keep.add(o.id)

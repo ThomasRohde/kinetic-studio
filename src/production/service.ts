@@ -215,6 +215,12 @@ export class Production {
     if (job.projectId !== doc.id)
       throw new SceneError('stale', 'Switch to the owning project to manage this result.')
     switch (action) {
+      case 'inspect': {
+        const { inspectJob } = await import('../interchange/inspection')
+        const info = await inspectJob(job, args, signal)
+        if (s.doc.id !== doc.id) throw new SceneError('stale', 'Project changed during inspection.')
+        return { ...batchStatus(job, s), inspection: info }
+      }
       case 'read':
         if (offset !== undefined || limit !== undefined)
           invalid('Use byteOffset and byteLength for artifact reads.')

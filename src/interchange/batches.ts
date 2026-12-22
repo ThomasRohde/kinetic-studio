@@ -3,6 +3,7 @@ import type { SourceRange } from '../../runtime/format'
 import type { Hierarchy } from './hierarchy'
 import { cost, createAttribute, fragment, indexArray, indexOf, triangles, type Piece } from './geometry'
 import { geometryLimit } from './plan'
+import { instances, decisions, type Policy } from './optimize'
 
 type Group = { frame: T.Group; parts: Piece[]; size: number }
 
@@ -132,7 +133,8 @@ function combine(parts: Piece[], vertices: number, faces: number) {
   return result
 }
 
-export function assemble(h: Hierarchy, sources: Piece[], cap: number, all = false) {
+export function assemble(h: Hierarchy, sources: Piece[], cap: number, all = false, policy?: Policy) {
+  const choices = decisions()
   const shared = new Map<string, T.BufferGeometry>()
   const unique = new Set<T.BufferGeometry>()
   const materials = new Set<T.Material>()
@@ -147,6 +149,41 @@ export function assemble(h: Hierarchy, sources: Piece[], cap: number, all = fals
     s = new T.Vector3()
   for (const group of drawGroups(h.dest, sources, cap, all)) {
     partition(group, cap, (parts) => {
+      if (policy && !all) {
+        parts = instances(parts, policy, choices, (items) => {
+          const first = items[0],
+            g = first.geometry
+          const mesh = new T.InstancedMesh(g, first.material, items.length)
+          const count = g.attributes.position.count,
+            nf = triangles(g)
+          if (!unique.has(g)) {
+            geometryBytes += cost(g)
+            unique.add(g)
+          }
+          if (geometryBytes + choices.instanceBytes > geometryLimit)
+            throw Error('Instance data exceeds 160 MiB. Reduce the export selection.')
+          mesh.name = first.name + ' × ' + items.length
+          mesh.castShadow = first.cast
+          mesh.receiveShadow = first.receive
+          mesh.userData.kineticInstances = true
+          mesh.userData.kineticShadows = [first.cast, first.receive]
+          mesh.userData.sourceRanges = items.map(({ owner, region, local }, i) => {
+            mesh.setMatrixAt(i, local)
+            owners.add(owner)
+            const r: SourceRange = [owner, 0, count, 0, nf]
+            if (region) r.push(region)
+            return r
+          })
+          group.frame.add(mesh)
+          materials.add(first.material)
+          draws++
+          faces += nf * items.length
+          vertices += count * items.length
+        })
+        if (!parts.length) return
+      }
+      if (parts.length > 1) choices.rigidDraws++
+      else choices.retainedDraws++
       const first = parts[0],
         local = first.local
       const ranges: SourceRange[] = []
@@ -216,7 +253,8 @@ export function assemble(h: Hierarchy, sources: Piece[], cap: number, all = fals
     vertices,
     solids: owners.size,
     materials: materials.size,
-    geometryBytes,
+    geometryBytes: geometryBytes + choices.instanceBytes,
+    choices: policy ? choices : undefined,
     geometries: unique.size,
     retained: h.anchors.size,
   }

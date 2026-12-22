@@ -1,13 +1,5 @@
 import type { Studio } from '../studio'
-import {
-  disposeGlb,
-  indexAsset,
-  partBounds,
-  readGlb,
-  setVisible,
-  subtree,
-  type Rig,
-} from '../../runtime/kinetic'
+import { disposeGlb, readRig, partBounds, setVisible, subtree, type Rig } from '../../runtime/game'
 import { Player } from '../../runtime/motion'
 import { Viewport } from '../../runtime/viewport'
 import { exportGame, type GameOptions, type LevelReport } from './index'
@@ -78,8 +70,7 @@ export async function compare(
       })
       guard()
       stats.push(report.levels[0])
-      const asset = await readGlb(blob, signal)
-      const rig = indexAsset(asset)
+      const rig = await readRig(blob, signal)
       rigs.push(rig)
       const player = new Player(rig)
       player.seek(time)

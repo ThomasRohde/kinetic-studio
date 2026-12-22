@@ -1,4 +1,7 @@
 import { deliveryReview, licensingMessages } from '../living/delivery'
+import { selectedActions, standalone } from './actions'
+import { digest } from '../production/transfer'
+import { budgetIssues } from './budgets'
 import type { SceneDocument } from '../core/schema'
 import { evaluate } from '../core/motion'
 import { motionScope } from '../render/glbSampling'
@@ -31,6 +34,7 @@ export type LevelReport = Awaited<ReturnType<typeof encodeScene>>['stats'] & {
   movingShapes?: number
 }
 export type GameReport = GamePreflight & {
+  diagnostics: ReturnType<typeof budgetIssues>
   fingerprint: string
   bytes: number
   elapsedMs: number
@@ -86,12 +90,20 @@ export async function runExport(
     (await import('../living/markers')).registerCues(doc, scope.visible, take.timing, warnings)
   progress?.(0.43, 'Recording rest pose and source IDs')
   const model = await metadata(doc, scope.visible, aspect, take, frame)
+  model.actions = selectedActions(doc, options)
+  if (model.actions) model.capabilities = { version: 1, required: ['actions/1'] }
   signal.throwIfAborted()
   let input: ExportScene | undefined
   const levels: LevelReport[] = []
   const result = (blob: Blob, ext: GameResult['ext']): GameResult => {
+    const diagnostics = budgetIssues(options, levels, blob.size, doc.revision)
+    const block = diagnostics.find((i) => i.severity === 'block')
+    if (block) throw Error(block.message)
+    for (const i of diagnostics) warnings.add(i.message)
     const report: GameReport = {
+      diagnostics,
       ...pre,
+      costBasis: 'encoded',
       animated: !!take,
       warnings: [...warnings],
       levels,
@@ -110,7 +122,7 @@ export async function runExport(
     return { blob, ext, report }
   }
   if (profile === 'clip' && take && !source?.living?.length)
-    return result(writeClip(model, take, signal), 'kinetic.clip.json')
+    return result(writeClip(model, standalone(take, model.actions?.[0]).take, signal), 'kinetic.clip.json')
   if (!source) throw Error('Missing solid snapshot. Refresh the scene and export again.')
   const all = profile === 'articulated' || !!legacy
   input = {
@@ -131,8 +143,9 @@ export async function runExport(
     const h = hierarchy(doc, scope, model, options, frame, take, true)
     const actor = await (await import('../living/bake')).bakeLiving(input, h, 'full')
     try {
+      const clip = standalone(take, model.actions?.[0], input.deformation)
       return result(
-        writeClip(model, take, signal, input.deformation, h.scene.userData.kineticLiving),
+        writeClip(model, clip.take, signal, clip.deformation, h.scene.userData.kineticLiving),
         'kinetic.clip.json',
       )
     } finally {
@@ -211,9 +224,18 @@ export async function runExport(
       store('CREDITS.md', new Blob([permission.credits]))
       store('provenance.json', new Blob([JSON.stringify(permission.manifest, null, 2)]))
     }
+    store('README.txt', new Blob([readme]))
+    const entries = []
+    for (const [file, data] of files) {
+      signal.throwIfAborted()
+      entries.push({ file, bytes: data.size, sha256: await digest(data) })
+    }
     const manifest = {
       format: 'kinetic-runtime',
       version: 1,
+      options,
+      actions: model.actions,
+      capabilities: model.capabilities,
       source: model.source,
       fingerprint: model.fingerprint,
       frame: model.frame,
@@ -228,11 +250,10 @@ export async function runExport(
             fps,
           }
         : undefined,
-      files: [...files].map(([file, data]) => ({ file, bytes: data.size })),
+      files: entries,
       warnings: [...warnings],
     }
     store('manifest.json', new Blob([JSON.stringify(manifest, null, 2)]))
-    store('README.txt', new Blob([readme]))
     progress?.(0.95, 'Checking and packing runtime files')
     return result(await bundle(files, signal), 'zip')
   } finally {

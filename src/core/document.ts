@@ -134,6 +134,7 @@ function requiresV4(d: SceneDocument) {
     m && (m.clearcoatRoughness !== undefined || m.procedural || m.mapping?.reliefMask !== undefined)
   return !!(
     d.lighting.rendering ||
+    d.timeline.actions ||
     d.constraints ||
     d.attachments ||
     d.shots ||

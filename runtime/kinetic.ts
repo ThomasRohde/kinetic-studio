@@ -90,6 +90,13 @@ export function indexAsset(asset: GLTF) {
   )
     throw Error('This example needs a GLB exported by Kinetic Studio 2.3.')
   if (model.timing) validateTiming(model.timing)
+  if (
+    model.capabilities &&
+    (model.capabilities.version !== 1 ||
+      !Array.isArray(model.capabilities.required) ||
+      model.capabilities.required.some((c) => !['actions/1', 'instance-owners/1'].includes(c)))
+  )
+    throw Error('Unsupported required game capability. Update the adapter or choose legacy export.')
   if (model.parts.some((p) => !p)) throw Error('Missing Studio part metadata.')
   const parts = new Map(model.parts.map((part) => [part.id, part]))
   if (
@@ -145,7 +152,17 @@ export function indexAsset(asset: GLTF) {
     )
       throw Error('A mesh is missing its Studio source ranges. Export the model again.')
     if (kineticShadows) [o.castShadow, o.receiveShadow] = kineticShadows
-    surfaces.push({ mesh: o, geometry: o.geometry, ranges: sourceRanges })
+    if (o.userData.kineticInstances && (!(o instanceof T.InstancedMesh) || o.count !== sourceRanges.length))
+      throw Error('Instance owner count differs from EXT_mesh_gpu_instancing. Re-export without instancing.')
+    surfaces.push({
+      mesh: o,
+      geometry: o.geometry,
+      ranges: sourceRanges,
+      instances:
+        o.userData.kineticInstances && o instanceof T.InstancedMesh
+          ? (o.instanceMatrix.array.slice() as Float32Array)
+          : undefined,
+    })
   })
   if (parts.size !== model.parts.length || !camera)
     throw Error('The model has duplicate part IDs or no Studio camera.')
@@ -154,7 +171,7 @@ export function indexAsset(asset: GLTF) {
   return { asset, model, parts, anchors, origins, surfaces, camera }
 }
 export type Rig = ReturnType<typeof indexAsset>
-type Surface = { mesh: T.Mesh; geometry: T.BufferGeometry; ranges: SourceRange[] }
+type Surface = { mesh: T.Mesh; geometry: T.BufferGeometry; ranges: SourceRange[]; instances?: Float32Array }
 
 export function rotation(xyz: XYZ) {
   const [x, y, z] = xyz.map(T.MathUtils.degToRad)
@@ -203,7 +220,9 @@ export function originalPart(rig: Rig, hit: T.Intersection) {
   if (hit.faceIndex == null) return
   const i = hit.faceIndex
   const ranges = (hit.object.userData.sourceRanges ?? []) as SourceRange[]
-  const range = ranges.find((row) => row[3] <= i && i < row[3] + row[4])
+  const range = hit.object.userData.kineticInstances
+    ? ranges[hit.instanceId ?? -1]
+    : ranges.find((row) => row[3] <= i && i < row[3] + row[4])
   if (!range) return
   const part = rig.parts.get(range[0])
   if (part) return { part, region: range[5], range }
@@ -225,7 +244,20 @@ export function subtree(rig: Rig, ids: string[]) {
 /** Filter the triangle index on mixed draws without mutating geometry
  * shared by other instances. Rebase picking offsets to the filtered index. */
 export function setVisible(rig: Rig, accept: (id: string) => boolean) {
-  for (const { mesh, geometry: g, ranges } of rig.surfaces) {
+  for (const { mesh, geometry: g, ranges, instances } of rig.surfaces) {
+    if (instances && mesh instanceof T.InstancedMesh) {
+      let n = 0
+      mesh.userData.sourceRanges = ranges.filter((row, i) => {
+        if (!accept(row[0])) return false
+        mesh.instanceMatrix.array.set(instances.subarray(16 * i, 16 * i + 16), 16 * n++)
+        return true
+      })
+      mesh.count = n
+      mesh.visible = n > 0
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.boundingBox = mesh.boundingSphere = null
+      continue
+    }
     if (mesh.geometry !== g) {
       mesh.geometry.dispose()
       mesh.geometry = g
@@ -256,6 +288,16 @@ export function partBounds(rig: Rig, ids?: Set<string>) {
   for (const { mesh, geometry: g, ranges } of rig.surfaces) {
     if (!mesh.visible) continue
     if (mesh instanceof T.InstancedMesh) {
+      if (ids && mesh.userData.kineticInstances) {
+        const m = new T.Matrix4()
+        if (!g.boundingBox) g.computeBoundingBox()
+        for (let i = 0; i < mesh.count; i++)
+          if (ids.has(mesh.userData.sourceRanges[i][0])) {
+            mesh.getMatrixAt(i, m)
+            bounds.union(g.boundingBox!.clone().applyMatrix4(m.premultiply(mesh.matrixWorld)))
+          }
+        continue
+      }
       if (!ids || ranges.some((r) => ids.has(r[0]))) {
         if (!mesh.boundingBox) mesh.computeBoundingBox()
         bounds.union(mesh.boundingBox!.clone().applyMatrix4(mesh.matrixWorld))

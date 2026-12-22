@@ -10,6 +10,29 @@ import { editSound, checkSound, removeSounds } from '../sound/author'
 
 export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode>) {
   const { loopRange, duration } = doc.timeline
+  const actionIds = new Set<string>(),
+    names = new Set<string>()
+  let channels = 0
+  for (const a of doc.timeline.actions ?? []) {
+    const [start, end] = a.rangeSeconds
+    const key = a.name.toLowerCase()
+    if (actionIds.has(a.id) || names.has(key)) invalid('Action ' + a.id + ' requires a unique ID and name.')
+    names.add(key)
+    actionIds.add(a.id)
+    if (end - start < 0.001 || end > duration)
+      invalid('Set action ' + a.id + ' to a positive range within the timeline.')
+    const seen = new Set<string>()
+    for (const { partId, property } of a.bindings) {
+      if (++channels > 36003) invalid('Choose at most 36,003 action bindings in total.')
+      if (!nodes.has(partId) && partId !== '$camera')
+        invalid('Action ' + a.id + ' needs missing part ' + partId + '. Remove or rebind the action first.')
+      if (property === 'deformation' && !nodes.get(partId)?.living)
+        invalid('Action ' + a.id + ' requires a living actor for ' + partId + '.')
+      const field = partId + '/' + property
+      if (seen.has(field)) invalid('Duplicate action binding ' + a.id + ' · ' + field + '.')
+      seen.add(field)
+    }
+  }
   if (loopRange && (loopRange[1] - loopRange[0] < 0.02 || loopRange[1] > duration))
     invalid('Choose a loop of at least 20 ms within the timeline.')
   let prior = -1

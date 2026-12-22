@@ -4,6 +4,7 @@ import { orrery } from './orrery'
 import { wave } from './wave'
 import { rigger } from './rigger'
 import { foundry } from './foundry'
+import { gantry } from './gantry'
 
 const studies = [
   { id: 'atlas', name: 'Atlas', description: 'Planetary drive · 4:1 reduction', build: planetary },
@@ -52,7 +53,11 @@ export const films = [
     filmSeconds: 15,
   },
 ]
-export const examples = [...studies, ...machines]
+export const examples = [
+  ...studies,
+  ...machines,
+  { id: 'gantry', name: 'Gantry', description: 'Game Ready · independent drives', build: gantry },
+]
 export const worlds = [
   {
     id: 'operator',

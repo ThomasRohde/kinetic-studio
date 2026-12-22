@@ -92,7 +92,8 @@ export async function detail(input: ExportScene, source: Piece[], level: DetailL
   const opt = await simplifier()
   const { ratio, maxErrorMm } = reduction(options, level)
   const world = scales(input)
-  const important = [...(options.preserveIds ?? [])]
+  const important = [...(options.preserveIds ?? []), ...(options.separateIds ?? [])]
+  for (const a of input.model.actions ?? []) for (const b of a.bindings) important.push(b.partId)
   const omit = [...(options.suppressIds ?? [])]
   for (const n of doc.nodes) {
     const s = n.semantic

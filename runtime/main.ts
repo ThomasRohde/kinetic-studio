@@ -7,15 +7,14 @@ import { Viewport } from './viewport'
 import { bindMotion, followCamera, Player, type Playable } from './motion'
 import {
   disposeGlb,
-  indexAsset,
+  readRig,
   partBounds,
-  readGlb,
   setVisible,
   socketWorld,
   subtree,
   trackBounds,
   type Rig,
-} from './kinetic'
+} from './game'
 
 const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E
 const button = (id: string) => $<HTMLButtonElement>(id)
@@ -231,6 +230,22 @@ function trigger(index: number, auto: boolean) {
 function clipList(rig: Rig, player: Player, files: Files) {
   const base = player.base()
   const list = base ? [base] : []
+  for (const a of rig.model.actions ?? []) {
+    const clip = rig.asset.animations.find((c) => c.name === a.animation)
+    if (!base || !clip) throw Error('Missing named animation for ' + a.id)
+    list.push({
+      clip,
+      timing: {
+        ...base.timing,
+        duration: a.duration,
+        name: a.name,
+        loop: a.playback === 'loop',
+        loopRange: null,
+        events: undefined,
+        lens: [base.timing.lens[0]],
+      },
+    })
+  }
   for (const file of files.clips)
     if (!(rig.model.level === 'collision' && file.deformation)) list.push(bindMotion(rig, file))
   return list
@@ -317,10 +332,10 @@ async function install(files: Files, signal: AbortSignal, level?: Level) {
   }
   const variant = level ?? levels.find((key) => files.variants.has(key))!
   const startTime = performance.now()
-  const asset = await readGlb(files.variants.get(variant)!, signal)
+  const rig = await readRig(files.variants.get(variant)!, signal)
+  const asset = rig.asset
   try {
     signal.throwIfAborted()
-    const rig = indexAsset(asset)
     if (files.fingerprint && rig.model.fingerprint !== files.fingerprint)
       throw Error('This variant belongs to a different rig. Re-export the bundle together.')
     const player = new Player(rig)

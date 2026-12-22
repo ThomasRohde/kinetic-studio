@@ -849,7 +849,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'project_export',
-    'Estimate, queue and review exports. Result is metadata only. Read one bounded chunk only with owner authorization through a trusted host. See studio_describe production. The user completes downloads.',
+    'Estimate, queue and review game GLBs, named actions and runtime bundles. Inspect actual owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata only. Read a bounded chunk only with owner authorization through a trusted host. See studio_describe production. The user completes downloads.',
     false,
     z.strictObject({
       ...target,
@@ -863,6 +863,14 @@ export function tools(ports: AgentPorts): Tool[] {
       recipient: z.string().max(64).optional(),
       resultId: z.string().max(200).optional(),
       pinned: z.boolean().optional(),
+      level: z.enum(['full', 'medium', 'distant', 'collision']).optional(),
+      section: z.enum(['owners', 'surfaces', 'actions', 'colliders', 'diagnostics']).optional(),
+      owner: idSchema.optional(),
+      query: z.string().max(128).optional(),
+      poses: z
+        .array(z.strictObject({ id: idSchema, phase: z.number().min(0).max(1) }))
+        .max(12)
+        .optional(),
       offset: z.int().nonnegative().optional(),
       limit: z.int().min(1).max(100).optional(),
     }),
