@@ -164,12 +164,50 @@ export function drawInspection(renderer: T.WebGLRenderer, model: Model, plan: Dr
   return {
     restore,
     pose: () => {
-      if (!section && !datum && mode !== 'skeleton') return
+      if (!section && !datum && !plan.witness && mode !== 'skeleton') return
       clearOverlays()
       layers.pose(overlays)
       const bounds = new T.Box3()
       for (const mesh of relevant) bounds.expandByObject(mesh)
       const length = Math.max(1, bounds.getSize(new T.Vector3()).length())
+      if (plan.witness) {
+        // Use constant screen-space dots and a hairline for the two witness
+        // points. They mark a sample, not the physical extent of an overlap.
+        const pair = plan.witness.map((pos) => new T.Vector3(...pos))
+        const g = new T.BufferGeometry().setFromPoints(pair)
+        const link = new T.LineSegments(
+          g,
+          new T.LineBasicMaterial({
+            color: '#fff6dc',
+            toneMapped: false,
+            depthTest: false,
+            depthWrite: false,
+            transparent: true,
+          }),
+        )
+        link.renderOrder = 48
+        overlays.add(link)
+        for (const [color, size] of [
+          ['#21252e', 15],
+          ['#fffad4', 11],
+          [accents.cut, 7],
+        ] as const) {
+          const points = new T.Points(
+            new T.BufferGeometry().setFromPoints(pair),
+            new T.PointsMaterial({
+              color,
+              size,
+              sizeAttenuation: false,
+              toneMapped: false,
+              depthTest: false,
+              depthWrite: false,
+              transparent: true,
+            }),
+          )
+          points.renderOrder = 70 - size
+          overlays.add(points)
+        }
+      }
       if (datum) {
         const grid = new T.GridHelper(length * 1.6, 20, accents.datum, accents.datum)
         grid.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), datum.normal)

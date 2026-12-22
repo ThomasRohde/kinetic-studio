@@ -125,6 +125,11 @@ export function requestFor(
       ghostOpacity: d.opacity,
       section: cutPlane(d.cut),
       datum: reading?.datum,
+      ...(reading?.row.witness &&
+      d.mode === 'clearance' &&
+      reading.repeat.cases[reading.row.case].pose !== 'setup'
+        ? { witness: [reading.row.witness.a.point, reading.row.witness.b.point] as [Vec3, Vec3] }
+        : {}),
     },
     times,
     fixedFrame: true,

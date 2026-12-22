@@ -1,5 +1,5 @@
 import { Ray, Triangle, Vector3 } from 'three'
-import { boxGap, treeFor, type Branch, type Surface } from './model'
+import { boxGap, treeFor, type Branch, type Surface, type Witness, type HitPoint } from './model'
 
 export class Budget {
   tests = 0
@@ -51,7 +51,7 @@ function interior(point: Vector3, t: Triangle) {
 }
 // The constrained closest points lie either inside both edges, at a
 // vertex/triangle pair, or on an edge passing through the other triangle.
-function edgeInterior(i: number, j: number) {
+function edgeInterior(i: number, j: number, pair?: [Vector3, Vector3]) {
   const a = x[i],
     b = y[j]
   u.subVectors(x[(i + 1) % 3], a)
@@ -67,6 +67,10 @@ function edgeInterior(i: number, j: number) {
   const s = (B * E - C * D) / den,
     t = (A * E - B * D) / den
   if (s <= 0 || s >= 1 || t <= 0 || t >= 1) return Infinity
+  if (pair) {
+    pair[0].copy(a).addScaledVector(u, s)
+    pair[1].copy(b).addScaledVector(v, t)
+  }
   return w.addScaledVector(u, s).addScaledVector(v, -t).lengthSq()
 }
 // Negative is a transverse crossing. Zero includes coincident surfaces.
@@ -148,21 +152,68 @@ function samplesInside(s: Surface, other: Surface, budget: Budget) {
   return false
 }
 
+// Recover the actual feature on just the winning face pair. BVH order is
+// independent of original face order and each merged submesh has its own
+// local face numbers. Re-read before any solid-interior ray mutates scratch.
+type Closest = { gap: number; evidence: string; witness?: Witness }
+function where(surface: Surface, sorted: number, pos: Vector3): HitPoint {
+  const face = surface.order![sorted]
+  const index = surface.components?.findIndex((row) => row.end > face) ?? -1
+  const part = index < 0 ? undefined : surface.components![index]
+  return {
+    point: pos.toArray(),
+    face: face - (index > 0 ? surface.components![index - 1].end : 0),
+    ...(part ? { component: part.name } : {}),
+  }
+}
+function locate(A: Surface, B: Surface, first: number, second: number, crossing: boolean): Witness {
+  read(A, first, x)
+  read(B, second, y)
+  const left = new Vector3(),
+    right = new Vector3()
+  const finish = () => ({ a: where(A, first, left), b: where(B, second, right) })
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3
+    for (const dir of [true, false]) {
+      const vertices = dir ? x : y,
+        other = dir ? b : a
+      if (!hit(vertices[i], vertices[j], other)) continue
+      if (
+        crossing &&
+        !(p.distanceTo(vertices[i]) > eps && p.distanceTo(vertices[j]) > eps && interior(p, other))
+      )
+        continue
+      left.copy(p)
+      right.copy(p)
+      return finish()
+    }
+  }
+  let best = Infinity
+  function retain(q: Vector3, r: Vector3) {
+    const d = q.distanceToSquared(r)
+    if (d < best) {
+      best = d
+      left.copy(q)
+      right.copy(r)
+    }
+  }
+  const ends: [Vector3, Vector3] = [new Vector3(), new Vector3()]
+  for (let i = 0; i < 3; i++) {
+    retain(a.closestPointToPoint(y[i], p), y[i])
+    retain(x[i], b.closestPointToPoint(x[i], p))
+    for (let j = 0; j < 3; j++) if (edgeInterior(i, j, ends) < best) retain(...ends)
+  }
+  return finish()
+}
+
 // Open searches do not return a finding for a gap beyond the requested
 // threshold. Prune separated faces early, still testing for containment.
-export function closest(A: Surface, B: Surface, budget: Budget): { gap: number; evidence: string }
-export function closest(
-  A: Surface,
-  B: Surface,
-  budget: Budget,
-  limit: number,
-): { gap: number; evidence: string } | undefined
-export function closest(
-  A: Surface,
-  B: Surface,
-  budget: Budget,
-  limit = Infinity,
-): { gap: number; evidence: string } | undefined {
+export function closest(A: Surface, B: Surface, budget: Budget): Closest
+export function closest(A: Surface, B: Surface, budget: Budget, limit: number): Closest | undefined
+export function closest(A: Surface, B: Surface, budget: Budget, limit = Infinity): Closest | undefined {
+  const trace = A.open || B.open
+  let first = -1,
+    second = -1
   let best = (limit + eps) ** 2
   function visit(left: Branch, right: Branch, gap: number) {
     if (best < 0 || gap * gap > best + eps * eps) return
@@ -203,13 +254,19 @@ export function closest(
         const dz = Math.max(0, zmin - Math.max(b.a.z, b.b.z, b.c.z), Math.min(b.a.z, b.b.z, b.c.z) - zmax)
         if (dx * dx + dy * dy + dz * dz > best + eps * eps) continue
         budget.use()
-        best = distance2(best)
+        const next = distance2(best)
+        if (trace && next < best) {
+          first = i
+          second = j
+        }
+        best = next
         if (best < 0) return
       }
     }
   }
   visit(treeFor(A), treeFor(B), 0)
-  if (best < 0) return { gap: 0, evidence: 'triangle crossing' as const }
+  const record = first >= 0 && best <= limit * limit ? { witness: locate(A, B, first, second, best < 0) } : {}
+  if (best < 0) return { gap: 0, evidence: 'triangle crossing' as const, ...record }
   // A loose coat, a leaf or an imported character has no certified solid
   // interior. Never infer volume containment from an open living surface.
   if (
@@ -219,5 +276,7 @@ export function closest(
     (samplesInside(A, B, budget) || samplesInside(B, A, budget))
   )
     return { gap: 0, evidence: 'interior sample' as const }
-  return best > limit * limit ? undefined : { gap: Math.sqrt(best), evidence: 'surface distance' as const }
+  return best > limit * limit
+    ? undefined
+    : { gap: Math.sqrt(best), evidence: 'surface distance' as const, ...record }
 }

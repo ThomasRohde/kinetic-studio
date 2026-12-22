@@ -56,6 +56,10 @@ it('samples live and setup below the same occurrence, measuring attachment grips
   try {
     const measured = await check({ times: [4, 14, 24, 4], ids: ['lin'], ground: {} })
     expect(measured.samples.map((s) => s.ground?.[0].gap)).toEqual([180, 540, 540, 180])
+    const stance = measured.samples[0].ground![0].witness!
+    expect(stance.a.component).toBeTruthy()
+    expect(stance.a.point[2]).toBeCloseTo(180, 4)
+    expect(stance.b.point[2]).toBeCloseTo(0, 4)
     const selected = {
       time: 14,
       surfaces: { lin: 'leather', wheel: 'wheel' },
@@ -68,6 +72,16 @@ it('samples live and setup below the same occurrence, measuring attachment grips
     expect(actual.interference!.findings[0].method).toContain('current deformed')
     expect(rest.interference!.findings[0].gap).toBeGreaterThan(1800)
     expect(rest.interference!.findings[0].method).toContain('initial local')
+    for (const result of [actual, rest, proxy]) {
+      const { gap, witness } = result.interference!.findings[0]
+      expect(witness?.b.component?.toLowerCase()).toContain('wheel')
+      expect(witness?.a.face).toBeGreaterThanOrEqual(0)
+      expect(new T.Vector3(...witness!.a.point).distanceTo(new T.Vector3(...witness!.b.point))).toBeCloseTo(
+        gap,
+        5,
+      )
+    }
+    expect(actual.interference!.findings[0].witness!.a.component?.toLowerCase()).toContain('leather')
     expect(proxy.interference!.findings[0].method).toContain('bone proxies')
     expect(proxy.interference!.findings[0].gap).toBeGreaterThan(20)
     const pose = (t: number) => measureAt(doc, t, worldMatrices(doc, evaluate(doc, t)))!('lin')!

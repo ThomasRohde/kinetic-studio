@@ -136,6 +136,7 @@ function surface(
   let cursor = 0,
     k = 0,
     floor = Infinity
+  let foot: Surface['foot']
   const box = extra
   const x = new T.Vector3(),
     y = new T.Vector3(),
@@ -174,7 +175,10 @@ function surface(
         index[k++] = point
         v.fromArray(points, point * 3)
         box.expandByPoint(v)
-        if (plane) floor = Math.min(floor, plane.dot(v))
+        if (plane && plane.dot(v) < floor) {
+          floor = plane.dot(v)
+          foot = { point: v.toArray(), component: name, face: Math.floor(j / 3) }
+        }
       }
       components.push({ name, end: k / 3 })
     }
@@ -182,7 +186,7 @@ function surface(
     cursor += n
   }
   if (box.isEmpty() || (exact && !faces)) throw Error('No measurable triangles for ' + id + '.')
-  return { points, index, floor, box, open: true, components }
+  return { points, index, floor, box, open: true, components, foot }
 }
 export class LivingProbe {
   private key = ''

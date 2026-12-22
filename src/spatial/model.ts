@@ -24,7 +24,14 @@ export interface Branch {
   a?: Branch
   b?: Branch
 }
+export interface HitPoint {
+  point: [number, number, number]
+  face?: number
+  component?: string
+}
+export type Witness = { a: HitPoint; b: HitPoint }
 export interface Surface {
+  foot?: HitPoint
   open?: boolean
   components?: { name: string; end: number }[]
   box: Box3

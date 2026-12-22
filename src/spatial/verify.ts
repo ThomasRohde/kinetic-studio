@@ -1,6 +1,6 @@
 import { Box3, Vector3 } from 'three'
 import { boxOf, dimensions } from '../core/bounds'
-import { boxGap, type Request, type Surface } from './model'
+import { boxGap, type Request, type Surface, type Witness } from './model'
 import { Budget, closest } from './distance'
 import { PoseCache } from './reuse'
 
@@ -16,6 +16,7 @@ export type Finding = {
   gap: number
   method: string
   severity: 'info' | 'warning' | 'review'
+  witness?: Witness
   targets?: string[]
   index?: number
 }
@@ -34,6 +35,7 @@ export function rank(v: Finding) {
 export function verify(request: Request, cache = new PoseCache(), live?: import('./posed').LivingProbe) {
   if (request.living?.length && !live) throw Error('Missing living pose sampler. Retry in a fresh worker.')
   const { doc, spec, scope, solids, study } = request
+  const liveIds = new Set(request.living?.map((o) => o.id))
   const oldHits = cache.hits,
     oldPoses = cache.poseReuses
   Object.freeze(doc.nodes)
@@ -79,7 +81,19 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
               solid = id
             }
           }
+          const foot = surfaces.get(solid)?.foot
+          const witness: Witness | undefined =
+            foot && plane
+              ? {
+                  a: foot,
+                  b: {
+                    point: new Vector3(...foot.point).addScaledVector(plane, -gap).toArray(),
+                    component: 'Datum',
+                  },
+                }
+              : undefined
           return {
+            ...(witness ? { witness } : {}),
             target,
             solid: target === solid ? undefined : solid,
             gap: round(gap),
@@ -117,6 +131,7 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
           return
         }
         tested++
+        let witness: Witness | undefined
         let gap = lower,
           state: State,
           method = 'box lower bound'
@@ -129,6 +144,7 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
           )
           if (!res) return
           method = res.evidence
+          witness = res.witness
           gap = res.gap
           if (res.evidence !== 'surface distance') state = 'intersection'
           else if (gap <= tolerance) state = 'contact'
@@ -162,7 +178,7 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
             (spec.pose === 'setup' ? 'initial local pose' : 'current deformed pose') +
             (proxy ? ' · bone proxies' : '')
         }
-        return { time, a, b, state, gap: round(gap), method, severity }
+        return { time, a, b, state, gap: round(gap), method, severity, ...(witness ? { witness } : {}) }
       }
       if (pairs) {
         for (const [index, [a, b]] of pairs.entries()) {
@@ -218,6 +234,7 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
     ...(live
       ? {
           living: {
+            openPlacements: scope.selected.filter((id) => liveIds.has(id)).length,
             pose: spec.pose ?? 'current',
             surfaces: spec.surfaces,
             samples: live.samples,

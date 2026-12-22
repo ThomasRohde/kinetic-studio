@@ -107,6 +107,25 @@ function Gap({ reading, s }: { reading: Reading; s: Studio }) {
       )}
       <details>
         <summary>Sampled pose · {row.case}</summary>
+        {row.witness ? (
+          <>
+            {[row.witness.a, row.witness.b].map((hit, index) => (
+              <div key={index} style={{ overflowWrap: 'anywhere' }}>
+                <b>
+                  {index ? 'B' : 'A'} · {hit.component ?? name(index ? row.b! : row.a)}
+                </b>
+                {hit.face != null && <span> · Face {hit.face}</span>}
+                <div>{hit.point.map((n) => short(n, 3)).join(' / ')} mm</div>
+              </div>
+            ))}
+            <p>
+              World XYZ at the sampled instant. Face numbers start at zero.{' '}
+              {reading.repeat.cases[row.case].pose === 'setup'
+                ? 'Points use the initial local pose. The image shows live deformation.'
+                : 'In Clearance view the two markers coincide at a crossing.'}
+            </p>
+          </>
+        ) : null}
         {row.targets?.length ? <div>Targets · {row.targets.join(' / ')}</div> : null}
         <p>
           {row.type === 'ground'

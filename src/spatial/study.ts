@@ -59,6 +59,7 @@ export type Measurement = {
   state: string
   severity: string
   method: string
+  witness?: Finding['witness']
 }
 const limits = studyLimits
 const meg = 1024 * 1024
@@ -491,6 +492,7 @@ export function readings(c: Chunk, segment: Segment) {
       gap: f.gap,
       state: f.state,
       method: f.method,
+      ...(f.witness ? { witness: f.witness } : {}),
       severity: f.severity,
       targets: f.targets,
       checkId: prefix + (lane.type === 'pair' ? lane.first + f.index! : key),
@@ -508,6 +510,7 @@ export function readings(c: Chunk, segment: Segment) {
         state: h.state,
         severity: h.state === 'grounded' ? 'info' : 'warning',
         method: 'minimum signed mesh vertex distance',
+        ...(h.witness ? { witness: h.witness } : {}),
       })
     }
   if (lane.type === 'pair')

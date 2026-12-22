@@ -33,6 +33,7 @@ export const inspectionSchema = z.strictObject({
   ghostOpacity: z.number().min(0.015).max(0.65).optional(),
   section: sectionSchema.optional(),
   datum: sectionSchema.optional(),
+  witness: z.tuple([vec3Schema, vec3Schema]).optional(),
 })
 export type Inspection = z.output<typeof inspectionSchema>
 export type Mode = (typeof modes)[number]
@@ -47,6 +48,7 @@ export type Drawing = {
   ghostOpacity: number
   section?: Plane
   datum?: Plane
+  witness?: Inspection['witness']
 }
 export const accents = {
   focus: '#feac44',
@@ -174,6 +176,7 @@ export function inspected(doc: SceneDocument, options: Inspection, measure?: Mea
     ghostOpacity,
     section,
     datum,
+    ...(options.witness ? { witness: options.witness } : {}),
     ...(options.bone ? { bone: options.bone } : {}),
   }
   const lit = new Set([...primary, ...secondary])
@@ -219,6 +222,7 @@ export function inspected(doc: SceneDocument, options: Inspection, measure?: Mea
       context,
       section,
       datum,
+      ...(options.witness ? { witness: options.witness } : {}),
       ...(options.bone ? { bone: options.bone } : {}),
       ...(context === 'ghost' ? { ghostOpacity } : {}),
       focus: portion(primary),
