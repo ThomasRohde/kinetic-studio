@@ -89,6 +89,18 @@ it('checks portable fabric integrity, local input changes and unaffected colour 
   expect(personSchema.safeParse({ ...p, bake: { ...bake, frames: 62 } }).success).toBe(false)
 })
 
+it('keeps mirrored shoulder recordings tied to the correct hand controls', async () => {
+  const p = personSchema.parse({ action: 'reach', mirror: true, offset: 1.5 })
+  const bake = await bakeFabric(p, undefined, wind, 0.6)
+  const state = (patch: Partial<typeof p>) => fabricStatus({ ...p, bake, ...patch }, undefined, wind).state
+  expect(state({})).toBe('baked')
+  expect(state({ rightGrip: [201, 309, 1358] })).toBe('stale')
+  expect(state({ rightWrist: [20, 2, 1] })).toBe('stale')
+  expect(state({ rightPole: [120, -150, 901] })).toBe('stale')
+  expect(state({ rightFK: true })).toBe('stale')
+  expect(state({ leftGrip: [230, 370, 1270], leftFK: true })).toBe('baked')
+})
+
 it('preserves moving support inertia through checkpoints, reset, pause and arbitrary fractional seeks', () => {
   const p = personSchema.parse({ action: 'reach', leftGrip: [-240, 416, 1284] })
   const run = fabric(p)

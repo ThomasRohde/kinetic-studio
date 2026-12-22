@@ -175,6 +175,9 @@ function inputs(p: Options, link: MechanismLink | undefined, weather: Weather, i
         boots: p.boots,
         jacket: p.jacket,
         action: p.action,
+        // The revised rail approach changes the left shoulder trajectory.
+        // Old operator takes need new local tag samples.
+        ...(p.action === 'operator' || p.strips?.some((s) => s.action === 'operator') ? { gripPath: 2 } : {}),
         stance: p.stance,
         speed: p.speed,
         offset: p.offset,
@@ -183,16 +186,23 @@ function inputs(p: Options, link: MechanismLink | undefined, weather: Weather, i
         strips: p.strips,
         variation: p.variation,
         seed: p.seed,
-        leftGrip: p.leftGrip,
-        leftWrist: p.leftWrist,
-        leftPole: p.leftPole,
+        // The left shoulder tag follows the opposite authored control
+        // chain after mirroring. Keep ordinary bake signatures stable.
+        ...(p.mirror
+          ? {
+              rightGrip: p.rightGrip,
+              rightWrist: p.rightWrist,
+              rightPole: p.rightPole,
+              rightFK: p.rightFK,
+            }
+          : { leftGrip: p.leftGrip, leftWrist: p.leftWrist, leftPole: p.leftPole }),
         ik: p.ik,
         leftFoot: p.leftFoot,
         rightFoot: p.rightFoot,
         seat: p.seat,
         leftAnkle: p.leftAnkle,
         rightAnkle: p.rightAnkle,
-        leftFK: p.leftFK,
+        leftFK: p.mirror ? undefined : p.leftFK,
         mirror: p.mirror,
         pose: p.pose,
         path: p.path,

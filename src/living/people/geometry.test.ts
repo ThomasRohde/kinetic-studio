@@ -112,6 +112,9 @@ it('retains normalized finite weights and usable bounds across body, face, glove
       jaw: ratio,
       face: ratio,
       nose: ratio,
+      suit: '#ffffff',
+      tape: '#ffffff',
+      gloveColor: '#ffffff',
       legs: ratio,
       arms: ratio,
       helmet: tall,
@@ -132,6 +135,10 @@ it('retains normalized finite weights and usable bounds across body, face, glove
       vertices = 0
     actor.root.traverse((o) => {
       if (!(o instanceof T.SkinnedMesh)) return
+      const { color } = o.geometry.attributes
+      expect(
+        color.array.every((channel: number) => Number.isFinite(channel) && channel >= 0 && channel <= 1),
+      ).toBe(true)
       const { normal, skinWeight, skinIndex } = o.geometry.attributes
       for (let i = 0; i < normal.count; i++) {
         maxNormal = Math.max(maxNormal, Math.abs(temp.fromBufferAttribute(normal, i).length() - 1))

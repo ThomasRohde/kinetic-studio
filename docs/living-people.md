@@ -113,7 +113,9 @@ The imported driver measures segment lengths and source rolls, retains intermedi
 
 **Workwear** toggles the storm shell, gloves, helmet, footwear and belt tool. **Wardrobe fit** provides canvas, knit and waxed finish responses, independent tape, glove, boot and trouser colours, and round, pointing or precision grips. Switching the storm shell off keeps the utility coveralls. The glove layer substitutes a protected hand surface. Disabling it regenerates the bare hand around the same joints. The boot switch changes the ankle height, shoe upper, laces and overlapping trouser hem. Original imported meshes remain separate assets.
 
-The jacket, shoulder guards and coveralls carry a repeating woven base colour with UVs measured in the rest pose. A 256 × 256 tile spans about 124 mm. Panel seams, zip hardware and the badge follow the same armature. Woven colour is an ordinary embedded PNG in the exported GLB. The eyes use one coloured surface per opening, with a moving inner region. Blink and smile morphs share the same boundary with the lids. A closed eye collapses to a line, including during a gaze change.
+The jacket, shoulder guards and coveralls use a 256 × 256 woven tile spanning about 124 mm in the rest pose. Both trouser tubes open into half-waist panels along a common curved seam. Its paired vertices share the same joint weights through a walk and crouch. The knee guards follow the corrective joints beneath them. Seams, zip hardware, helmet light and shoulder badge follow the same armature.
+
+The face uses separate curves for skull width, facial profile and the back of the head. Smooth surface normals bridge the tightly spaced nose rings and the transitions between cheek, lid and brow. A 92 mm repeating grain adds subtle variation to the skin. The eyes use one coloured surface per opening, with a moving inner region. Blink and smile morphs share the lid boundary. A closed eye collapses to a line during a gaze change. The speech control opens the lips and moves the chin together. Facial detail is stylised. Speech uses an animated aperture and a shaded incisor band, without a phoneme set or individual dental meshes. Both complexion and woven colour export as ordinary embedded PNG images.
 
 Coverage masks suppress only triangles whose three vertices lie within the same protected region. They retain the original vertex and morph order. The hard hat covers the crown and hair, the storm jacket covers the upper bib and the gauntlet cuffs cover the wrist ends. Turn a layer off to restore its covered triangles. **Coverage and attachments** shows the affected regions. A living pose inspection returns counts under `wardrobe.masks` for the native actor.
 
@@ -135,6 +137,10 @@ This route delivers a dressed imported actor. The native pattern editor fits its
 
 For this release the native approach keeps stature, garment construction, corrective joints and contact targets editable together in the browser. The MPFB route was evaluated from documentation. It was not used to generate the native meshes. The built-in bodies, workwear, mechanisms and action curves are original procedural work. [Adobe’s Mixamo guidance](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) describes use in finished projects. The Studio library includes no Mixamo models or animation files.
 
+## Mechanism channels in Three.js
+
+The operator assembly uses `userData.drive` to identify the rotating `wheel`, rising `stem` and gauge `needle`. The hoist exposes `command`, `load`, `hook`, `pin`, `car`, `hub` and `cable`. These identifiers remain stable across a seek. The cassette's separate `userData.driver` value follows the transfer of ownership while the native mechanism runs.
+
 ## Fabric and secondary movement
 
 Enable the jacket for the storm flap and shoulder tag. Under **Face & hands**, choose **Ponytail** for tied hair. A strand volume follows a simulated guide anchored to the head, independently of the jacket. The service platform has a flexible guard near a rigid pipe. The hoist carries a hanging flag. **Full** uses finer grids and seven constraint passes. **Light** uses coarser folds and three passes. **Off** keeps a coarse static surface attached to the relevant body or equipment and removes particle bones.
@@ -145,7 +151,11 @@ Body panels project against curved back and sleeve envelopes. The ponytail uses 
 
 **Pause** holds the simulation from the playhead. **Reset** starts there with no pre-roll. **Settle** runs one second of pre-roll on a stationary attachment. Set a simulation range up to 120 seconds. **Check** reports maximum extension and intrusion into the collision margin. Use **Bake fabric** for a portable recording. Cancellation leaves the previous recording intact. **Clear bake** restores live computation.
 
-Checkpoints retain both attachment poses, positions, prior samples and velocities every half second. A bake stores signed local positions at sixteenths of a millimetre. Playback interpolates samples. A dependency change invalidates only the affected solver. Recolouring the suit keeps its recording. Changing the pattern fit, wind, left arm motion or linked geometry can invalidate it. A damaged or stale recording falls back to live simulation. Beyond the recorded range playback computes the remaining motion locally. Recheck a moving external origin before relying on an interactive bake.
+Each panel stores both attachment poses, positions, prior samples and velocities every half second. Moving linked equipment preserves the live history of an unaffected storm flap. For a shoulder tag, the solver keeps the history up to the first left-arm target influence and recomputes from the preceding checkpoint. Authored joint offsets and layered clips can couple several branches. The solver evaluates the whole pose in those cases. A ponytail also depends on the head's gaze.
+
+A bake stores signed local positions at sixteenths of a millimetre. Playback interpolates samples. A dependency change invalidates only the affected solver. Recolouring the suit keeps its recording. Changing the pattern fit, wind, left arm motion or linked geometry can invalidate it. A damaged or stale recording falls back to live simulation. Beyond the recorded range playback computes the remaining motion locally. A mirrored shoulder tag follows the opposite authored grip, wrist, pole and FK controls. Recheck a moving external origin before relying on an interactive bake.
+
+For large placement changes in a long scene, move the equipment at the start of the take and scrub back to the grip. The [linked-equipment measurements](living-nature.md#moving-linked-equipment) show how invalidation affects response time. In the repeated Field Station test, translating the mechanism at 30 s took 146.6 ms at the median and 152.6 ms at p95. The affected shoulder history still has to be replayed.
 
 ## Measured acceptance
 
@@ -179,19 +189,39 @@ The [docking sweep](../src/living/people/docking.ts) recovers connected componen
 | Base to both 14.5 mm support strips | Zero gap throughout 661 seated samples |
 | Plunger to its receiving boss | Zero gap and alignment error after the second stroke |
 
+### Glove and sole surfaces
+
+Check the whole approach at 8 s and 12.1 s, the loaded pose at 14 s and the withdrawal at 25 s. A wrist can reach its target while the fingers pass through the hardware. This happened with the first round grip. At 14 s the right little finger entered the rim by 16.35 mm even though the wrist socket matched its target. The operator now turns the hand on approach, positions the thumb across the tube, and closes each finger along its own arc. The arc depends on hand size and on whether the surface curves away from the outer fingers. The fingers open as the wrist moves away from the tube. Existing wrist targets and full-lock times stay fixed.
+
+[The surface test](../src/living/people/grip.test.ts) samples the actual bound glove and boot vertices at 60 Hz. Shot boundaries, midpoints, action keys and expression cues bring the total to 1,934 timestamps in the 32-second Operator project. At 62 key poses it also checks the other skinned layers against the rim, rail, spokes and hub. The broad sweep uses smooth tube envelopes with a 17 mm section radius on the rim and 19 mm on the rail.
+
+| Maximum sampled overlap, 1780 mm operator | Original | Revised |
+|---|---:|---:|
+| Right glove at rim | 16.85 mm | 0.62 mm |
+| Left glove at rail | 18.83 mm | 0.62 mm |
+| Finger at spoke | 9.91 mm | 0 mm |
+| Camera-facing glove at rim | 16.28 mm | 0.65 mm |
+| Camera-facing glove at rail | 18.43 mm | 0.49 mm |
+| Left boot at stair strips | 1.50 mm | 1.50 mm |
+| Right boot at stair strips | 1.50 mm | 1.50 mm |
+
+At 14 s the test takes the deepest sampled vertex on each digit and independently checks signed distance to the nearest triangle of the actual hardware. All ten digits contact the indexed surfaces. The small allowance for the leather measures 0.273–0.591 mm for the reference operator and 0.201–0.695 mm across the 1580, 1780 and 1950 mm bodies. The nearest non-hand vertex in the reference sweep belongs to the left sleeve and stays 42.89 mm clear of the tubes.
+
+The camera check projects the actor alone at 1920 × 1080 with the active shot lens. It tests the nearest actor surface at each pixel centre for potential overlap. The original check used poses with intersecting glove vertices. The revised check includes all 62 key poses, with zero sampled camera-facing pixels more than 3 mm inside either tube. Equipment and scenery can obscure these pixels in the final shot. These measurements cover the default gloves and round grip. They cannot establish contact pressure, exclude intersections between samples or predict the result of a replacement glove, pose or handle. Recheck after edits. An operator shoulder-tag bake from before the approach correction needs a new recording.
+
 ### Wind, seeking and portable samples
 
 Each row covers 1,801 samples over 30 s, a second complete clean run, 20 nonsequential time requests and a replay from a freshly decoded bake. Affected area is the time-integrated sample patch area at or within 0.25 mm of the proxy margin, divided by total sampled area. It includes ordinary contact. Cache bytes count numerical checkpoint payload only. Seek time is the single slowest reconstruction on this run. Timing is machine-dependent.
 
 | Grid | Particles | Peak extension | Affected area | Checkpoint bytes | Bake text bytes | Slowest seek |
 |---|---:|---:|---:|---:|---:|---:|
-| Jacket and shoulder tag | 56 | 2.45% | 37.74% | 259,616 | 806,848 | 15.18 ms |
-| Ponytail guide | 27 | 3.82% | 74.26% | 125,416 | 389,016 | 6.35 ms |
-| Flag | 63 | 5.10% | 6.75% | 283,528 | 907,704 | 6.51 ms |
-| Guard sheet | 56 | 1.52% | 5.60% | 252,784 | 806,848 | 2.79 ms |
-| Light workwear | 30 | 1.55% | 37.75% | 145,424 | 432,240 | 3.05 ms |
+| Jacket and shoulder tag | 56 | 2.45% | 37.73% | 259,616 | 806,848 | 1.55 ms |
+| Ponytail guide | 27 | 3.82% | 74.26% | 125,416 | 389,016 | 1.34 ms |
+| Flag | 63 | 5.10% | 6.75% | 283,528 | 907,704 | 1.59 ms |
+| Guard sheet | 56 | 1.52% | 5.60% | 252,784 | 806,848 | 1.87 ms |
+| Light workwear | 30 | 1.55% | 37.76% | 145,424 | 432,240 | 0.52 ms |
 
-The clean runs and nonsequential probes matched exactly. The largest reconstructed position difference after quantization was 0.05373 mm, below the 0.055 mm test limit. Maximum proxy-margin intrusion was below 0.000001 mm. The probe found no physical overlap area with the supported proxy shapes.
+The clean runs and nonsequential probes matched exactly. The largest reconstructed position difference after quantization was 0.05372 mm, below the 0.055 mm test limit. Maximum proxy-margin intrusion was below 0.000001 mm. The probe found no physical overlap area with the supported proxy shapes.
 
 ### Scale after GLB export
 
@@ -199,20 +229,20 @@ The [calibration test](../src/living/people/roundtrip.test.ts) combines an analy
 
 ### Reloaded articulated GLB
 
-[The interchange test](../src/living/people/roundtrip.test.ts) sends two six-second native takes through the application’s articulated exporter. A separate GLTFLoader decodes the resulting binary. It compares all joints in Studio coordinates and samples deformed positions across every wardrobe mesh. The Standard take includes a loaded valve approach and a fading face strip. Field combines walking, a carried case, a fading arm override and keyed mouth movement. Both include wind, cloth, morphs and placement away from the origin. The test decodes the woven PNG, compares every RGBA byte with the original and verifies a repeating sRGB sampler.
+[The interchange test](../src/living/people/roundtrip.test.ts) sends two six-second native takes through the application’s articulated exporter. A separate GLTFLoader decodes the resulting binary. It compares all joints in Studio coordinates and samples deformed positions across every wardrobe mesh. The Standard take includes a loaded valve approach and a fading face strip. Field combines walking, a carried case, a fading arm override and keyed mouth movement. Both include wind, cloth, morphs and placement away from the origin. The test decodes both the woven and complexion images, compares every RGBA byte with the originals and verifies repeating sRGB samplers.
 
 For each rig and rate the audit visits 121 exported poses out of order, 151 seeded random times, 14 transition and grip probes and every half-frame. The 240 Hz audit includes 1,605 interpolated samples per rig. Across all rates the worst on-key joint, orientation and vertex errors stayed below 0.001 mm, 0.00011° and 0.001 mm. Off-grid maxima follow.
 
 | Rig | Sample rate | Joint position | Joint orientation | Deformed vertex |
 |---|---:|---:|---:|---:|
 | Standard | 24 Hz | 1.9581 mm | 7.2753° | 1.9581 mm |
-| Standard | 120 Hz | 0.0136 mm | 0.0898° | 0.0488 mm |
-| Standard | 240 Hz | 0.0035 mm | 0.0238° | 0.0124 mm |
-| Field | 24 Hz | 11.0647 mm | 1.9429° | 11.4254 mm |
-| Field | 120 Hz | 0.7446 mm | 0.0962° | 0.7309 mm |
-| Field | 240 Hz | 0.7077 mm | 0.0893° | 0.7070 mm |
+| Standard | 120 Hz | 0.0386 mm | 0.0898° | 0.0474 mm |
+| Standard | 240 Hz | 0.0098 mm | 0.0238° | 0.0120 mm |
+| Field | 24 Hz | 11.0647 mm | 1.9429° | 11.5165 mm |
+| Field | 120 Hz | 0.7446 mm | 0.0962° | 0.7439 mm |
+| Field | 240 Hz | 0.7077 mm | 0.0893° | 0.7096 mm |
 
-Use **120 or 240 Hz** for precision exports of these motions. Both rates met the 1 mm, 0.25° and 2 mm targets. The 24 Hz interpolation missed the targets on a rapidly changing shoulder tag and knee bend. At 240 Hz the largest position and orientation residuals occurred on the left lower and upper leg at 1.81042 s. The worst sampled vertex was coverall vertex 8901 at 1.31042 s. These results measure export fidelity. Retargeting to a differently proportioned character is a separate operation.
+Use **120 or 240 Hz** for precision exports of these motions. Both rates met the 1 mm, 0.25° and 2 mm targets. The 24 Hz interpolation missed the targets on a rapidly changing shoulder tag and knee bend. At 240 Hz the largest position and orientation residuals occurred on the left lower and upper leg at 1.81042 s. The worst sampled vertex was coverall vertex 9984 at 1.31042 s. These results measure export fidelity. Retargeting to a differently proportioned character is a separate operation.
 
 ### Reproduce the checks
 
@@ -223,5 +253,15 @@ $env:KINETIC_LIVING_AUDIT = '1'
 $env:KINETIC_PEOPLE_REPORT = 'people-acceptance.json'
 npm test -- src/living/people --maxWorkers=2 --reporter=verbose --silent=false
 ```
+
+For the camera check, place the unmodified Operator production project at the repository root as `operator.kinetic.json`. Its actor and service platform must share the original origin. The test reconstructs the rig from the project, uses the project camera and writes all sampled witnesses to the chosen JSON file.
+
+```powershell
+$env:KINETIC_GRIP_PROJECT = 'operator.kinetic.json'
+$env:KINETIC_GRIP_LOG = 'operator-grip.json'
+npm test -- src/living/people/grip.test.ts --maxWorkers=1
+```
+
+Omit `KINETIC_GRIP_PROJECT` to check the built-in operator geometry without a camera. Set `KINETIC_LIVING_AUDIT` to `1` for the complete three-height sweep without a project.
 
 The regular tests also exercise arbitrary armature mapping, independent IK and FK matching, event reversal, hold and turn timing, cloth cancellation and recovery, bind-pose stature, finite normalized skin weights, changing wardrobe coverage and inspection-overlay disposal.

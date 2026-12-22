@@ -302,6 +302,18 @@ function armGoal(p: Person, t: number, m: Measures, b: Stance, side: Side, shoul
   weight *= sample(p, state.seconds, 'weight') ?? p.ik
   const desired = frame(target.point.clone().sub(anchor(m, side).applyQuaternion(target.turn)), target.turn)
   const goal = tween(rest, desired, weight)
+  // Stage a short open-hand lead in local grip space. Fingers advance
+  // past the tube before closing radially. The reverse path withdraws
+  // the palm first. Both offsets are exactly zero on the locked interval.
+  if ((name === 'Hand rail' || name === 'Valve rim') && weight > 0 && weight < 1) {
+    const align = smooth(weight, 0.22, 0.71)
+    goal.turn.slerp(desired.turn, align)
+    goal.point.lerp(desired.point, align)
+    const lead = smooth(weight, 0, 0.65)
+    const clear = side * (42 * (1 - smooth(weight, 0.52, 0.78)) + 8 * (1 - smooth(weight, 0.84, 1)))
+    const back = 124 * (1 - smooth(weight, 0.72, 0.95))
+    goal.point.addScaledVector(vec(clear, 0, back).applyQuaternion(target.turn), lead * m.hand)
+  }
   const polePos = right ? p.rightPole : p.leftPole
   const pole = polePos
     ? reflect(polePos, p.mirror).sub(shoulder.point)
@@ -375,7 +387,9 @@ function arm(
   frames[n + 'UpperArm'] = ik.first
   frames[n + 'LowerArm'] = ik.second
   frames[n + 'Hand'] = ik.end
-  fingers(frames, side, m, grip, p.gripShape)
+  const service =
+    (name === 'Hand rail' || name === 'Valve rim') && p.gripShape === 'round' ? smooth(weight, 0.22, 0.62) : 0
+  fingers(frames, side, m, grip, p.gripShape, service, smooth(weight, 0.933, 1))
   helpers(frames, side)
   return { target, name, weight, flex: ik.flex }
 }

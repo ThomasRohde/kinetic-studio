@@ -11,12 +11,41 @@ export const fingerLengths = [
   [30, 25, 18],
 ]
 
+// Joint increments for a gloved cylindrical grip. A shorter little
+// finger wraps around the outside, without reaching through the bar.
+const serviceBends = [
+  [12, 65, 33],
+  [14, 75, 37],
+  [12, 65, 33],
+  [10, 40, 30],
+]
+// [arc gain at the nominal hand, slope against the relative tube size].
+// The rail is cylindrical. The rim falls away at the outer digits.
+const serviceGain = {
+  rail: [
+    [1.0483, 0.349],
+    [1.029, 0.274],
+    [1.0483, 0.349],
+    [1.0588, 0.681],
+    [0.8721, -0.677],
+  ],
+  rim: [
+    [1.0717, 0.28],
+    [1.0621, 0.24],
+    [1.0923, 0.31],
+    [1.1473, 0.557],
+    [0.8419, -0.553],
+  ],
+}
+
 export function fingers(
   pose: Poses,
   side: Side,
   m: Measures,
   curl: number,
   grip: Person['gripShape'] = 'round',
+  service = 0,
+  close = 1,
 ) {
   const name = sideName(side),
     wrist = pose[name + 'Hand']
@@ -26,13 +55,23 @@ export function fingers(
       ? vec(-side * 18, 32, -40)
       : vec(-side * 2, 31 - i * 20.8, -84 + (i === 3 ? 8 : i === 1 ? -4 : 0))
     let previous = wrist
-    const c =
+    const raw =
       grip === 'point' && i === 0 ? 0 : grip === 'pinch' ? (i === 0 || thumb ? curl : 0.26 * curl) : curl
+    // Oppose the thumb before advancing the fingertips past the tube.
+    // Keep it opposed until the wrist clears on withdrawal.
+    const [gain, slope] = serviceGain[side === 1 ? 'rim' : 'rail'][i]
+    const fit = gain + slope * (1 - 1 / m.hand)
+    const c = thumb ? raw + (1 + (fit - 1) * close - raw) * service : raw * (1 - service + service * close)
     for (let j = 0; j < 3; j++) {
       const offset = j === 0 ? base : vec(0, 0, -fingerLengths[i][j - 1])
+      const standard = [7, 65, 58][j]
       const bend = thumb
         ? rot(j === 0 ? 11 - 22 * c : -13 * c, side * ([24, 5, -12][j] + [27, 16, -56][j] * c), 0)
-        : rot(j === 0 ? (1 - c) * (1.3 - i) * 5 : 0, side * (3 + [7, 65, 58][j] * c), 0)
+        : rot(
+            j === 0 ? (1 - c) * (1.3 - i) * 5 : 0,
+            side * (3 + (standard + service * ((serviceBends[i][j] - 3) * fit - standard)) * c),
+            0,
+          )
       if (grip === 'pinch' && thumb && j === 0) bend.multiply(rot(-18 * c, -side * 10 * c))
       previous = child(previous, offset.multiplyScalar(m.hand), bend)
       pose[name + finger + (j + 1)] = previous
