@@ -82,7 +82,9 @@ export function assertAssetBudget(assets: readonly ProjectAsset[] = []) {
   if (bytes > MAX_TOTAL_ASSET_BYTES)
     invalid('Project assets exceed 48 MiB. Compress them or remove unused assets.')
   if (modelTriangles > MODEL_MAX_TRIANGLES || modelBytes > 384 * 1024 ** 2)
-    invalid('Model resources exceed 2 million triangles or 384 MiB decoded. Remove an unused model or choose a lighter LOD.')
+    invalid(
+      'Model resources exceed 2 million triangles or 384 MiB decoded. Remove an unused model or choose a lighter LOD.',
+    )
   if (pixels > MAX_TOTAL_ASSET_PIXELS)
     invalid('Project images exceed 33,554,432 pixels. Reduce their dimensions or remove unused images.')
   if (frames > MAX_TOTAL_AUDIO_SECONDS * AUDIO_RATE)

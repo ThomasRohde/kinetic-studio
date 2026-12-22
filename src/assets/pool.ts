@@ -12,6 +12,7 @@ import { AudioSamples, inspectAudio, type AudioDataRecord } from './audio'
 import type { ModelAsset, ModelRecord, ModelSource } from '../living/assets/schema'
 import { inspectModel, equivalentInfo } from '../living/assets/stage'
 import { localSource } from '../living/assets/rights'
+import { candidateSource, verifiedCandidate } from '../living/assets/catalog'
 
 type Manifest = Pick<SceneDocument, 'assets'>
 type AssetRecord = ImageDataRecord | AudioDataRecord | ModelRecord
@@ -30,11 +31,11 @@ function checkRecord(asset: ProjectAsset, record?: AssetRecord): AssetRecord {
     ('model' in asset
       ? !('model' in record) || !equivalentInfo(asset.model, record.model)
       : isAudio(asset)
-      ? !('duration' in record) ||
-        record.duration !== asset.duration ||
-        record.channels !== asset.channels ||
-        record.sampleRate !== asset.sampleRate
-      : !('width' in record) || record.width !== asset.width || record.height !== asset.height)
+        ? !('duration' in record) ||
+          record.duration !== asset.duration ||
+          record.channels !== asset.channels ||
+          record.sampleRate !== asset.sampleRate
+        : !('width' in record) || record.width !== asset.width || record.height !== asset.height)
   ) {
     invalid(`The ${kind} “${asset.name}” does not match its saved format, metadata, size or content hash.`)
   }
@@ -169,27 +170,57 @@ export class AssetPool {
   }
 
   async registerModel(
-    input:Blob, name:string,
-    {id,signal,companions,source}: RegisterOptions & {companions?: readonly File[],source?:ModelSource} = {},
-  ):Promise<ModelAsset> {
+    input: Blob,
+    name: string,
+    {
+      id,
+      signal,
+      companions,
+      source,
+    }: RegisterOptions & { companions?: readonly File[]; source?: ModelSource } = {},
+  ): Promise<ModelAsset> {
     return this.enqueue(async () => {
       const verified = await inspectModel(input, companions, signal)
       signal?.throwIfAborted()
-      const {blob,...metadata} = verified
-      const title = name.split(/[\\/]/).at(-1)?.trim().slice(0,128) || 'Model'
-      if (source && source.originalHash !== metadata.model.files[0].hash && !source.derivatives.includes(metadata.hash))
-        invalid('Model content differs from its pinned source. Keep the existing asset and review the new file.')
-      const asset:ModelAsset = Object.freeze({
-        ...metadata, id:id ?? crypto.randomUUID(), name:title, size:blob.size,
-        sources:[source ?? localSource(title,metadata.model.files[0].hash)],
+      const { blob, ...metadata } = verified
+      const title = name.split(/[\\/]/).at(-1)?.trim().slice(0, 128) || 'Model'
+      if (
+        source &&
+        source.originalHash !== metadata.model.files[0].hash &&
+        !source.derivatives.includes(metadata.hash)
+      )
+        invalid(
+          'Model content differs from its pinned source. Keep the existing asset and review the new file.',
+        )
+      const asset: ModelAsset = Object.freeze({
+        ...metadata,
+        id: id ?? crypto.randomUUID(),
+        name: title,
+        size: blob.size,
+        sources: [source ?? localSource(title, metadata.model.files[0].hash)],
       })
-      const owner=[this.own(verified)]
-      this.owners.set(asset,owner)
+      const owner = [this.own(verified)]
+      this.owners.set(asset, owner)
       // Source and licence edits create a new asset wrapper during preflight.
       // Keep bytes alive while the shared measured metadata is still in use.
-      this.owners.set(asset.model,owner)
+      this.owners.set(asset.model, owner)
       return asset
     })
+  }
+
+  /** Files from a picker or transfer have no authority over their own
+   * provenance. Only an exact byte match inherits a reviewed declaration. */
+  async registerUploadedModel(
+    input: Blob,
+    name: string,
+    opts: RegisterOptions & { companions?: readonly File[] } = {},
+  ): Promise<ModelAsset> {
+    const asset = await this.registerModel(input, name, opts)
+    const item = verifiedCandidate(asset)
+    if (!item) return asset
+    const verified = Object.freeze({ ...asset, sources: [candidateSource(item)] })
+    this.owners.set(verified, this.owners.get(asset)!)
+    return verified
   }
 
   /** Shared 48 kHz mono PCM. Treat as read-only and copy before transferring. */
@@ -220,7 +251,7 @@ export class AssetPool {
         if (input.size !== asset.size) invalid(`Incorrect payload size for “${asset.name}”.`)
         if ('model' in asset) {
           const record = await inspectModel(input, undefined, signal)
-          records.push(checkRecord(asset,record))
+          records.push(checkRecord(asset, record))
           continue
         }
         if (isAudio(asset)) {

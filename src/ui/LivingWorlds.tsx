@@ -25,6 +25,7 @@ import { buildOccurrence, disposeOccurrence, type Occurrence } from '../living/r
 import { industrialWoodland, herdPopulation, herdLandscape } from '../living/nature/schema'
 import { replacementCommands } from '../living/assets/replacement'
 import type { ModelOptions } from '../living/assets/schema'
+import type { ModelPlacement } from '../living/assets/placement'
 import { Weather } from './LivingFields'
 import './living.css'
 
@@ -209,6 +210,9 @@ function Turntable({ entry }: { entry: Entry }) {
       controls?.dispose()
       if (actor) disposeOccurrence(actor)
       renderer?.dispose()
+      queueMicrotask(() => {
+        if (!canvas.isConnected) renderer?.forceContextLoss()
+      })
     }
   }, [entry])
   return (
@@ -225,7 +229,9 @@ export default function LivingWorlds() {
   const s = useStudio(),
     doc = s.doc,
     stamp = s.stamp
-  const [tab, setTab] = useState(s.sheet === 'models' ? 'Models' : 'Generate'),
+  const [tab, setTab] = useState(
+      s.sheet === 'models' ? 'Models' : s.sheet === 'weather' ? 'Wind & atmosphere' : 'Generate',
+    ),
     [entry, choose] = useState(library[0]),
     [filter, search] = useState(''),
     [error, fail] = useState(''),
@@ -236,14 +242,14 @@ export default function LivingWorlds() {
   const apply = async (commands: Command[], label: string) => {
     await s.store.apply(commands, { label, ...stamp })
   }
-  async function place(name: string, living: LivingInput, asset?: ModelAsset) {
+  async function place(name: string, living: LivingInput, asset?: ModelAsset, pose?: ModelPlacement) {
     const id = uid(living.kind)
     const commands: Command[] = []
     if (asset && !doc.assets?.some((a) => a === asset)) commands.push({ op: 'asset', asset })
     const owner = doc.nodes.find((n) => n.living?.kind === 'mechanism' && n.living.options.kind === 'valve')
     if (living.kind === 'person' && owner)
       living = { ...living, mechanismId: owner.id, options: { ...living.options, action: 'operator' } }
-    commands.push({ op: 'create', node: { id, name, living } }, { op: 'select', ids: [id] })
+    commands.push({ op: 'create', node: { id, name, living, ...pose } }, { op: 'select', ids: [id] })
     const duration =
       living.kind === 'person' && owner
         ? 32
@@ -257,7 +263,7 @@ export default function LivingWorlds() {
     close()
     s.inspect('object')
     s.view.draw()
-    s.view.frame([id])
+    if (!pose) s.view.frame([id])
   }
   const visible = library.filter((e) =>
     (e.name + ' ' + e.description + ' ' + e.recipe.kind).toLowerCase().includes(filter.toLowerCase()),
@@ -340,6 +346,7 @@ export default function LivingWorlds() {
         <Suspense fallback={<p>Loading model browser…</p>}>
           <Models
             pool={s.assets}
+            stage={s.view}
             assets={doc.assets ?? []}
             usages={usages}
             onReveal={(id: string) => {
@@ -347,8 +354,8 @@ export default function LivingWorlds() {
               s.store.select(usages(id))
               s.view.frame(usages(id))
             }}
-            onPlace={async (asset: ModelAsset, options: ModelOptions) =>
-              place(asset.name, { kind: 'model', options }, asset)
+            onPlace={async (asset: ModelAsset, options: ModelOptions, pose?: ModelPlacement) =>
+              place(asset.name, { kind: 'model', options }, asset, pose)
             }
             onReplace={async (asset: ModelAsset, map?: Parameters<typeof replacementCommands>[2]) =>
               apply(replacementCommands(doc, asset, map), 'Replace model')

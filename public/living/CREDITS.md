@@ -4,8 +4,8 @@
 
 Studio keeps Walk, Idle, Eating and Gallop, reindexes referenced accessors, shares identical binary views and packs each file as a GLB. The [preparation script](https://github.com/ThomasRohde/kinetic-studio/blob/main/src/living/assets/prepare-wildlife.mjs) checks the source hashes before conversion. Its source is part of the GPL application. The wildlife files retain CC0.
 
-| File | Original glTF SHA-256 | Prepared GLB SHA-256 |
-|---|---|---|
+| File | Original glTF SHA-256                                            | Prepared GLB SHA-256                                             |
+| ---- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Stag | 170b964909d16d1ab4d428b1d714f25016913d32481acd9c3d62923192583be6 | f7c1d45c130d2dd9315cb633216707e744412f911a76b32b5332143b188258b6 |
 | Deer | b8afd0647e7a74332ce802c8326dfefe1a2b76da67ab925a631aaddb5ae9bdd4 | 343c40a610d341b1004a65dc7ee1a565a371bbf36ff69397b5224d09a4830a64 |
 | Wolf | cc02e9d128b5715f352ee8bea086f97a35f1d875d240de99b0f9f2775c37d415 | dd3c476a9e1baa0f667825666f2fe7c6d54f729999b68f6586a95f5033c4a107 |
