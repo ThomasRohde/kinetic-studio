@@ -93,6 +93,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         ],
         placement:
           'For imported assets use kind model with options assetId, scene, clip (indices), speed, offset, loop, ground, scale. Use scene_inspect detail living with ids, time, bones, optional end and hz to check contacts. scene_capture inline for witnesses.',
+        retarget:
+          'Set model options.retarget with action, height and map [{semantic,node}] by source node index. Add retarget.sockets {palm:[-38,0,-95], stance:0} then put mechanismId beside options. Palm mm in straightened right wrist frame (+X right, +Y forward, +Z up). Left mirrors X. Ankle defaults to rest height. Check pose.retarget.skipped and range. Verify the actual surface separately. Removing sockets requires clearing mechanismId.',
       }
     case 'runtime':
       return runtimeGuide(d)

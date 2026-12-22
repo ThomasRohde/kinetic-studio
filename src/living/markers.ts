@@ -1,5 +1,6 @@
 import type { SceneDocument } from '../core/schema'
 import type { Timing } from '../../runtime/format'
+import { motionSource } from './people/schema'
 import { actionWindows, stationTime } from './people/clock'
 import { hoofEvents } from './nature/paths'
 
@@ -24,9 +25,10 @@ export function registerCues(
       }
       cues.push([t - start, n.id, label])
     }
-    if (r.kind === 'person') {
+    if (r.kind === 'person' || (r.kind === 'model' && r.options.retarget)) {
       const m = doc.nodes.find((o) => o.id === r.mechanismId)?.living
-      for (const w of actionWindows(r.options, end, m?.kind === 'mechanism' ? m.options : undefined))
+      const p = r.kind === 'person' ? r.options : motionSource(r.options.retarget!)
+      for (const w of actionWindows(p, end, m?.kind === 'mechanism' ? m.options : undefined))
         for (const e of w.events) put(e.time, e.name)
     } else if (r.kind === 'mechanism') {
       if (r.options.kind === 'hoist') {

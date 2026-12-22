@@ -209,7 +209,7 @@ export function snapshot(model: Assembly, include?: ReadonlySet<string>): Snapsh
       if (visible.has(id) && (!include || include.has(id))) {
         needed.add(id)
         const r = o.source.recipe
-        if (r.kind === 'person' && r.mechanismId) needed.add(r.mechanismId)
+        if ((r.kind === 'person' || r.kind === 'model') && r.mechanismId) needed.add(r.mechanismId)
       }
     result.living = Array.from(needed, (id) => ({
       ...model.cast.get(id)!.source,

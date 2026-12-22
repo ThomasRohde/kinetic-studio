@@ -383,38 +383,44 @@ function Voice({ source, change }: { source: AcousticSource; change: Change }) {
           Use contact position
         </button>
       </Group>
-      {s.selected?.living && s.selected.living.kind !== 'model' && (
-        <Group title="Movement sound">
-          <label className="soundCheck">
-            <input
-              type="checkbox"
-              checked={source.foley !== false}
-              onChange={(e) => change({ foley: e.target.checked })}
-            />
-            Follow contacts and wind
-          </label>
-          {s.selected.living.kind === 'person' && (
-            <label className="pair">
-              Boot surface
-              <select
-                aria-label="Boot surface"
-                value={source.ground ?? ''}
-                onChange={(e) =>
-                  change({ ground: e.target.value ? (e.target.value as 'steel' | 'grass' | 'gravel') : null })
-                }
-              >
-                <option value="">Follow action</option>
-                <option value="steel">Steel</option>
-                <option value="gravel">Gravel</option>
-                <option value="grass">Grass</option>
-              </select>
+      {s.selected?.living &&
+        (s.selected.living.kind !== 'model' || s.selected.living.options.retarget?.sockets) && (
+          <Group title="Movement sound">
+            <label className="soundCheck">
+              <input
+                type="checkbox"
+                checked={source.foley !== false}
+                onChange={(e) => change({ foley: e.target.checked })}
+              />
+              Follow contacts and wind
             </label>
-          )}
-          <small>
-            Enable sound to build the event list. Select an onset in Sound events to inspect the pose.
-          </small>
-        </Group>
-      )}
+            {s.selected.living.kind === 'model' && (
+              <small>Follows action cues at target markers. Use Contact check to verify alignment.</small>
+            )}
+            {(s.selected.living.kind === 'person' || s.selected.living.kind === 'model') && (
+              <label className="pair">
+                Boot surface
+                <select
+                  aria-label="Boot surface"
+                  value={source.ground ?? ''}
+                  onChange={(e) =>
+                    change({
+                      ground: e.target.value ? (e.target.value as 'steel' | 'grass' | 'gravel') : null,
+                    })
+                  }
+                >
+                  <option value="">Follow action</option>
+                  <option value="steel">Steel</option>
+                  <option value="gravel">Gravel</option>
+                  <option value="grass">Grass</option>
+                </select>
+              </label>
+            )}
+            <small>
+              Enable sound to build the event list. Select an onset in Sound events to inspect the pose.
+            </small>
+          </Group>
+        )}
       <SoundBindings source={source} change={change} />
       <Profiles source={source} change={change} />
     </>

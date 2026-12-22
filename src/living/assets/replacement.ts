@@ -90,7 +90,7 @@ export function replacementCommands(doc: SceneDocument, asset: ModelAsset, map?:
     if (l?.kind !== 'model' || l.options.assetId !== asset.id) continue
     const options = remapped(l.options, old, asset, map)
     if (JSON.stringify(options) !== JSON.stringify(l.options))
-      commands.push({ op: 'update', id: node.id, patch: { living: { kind: 'model', options } } })
+      commands.push({ op: 'update', id: node.id, patch: { living: { ...l, options } } })
   }
   return commands
 }

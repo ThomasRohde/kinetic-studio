@@ -243,7 +243,7 @@ function instancePart(
     invalid(
       'Mirrored assemblies require solid parts. Use the character mirror control or a separate placement.',
     )
-  if (n.living?.kind === 'person' && n.living.mechanismId)
+  if ((n.living?.kind === 'person' || n.living?.kind === 'model') && n.living.mechanismId)
     next.living = { ...n.living, mechanismId: resolve(n.living.mechanismId) }
   if (n.semantic) next.semantic = reflectMetadata(n.semantic, o.mirror)
   if (!owner?.geometry) return next

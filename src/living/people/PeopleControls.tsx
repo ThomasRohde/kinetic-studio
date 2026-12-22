@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Group, NumberField, Slider, Vector } from '../../ui/controls'
+import type { SceneDocument } from '../../core/schema'
+import { poseReader, type AnchorReading } from '../poseReader'
+import type { Occurrence } from '../runtime'
 import { MotionControls } from './MotionControls'
 import { WardrobeControls } from './WardrobeControls'
 import { matchArm } from './author'
@@ -15,7 +18,6 @@ type Shared = {
   duration: number
   link?: MechanismLink
   weather?: Weather
-  onSeek?: (time: number) => void
   onChange: (next: Person | Mechanism) => void
 }
 type Props = Shared & { options: Person | Mechanism }
@@ -33,8 +35,7 @@ type Meter = {
 }
 
 async function contactInterval(
-  p: Person,
-  link: MechanismLink | undefined,
+  read: (t: number) => unknown,
   start: number,
   end: number,
   signal: AbortSignal,
@@ -46,7 +47,8 @@ async function contactInterval(
   for (let i = 0; i <= n; i++) {
     signal.throwIfAborted()
     const time = Math.min(end, start + i / 60)
-    for (const c of evaluate(p, time, link).contacts) {
+    const sample = read(time) as { contacts?: AnchorReading[] }
+    for (const c of sample.contacts ?? []) {
       if (!c.active) continue
       const id = c.joint + '/' + c.target
       const row: Meter = readings.get(id) ?? {
@@ -78,7 +80,7 @@ async function contactInterval(
   return [...readings.values()]
 }
 
-function useOperation(key: string, options: Props['options']) {
+function useOperation(key: string, options: object) {
   const current = useRef<AbortController | null>(null)
   const [progress, setProgress] = useState<number>()
   const [error, setError] = useState('')
@@ -246,14 +248,27 @@ function Picking({ time, options: p, onChange, link }: ActorProps) {
   )
 }
 
-function Contacts(props: ActorProps) {
-  const { options, link, duration, onSeek } = props
+export function Contacts({
+  doc,
+  actor,
+  onSeek,
+}: {
+  doc: SceneDocument
+  actor: Occurrence
+  onSeek?: (time: number) => void
+}) {
+  const duration = doc.timeline.duration
   const [start, from] = useState(0),
     [end, to] = useState(Math.min(120, duration))
   const [report, setReport] = useState<Meter[]>()
-  const key = climateKey(props) + '/' + start + '/' + end
-  const { run, busy, feedback } = useOperation(key, options)
-  useEffect(() => setReport(undefined), [options, key])
+  const key = actor.source.id + '/' + start + '/' + end
+  const { run, busy, feedback } = useOperation(key, doc)
+  useEffect(() => setReport(undefined), [doc, key])
+  const skipped = useMemo(() => {
+    if (actor.source.recipe.kind !== 'model') return []
+    const pose = actor.instance.inspect(0) as { retarget?: { skipped: string[] } }
+    return pose.retarget?.skipped ?? []
+  }, [actor])
   const bad = end < start || end - start > 120 || end > duration
   return (
     <>
@@ -266,16 +281,19 @@ function Contacts(props: ActorProps) {
         <NumberField label="Contact end" suffix="s" min={0} max={duration} value={end} commit={to} />
       </label>
       <small>
-        Active grip and sole markers at 60 Hz. The linked frame stays at the playhead. Equipment follows its
-        own action.
+        Active grip and sole markers at 60 Hz, including motion of the actor and linked equipment. Check the
+        visible surfaces separately.
       </small>
+      {skipped.length > 0 && (
+        <small className="warn">Incomplete rig. No measurements for {skipped.join(', ')}.</small>
+      )}
       {bad && <small className="warn">Select up to 120 seconds within this timeline.</small>}
       <button
         className="secondary"
         disabled={busy || bad}
         onClick={() =>
           run(async (signal, update) => {
-            const result = await contactInterval(options, link, start, end, signal, update)
+            const result = await contactInterval(poseReader(doc, actor), start, end, signal, update)
             if (!signal.aborted) setReport(result)
           })
         }
@@ -527,9 +545,6 @@ export function PeopleControls(props: Props) {
           <MotionControls {...props} options={props.options} />
           <Group title="Wardrobe fit" folded>
             <WardrobeControls options={props.options} onChange={props.onChange} />
-          </Group>
-          <Group title="Contact check" folded>
-            <Contacts {...props} options={props.options} />
           </Group>
         </>
       )}

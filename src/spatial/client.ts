@@ -41,7 +41,7 @@ export function prepare(
     if (o) {
       actors.add(id)
       const r = o.source.recipe
-      if (r.kind === 'person' && r.mechanismId) actors.add(r.mechanismId)
+      if ((r.kind === 'person' || r.kind === 'model') && r.mechanismId) actors.add(r.mechanismId)
     } else if (scope.meshIds.has(id)) {
       const root = model.parts.get(id)?.solid
       if (!root) invalid('Missing mesh for “' + id + '”.')

@@ -1,4 +1,5 @@
-import { Vector3 } from 'three'
+import { Matrix4, Vector3 } from 'three'
+import { motionSource } from '../living/people/schema'
 import { worldMatrices, evaluate } from '../core/motion'
 import type { SceneDocument, Vec3 } from '../core/schema'
 import { windAt } from '../living/schema'
@@ -454,7 +455,12 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
   for (const id of active) {
     const node = placements.get(id),
       r = node?.living
-    if (!node || !r || r.kind === 'model') continue
+    if (!node || !r) continue
+    // Calibrated foreign rigs keep the source action's sole and grip markers.
+    // Plain animation clips have no inferred material or contact schedule.
+    const foreign = r.kind === 'model' ? r.options.retarget : undefined
+    if (r.kind === 'model' && (!foreign?.sockets || foreign.weight === 0)) continue
+    const heading = foreign && new Matrix4().makeRotationZ((foreign.heading * Math.PI) / 180)
     const voice = score.instruments.get(id)!,
       settings = voice.settings
     if (settings.foley === false) continue
@@ -469,8 +475,12 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
     const moving = changed(id)
     const matrix = (t: number) =>
       moving ? worldMatrices(doc, evaluate(doc, t)).get(id)! : (rest ??= worldMatrices(doc)).get(id)!
-    const transform = (t: number, p: Vec3) => new Vector3(...p).applyMatrix4(matrix(t)).toArray()
-    const gain = db((settings.gain ?? 0) + 10.5),
+    const transform = (t: number, p: Vec3) => {
+      const point = new Vector3(...p)
+      if (heading) point.applyMatrix4(heading)
+      return point.applyMatrix4(matrix(t)).toArray()
+    }
+    const gain = db((settings.gain ?? 0) + 10.5) * (foreign?.weight ?? 1),
       pitch = 2 ** ((settings.pitch ?? 0) / 12)
     const seed = [...id].reduce((x, c) => Math.imul(x ^ c.charCodeAt(0), 16777619), sourceSeed)
     const random = jitter(seed)
@@ -533,8 +543,8 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
       })
       knots += points.length
     }
-    if (r.kind === 'person') {
-      const p = r.options,
+    if (r.kind === 'person' || r.kind === 'model') {
+      const p = r.kind === 'person' ? r.options : motionSource(foreign!),
         linked = r.mechanismId ? placements.get(r.mechanismId)?.living : undefined
       const machine = linked?.kind === 'mechanism' ? linked.options : undefined
       const linkAt = (t: number) => {
@@ -543,10 +553,9 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
           moving || changed(r.mechanismId)
             ? worldMatrices(doc, evaluate(doc, t))
             : (rest ??= worldMatrices(doc))
-        return {
-          mechanism: machine,
-          matrix: frames.get(id)!.clone().invert().multiply(frames.get(r.mechanismId)!),
-        }
+        const matrix = frames.get(id)!.clone().invert().multiply(frames.get(r.mechanismId)!)
+        if (heading) matrix.premultiply(heading.clone().invert())
+        return { mechanism: machine, matrix }
       }
       const feet = (t: number, side: number, steel = false) => {
         if (t < 0 || t >= d) return
@@ -591,14 +600,17 @@ export function livingScore(score: Score, doc: SceneDocument, active: Set<string
             trigger(
               release ? 'release' : 'grasp',
               time,
-              pose.frames[hand].point.toArray(),
+              foreign
+                ? (pose.contacts.find((c) => c.joint === hand)?.requested ??
+                    pose.frames[hand].point.toArray())
+                : pose.frames[hand].point.toArray(),
               release ? 0.17 : 0.21,
               name,
             )
           }
         }
       }
-      if (p.jacket) {
+      if (p.jacket && !foreign) {
         let before: Vector3 | undefined
         layer(
           'sleeve',

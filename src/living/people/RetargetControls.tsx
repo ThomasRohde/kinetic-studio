@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Group, NumberField, Slider } from '../../ui/controls'
 import type { ModelOptions } from '../assets/schema'
-import { jointNames, retargetSchema, type JointName, type Retarget } from './schema'
+import { jointNames, retargetSchema, socketSchema, type JointName, type Retarget } from './schema'
 import { suggestMapping, type ForeignJoint } from './retarget'
 
 type Input = ModelOptions & { retarget?: Retarget }
@@ -23,6 +23,7 @@ function Mapping({ options, joints, onChange }: Props) {
     ['Left', 'Right'].some((side) =>
       ['UpperLeg', 'LowerLeg', 'Foot'].every((part) => lookup((side + part) as JointName)),
     )
+  const markers = draft.sockets
   const selected = lookup(slot)
   const choices = joints.filter(
     (j) => j.node === selected?.node || j.name.toLowerCase().includes(query.toLowerCase()),
@@ -54,13 +55,23 @@ function Mapping({ options, joints, onChange }: Props) {
           value={draft.action}
           onChange={(e) => set({ ...draft, action: e.target.value as Retarget['action'] })}
         >
-          {['walk', 'reach', 'operator', 'carry', 'hoist', 'receive', 'idle', 'crouch', 'speak'].map(
-            (key) => (
-              <option key={key} value={key}>
-                {key[0].toUpperCase() + key.slice(1)}
-              </option>
-            ),
-          )}
+          {[
+            'walk',
+            'reach',
+            'operator',
+            'carry',
+            'hoist',
+            'receive',
+            'idle',
+            'crouch',
+            'speak',
+            'seated',
+            'rest',
+          ].map((key) => (
+            <option key={key} value={key}>
+              {key[0].toUpperCase() + key.slice(1)}
+            </option>
+          ))}
         </select>
       </label>
       <details open={!ready}>
@@ -159,15 +170,110 @@ function Mapping({ options, joints, onChange }: Props) {
         />
         Walk in place
       </label>
-      {ready ? (
-        <small>
-          Uses normalized wrist and ankle targets. Fingers, facial animation and equipment sockets require
-          their own mapping.
-        </small>
+      <label className="pair">
+        Motion height
+        <NumberField
+          label="Source motion height"
+          value={draft.height}
+          suffix="mm"
+          min={1500}
+          max={2080}
+          commit={(height) => set({ ...draft, height })}
+        />
+      </label>
+      <label className="tick">
+        <input
+          type="checkbox"
+          checked={!!markers}
+          onChange={(e) => set({ ...draft, sockets: e.target.checked ? socketSchema.parse({}) : undefined })}
+        />
+        Match palms and soles
+      </label>
+      {markers ? (
+        <>
+          <small>
+            Enter the right palm offset from the wrist with the arm straight down. X points right, Y forward,
+            Z up. The left palm mirrors X.
+          </small>
+          {(['X', 'Y', 'Z'] as const).map((axis, i) => (
+            <label key={axis} className="pair">
+              Palm {axis}
+              <NumberField
+                label={'Right palm ' + axis}
+                value={markers.palm[i]}
+                suffix="mm"
+                min={-400}
+                max={400}
+                commit={(value) => {
+                  const palm: typeof markers.palm = [...markers.palm]
+                  palm[i] = value
+                  set({ ...draft, sockets: { ...markers, palm } })
+                }}
+              />
+            </label>
+          ))}
+          <label className="pair">
+            Stance
+            <NumberField
+              label="Contact stance"
+              value={markers.stance}
+              suffix="mm"
+              min={-1500}
+              max={1500}
+              commit={(stance) => set({ ...draft, sockets: { ...markers, stance } })}
+            />
+          </label>
+          <label className="tick">
+            <input
+              type="checkbox"
+              checked={markers.ankle === undefined}
+              onChange={(e) =>
+                set({ ...draft, sockets: { ...markers, ankle: e.target.checked ? undefined : 90 } })
+              }
+            />
+            Use rest ankle height
+          </label>
+          {markers.ankle !== undefined && (
+            <label className="pair">
+              Ankle
+              <NumberField
+                label="Ankle above sole"
+                value={markers.ankle}
+                suffix="mm"
+                min={0}
+                max={400}
+                commit={(ankle) => set({ ...draft, sockets: { ...markers, ankle } })}
+              />
+            </label>
+          )}
+          <small>
+            After applying, select Equipment in Playback. Run Contact check to find missed targets. Markers do
+            not model finger closure or mesh contact.
+          </small>
+        </>
       ) : (
+        ready && (
+          <small>
+            Uses normalized wrist and ankle targets. Enable palm and sole markers to connect equipment.
+          </small>
+        )
+      )}
+      {!ready && (
         <small className="warn">
           Assign Hips, both upper legs and at least one complete leg with its ankle.
         </small>
+      )}
+      {markers &&
+        ready &&
+        ['Left', 'Right'].map((side) =>
+          ['UpperArm', 'LowerArm', 'Hand'].every((part) => lookup((side + part) as JointName)) ? null : (
+            <small key={side} className="warn">
+              {side} arm is incomplete. Its hand cannot be tested.
+            </small>
+          ),
+        )}
+      {options.retarget?.sockets && !markers && (
+        <small className="warn">Applying without markers releases the equipment link.</small>
       )}
       <button
         className="secondary"
@@ -178,7 +284,7 @@ function Mapping({ options, joints, onChange }: Props) {
       </button>
       {options.retarget && (
         <button className="secondary" onClick={() => onChange({ ...options, retarget: undefined })}>
-          Restore source playback
+          Restore source playback{options.retarget.sockets ? ' and release equipment' : ''}
         </button>
       )}
     </>

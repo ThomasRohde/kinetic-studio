@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { go, choose, button } from '../../tests/browser/ui.mjs'
+import { go, choose, button, setNumber } from '../../tests/browser/ui.mjs'
 const root = resolve(process.env.OUT || '.test/living'),
   baseURL = process.env.STUDIO_URL || 'http://127.0.0.1:5326/kinetic-studio/'
 const [title = 'operator', ...jobs] = process.argv.slice(2)
@@ -149,7 +149,94 @@ try {
   const at = Number(process.env.AT ?? Math.min(14, doc.timeline.duration))
   await seek(at)
   for (const id of jobs) {
-    if (id === 'rig') {
+    if (id === 'fitting') {
+      await button(page, 'Retarget motion').click()
+      const pin = page.getByRole('checkbox', { name: 'Match palms and soles' })
+      await pin.check()
+      await setNumber(page, 'Right palm X', -70)
+      await setNumber(page, 'Right palm Z', -147)
+      await shot('fitting')
+      await button(page, 'Apply retargeted motion').click()
+      const equipment = page.getByRole('combobox', { name: 'Equipment' })
+      await equipment.selectOption('valve')
+      await expect(equipment).toHaveValue('valve')
+      await button(page, 'Contact check').click()
+      await button(page, 'Measure contacts').click()
+      await expect(page.getByText('721 readings', { exact: false })).toBeVisible()
+      await page.getByText('721 readings', { exact: false }).scrollIntoViewIfNeeded()
+      await shot('distances')
+      rec.tuned = (await api('scene_inspect', { detail: 'nodes' })).nodes.find((n) => n.id === 'testRig')
+      expect(rec.tuned.living.mechanismId).toBe('valve')
+      expect(rec.tuned.living.options.retarget.sockets.palm).toEqual([-70, 0, -147])
+      await button(page, 'Restore source playback and release equipment').click()
+      await expect(equipment).toHaveCount(0)
+      await expect(button(page, 'Contact check')).toHaveCount(0)
+      rec.released = (await api('scene_inspect', { detail: 'nodes' })).nodes.find((n) => n.id === 'testRig')
+      expect(rec.released.living.mechanismId).toBeUndefined()
+      await button(page, 'Undo (Ctrl Z)').click()
+      await expect(equipment).toHaveValue('valve')
+    } else if (id === 'calibrate' || id === 'markers') {
+      const rig = doc.nodes.find((n) => n.id === 'testRig')
+      const target = doc.nodes.find((n) => n.id === 'valve')
+      const camera = {
+        position: [2940, -410, 1800],
+        target: [0, 218, 1560],
+        projection: 'perspective',
+        fov: 40,
+      }
+      const close = {
+        position: [1020, -510, 2240],
+        target: [153, 460, 1815],
+        projection: 'perspective',
+        fov: 27,
+      }
+      const pair = { times: [14, 21], columns: 2, width: 720, height: 405 }
+      const measure = async (time, end) =>
+        (
+          await api('scene_inspect', {
+            detail: 'living',
+            ids: [rig.id],
+            time,
+            end,
+            hz: 60,
+          })
+        ).items[0]
+      if (id === 'calibrate') {
+        rec.normalized = await measure(14)
+        await capture('free', { ...pair, camera })
+        const align = async (palm) => {
+          const options = {
+            ...rig.living.options,
+            retarget: { ...rig.living.options.retarget, sockets: { palm } },
+          }
+          const living = { ...rig.living, mechanismId: target.id, options }
+          await edit('Place calibrated palm marker', [{ op: 'update', id: rig.id, patch: { living } }])
+        }
+        await align([-38, 0, -95])
+        await capture('center', { ...pair, camera: close })
+        rec.center = await measure(14)
+        await align([-70, 0, -147])
+        await edit('Check when the machine moves outside reach', [
+          { op: 'update', id: target.id, patch: { position: [0, 545, 0] } },
+        ])
+        rec.far = await measure(14, 15)
+        expect(rec.far.range.worstMm).toBeGreaterThan(300)
+        await edit('Bring the machine back into reach', [
+          { op: 'update', id: target.id, patch: { position: [0, 0, 0] } },
+        ])
+      }
+      rec.calibrated = await measure(0, 32)
+      rec.endpoints = [await measure(14), await measure(21)]
+      expect(rec.calibrated.range.samples).toBe(1921)
+      expect(rec.calibrated.range.active).toBe(5306)
+      expect(rec.calibrated.range.worstMm).toBeLessThan(5)
+      expect(rec.calibrated.range.worstAngle).toBeLessThan(5)
+      await capture('pinned', { ...pair, camera })
+      await capture('tangent', { ...pair, camera: close })
+      console.log(rec.calibrated.range)
+      if (id === 'calibrate')
+        await render('save', 'project', undefined, 'projects', title + '-contacts.kinetic')
+    } else if (id === 'rig') {
       const ids = [process.env.ID || 'lin']
       const camera = process.env.MARK
         ? doc.bookmarks.find((b) => b.id === process.env.MARK).camera

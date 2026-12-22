@@ -528,7 +528,7 @@ export function evaluate(p: Person, seconds: number, context?: MechanismLink, m 
     const offset = hand ? anchor(m, left ? -1 : 1) : vec(0, 0, -m.ankle)
     return reading(joint, name, target, child(frames[joint], offset), weight, flex)
   })
-  return { frames, contacts, issues, layers, ...channels }
+  return { frames, contacts, goals, issues, layers, ...channels }
 }
 
 export type Evaluation = ReturnType<typeof evaluate>

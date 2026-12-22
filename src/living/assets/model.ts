@@ -7,6 +7,7 @@ import { modelSchema, type ModelAsset, type ModelOptions } from './schema'
 import { preparedModel } from './stage'
 import { verifiedCandidate } from './catalog'
 import type { makeTraversal } from './traverse'
+import type { MechanismLink } from '../people/targets'
 import type { makeImportedRig } from '../people/retarget'
 
 interface Resource {
@@ -265,10 +266,16 @@ export async function makeModel(
     const time = (t: number) => (timing ? clipTime(options, timing.start, timing.end, bounded(t)) : null)
     let current = 0
     let walk: ReturnType<ReturnType<typeof makeTraversal>['seek']> | undefined
-    function seek(seconds: number, _wind = 0) {
+    function seek(
+      seconds: number,
+      _wind = 0,
+      _eye?: [number, number, number],
+      _direction?: number,
+      link?: MechanismLink,
+    ) {
       if (disposed) return
       current = seconds
-      if (driver) driver.seek(seconds)
+      if (driver) driver.seek(seconds, link)
       else if (traverse)
         walk = traverse.seek(bounded(seconds), (time(seconds)! - timing.start) / timing.duration)
       else if (action && timing) {
@@ -307,18 +314,20 @@ export async function makeModel(
       driver = makeImportedRig(root, options.retarget)
       seek(0)
     }
-    function inspect(t: number) {
+    function inspect(t: number, link?: MechanismLink) {
       const restore = current
       if (traverse && current !== t) seek(t)
       const gait = walk
       if (traverse && current !== restore) seek(restore)
+      const retarget = driver?.inspect(t, link)
       return {
         id: asset.id,
         scene: index,
-        clip: timing?.name ?? 'Rest pose',
+        clip: retarget?.action ?? timing?.name ?? 'Rest pose',
         clipIndex,
         time: time(t),
-        retarget: driver?.inspect(t),
+        retarget,
+        ...(options.retarget?.sockets ? { contacts: retarget?.measurements } : {}),
         ...gait,
         triangles: asset.model.triangles,
         bones: asset.model.bones,

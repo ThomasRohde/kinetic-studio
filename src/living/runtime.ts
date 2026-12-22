@@ -151,7 +151,7 @@ export async function buildOccurrence(source: Source, signal?: AbortSignal): Pro
 }
 export function linkFor(o: Occurrence, cast: Cast) {
   const r = o.source.recipe
-  if (r.kind !== 'person' || !r.mechanismId) return
+  if ((r.kind !== 'person' && r.kind !== 'model') || !r.mechanismId) return
   const target = cast.get(r.mechanismId)
   if (target?.source.recipe.kind !== 'mechanism') return
   return {

@@ -32,13 +32,17 @@ export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode
     if (l.kind === 'person') {
       people++
       checkCharacter(characters, l)
+    }
+    if (l.kind === 'person' || l.kind === 'model') {
       if (l.mechanismId) {
+        if (l.kind === 'model' && !l.options.retarget?.sockets)
+          invalid(n.id + ' needs calibrated retarget sockets before linking equipment.')
+        const action = l.kind === 'person' ? l.options.action : l.options.retarget!.action
         const m = nodes.get(l.mechanismId)?.living
         if (m?.kind !== 'mechanism')
           invalid(n.id + ' → ' + l.mechanismId + ': missing mechanism. Relink or release the contact.')
-        if (l.options.action === 'operator' && m.options.kind !== 'valve')
-          invalid(n.id + ' needs a valve mechanism.')
-        if (['carry', 'receive', 'hoist'].includes(l.options.action) && m.options.kind !== 'hoist')
+        if (action === 'operator' && m.options.kind !== 'valve') invalid(n.id + ' needs a valve mechanism.')
+        if (['carry', 'receive', 'hoist'].includes(action) && m.options.kind !== 'hoist')
           invalid(n.id + ' needs a hoist mechanism.')
       }
     }

@@ -1,0 +1,44 @@
+{
+  "file": "rehearsal-runtime.glb",
+  "sha256": "3fa4f201629f35e976cc1a8d8b306606755ce93ab986736dfc8070931d6d4778",
+  "original": "d6be85417d3e256861ee733eea6916093a7af7c79c16366181fd8abcaeb38cf5",
+  "project": "97f066c49306bfdae7434871327e11b143b16b9dda69c5e85eb000e0ec99ea80",
+  "palm": [
+    -70,
+    0,
+    -147
+  ],
+  "method": "Ordinary glTF playback. Reconstruct the marker in the source bind frame, independently read the equipment socket. Surface is the smallest sampled tube-centre to nearby posed triangle distance less tube radius in mm. Negative indicates contact or overlap. Carrier-axis sample spacing at most 1 mm. Fingertips are absent.",
+  "hands": {
+    "LeftHand": {
+      "start": 8.4,
+      "stop": 27.5,
+      "hz": 60,
+      "samples": 1147,
+      "additional": 128,
+      "peakMm": 0.0003965783598503346,
+      "peakDeg": 0.000030354024625058456,
+      "low": -1.0025518693679594,
+      "high": -0.5164920326255213,
+      "worstTime": 26.983333333333334,
+      "worstTurn": 22.683333333333334,
+      "lowTime": 22.28333333333333,
+      "highTime": 26.983333333333334
+    },
+    "RightHand": {
+      "start": 12.8,
+      "stop": 24.8,
+      "hz": 60,
+      "samples": 721,
+      "additional": 128,
+      "peakMm": 0.00028983041677599515,
+      "peakDeg": 0.00003363478094741179,
+      "low": -1.0786547653518532,
+      "high": 2.691267733156973,
+      "worstTime": 19.421633568969174,
+      "worstTurn": 19.421633568969174,
+      "lowTime": 20.6,
+      "highTime": 12.8
+    }
+  }
+}

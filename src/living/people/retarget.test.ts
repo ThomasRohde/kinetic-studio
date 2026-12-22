@@ -2,7 +2,7 @@ import * as T from 'three'
 import { expect, it } from 'vitest'
 import { vec } from './math'
 import { makeImportedRig, suggestMapping } from './retarget'
-import { retargetSchema } from './schema'
+import { operatorMechanism, retargetSchema } from './schema'
 
 function model() {
   const root = new T.Group(),
@@ -100,4 +100,73 @@ it('fails early when the explicit source mapping cannot be resolved', () => {
   expect(() =>
     makeImportedRig(root, retargetSchema.parse({ map: [{ semantic: 'Hips', node: 3071 }] })),
   ).toThrow('Missing retarget node')
+})
+
+function rim(angle: number) {
+  const rad = (angle * Math.PI) / 180
+  return vec(120 + 170 * Math.cos(rad), 615, 1820 - 170 * Math.sin(rad))
+}
+it('pins the calibrated palm on an actual moving rim after heading and rest-roll conversion', () => {
+  const { root, bones } = model()
+  const palm = vec(-32, 0, -94)
+  const rig = makeImportedRig(
+    root,
+    retargetSchema.parse({ action: 'operator', heading: 31, sockets: { palm: palm.toArray(), stance: 60 } }),
+  )
+  const wrist = bones.find((b) => b.name === 'RightHand')!
+  // In this fixture, the rest forearm points right with a 0.37-radian roll.
+  // Position the marker in the actual bind frame without calling the IK.
+  const neutral = new T.Quaternion().setFromEuler(new T.Euler(0.37, Math.PI / 2, 0, 'YXZ'))
+  const marker = palm.clone().applyQuaternion(neutral.clone().invert())
+  const heading = new T.Matrix4().makeRotationZ((31 * Math.PI) / 180)
+  for (const [t, angle, shift] of [
+    [14, -25, 0],
+    [21, 60, 32],
+    [17, 0, 9],
+    [14, -25, 0],
+  ]) {
+    const matrix = heading.clone().multiply(new T.Matrix4().makeTranslation(15, shift, 0))
+    const link = { mechanism: operatorMechanism, matrix }
+    rig.seek(t, link)
+    const actual = wrist.localToWorld(marker.clone())
+    const before = wrist.matrixWorld.clone()
+    const rows = rig.inspect(t, link).measurements!
+    const hand = rows.find((m) => m.joint === 'RightHand')!
+    expect(hand.active).toBe(true)
+    if (t !== 17)
+      expect(vec(...hand.requested).distanceTo(rim(angle).applyMatrix4(matrix))).toBeLessThan(1e-8)
+    expect(actual.distanceTo(vec(...hand.achieved))).toBeLessThan(1e-8)
+    expect(hand.angle).toBeLessThan(0.00001)
+    expect(hand.gap).toBeLessThan(5)
+    expect(hand.remedy).toBeUndefined()
+    rig.inspect(25, link)
+    root.updateMatrixWorld(true)
+    expect(wrist.matrixWorld.elements).toEqual(before.elements)
+    for (const sole of rows.filter((m) => m.joint.endsWith('Foot'))) {
+      expect(sole.gap).toBeLessThan(0.001)
+      expect(sole.requested[2]).toBeCloseTo(540, 5)
+    }
+  }
+})
+
+it('exposes unreachable or blended palm residuals without lengthening an imported arm', () => {
+  for (const [weight, offset] of [
+    [1, 550],
+    [0.3, 0],
+  ]) {
+    const { root, bones } = model()
+    const rig = makeImportedRig(
+      root,
+      retargetSchema.parse({ action: 'operator', weight, sockets: { palm: [0, 0, 0] } }),
+    )
+    const link = { mechanism: operatorMechanism, matrix: new T.Matrix4().makeTranslation(0, offset, 0) }
+    rig.seek(14, link)
+    const hand = rig.inspect(14, link).measurements!.find((m) => m.joint === 'RightHand')!
+    const wrist = bones.find((b) => b.name === 'RightHand')!.getWorldPosition(vec())
+    const elbow = bones.find((b) => b.name === 'RightForeArm')!.getWorldPosition(vec())
+    expect(wrist.distanceTo(elbow)).toBeCloseTo(264, 7)
+    expect(hand.gap).toBeGreaterThan(250)
+    expect(hand.gap).toBeCloseTo(wrist.distanceTo(rim(-25).applyMatrix4(link.matrix)), 7)
+    expect(hand.remedy).toMatch(weight === 1 ? /stance/ : /weight/)
+  }
 })

@@ -287,6 +287,7 @@ describe('registered model pipeline', () => {
           actor.seek((6 * i) / samples)
           const pose = actor.inspect((6 * i) / samples)
           for (const c of pose.contacts!) {
+            if (!('rawGap' in c)) throw Error('Expected terrain walk measurements')
             if (!c.active) {
               air++
               continue

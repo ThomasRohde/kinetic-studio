@@ -1,3 +1,4 @@
+import { motionSource } from './people/schema'
 import type { SceneDocument, SceneNode } from '../core/schema'
 import type { ActionWindow } from './people/clock'
 import { actionWindows, stationTime } from './people/clock'
@@ -121,6 +122,17 @@ export function livingRows(doc: SceneDocument, only = false) {
         const clip = asset && 'model' in asset ? asset.model.clips[r.options.clip ?? 0] : undefined
         const m = r.options
         const row = lane(n.id, n.name, m.retarget?.action ?? clip?.name ?? 'Rest')
+        if (m.retarget) {
+          const linked = doc.nodes.find((o) => o.id === r.mechanismId)?.living
+          for (const w of actionWindows(
+            motionSource(m.retarget),
+            Math.min(duration, 1800),
+            linked?.kind === 'mechanism' ? linked.options : undefined,
+          )) {
+            row.markers.push(...w.events.slice(0, 256 - row.markers.length))
+            row.periods.push(...intervals(w))
+          }
+        }
         if (clip && !m.retarget) {
           const length = ((m.end ?? clip.end) - (m.start ?? clip.start)) / Math.abs(m.speed ?? 1)
           if (Number.isFinite(length) && length > 0) {

@@ -44,8 +44,9 @@ export function references(d: SceneDocument) {
     if (n.parentId) add(from, node(n.parentId), 'child')
     const recipe = n.living
     if (recipe?.kind === 'model') add(from, { kind: 'asset', id: recipe.options.assetId }, 'model')
+    if ((recipe?.kind === 'person' || recipe?.kind === 'model') && recipe.mechanismId)
+      add(from, node(recipe.mechanismId), 'equipment')
     if (recipe?.kind === 'person') {
-      if (recipe.mechanismId) add(from, node(recipe.mechanismId), 'equipment')
       if (recipe.definition)
         for (const peer of characters?.get(recipe.definition) ?? []) {
           if (peer.id !== n.id) add(from, node(peer.id), 'character ' + recipe.definition)

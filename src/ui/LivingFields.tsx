@@ -29,6 +29,7 @@ const JointControls = lazy(() =>
 const RetargetControls = lazy(() =>
   import('../living/people/RetargetControls').then((m) => ({ default: m.RetargetControls })),
 )
+const Contacts = lazy(() => import('../living/people/PeopleControls').then((m) => ({ default: m.Contacts })))
 const PeopleControls = lazy(() =>
   import('../living/people/PeopleControls').then((m) => ({ default: m.PeopleControls })),
 )
@@ -335,7 +336,8 @@ function Witness({ node }: { node: SceneNode }) {
   if (!o) return null
   const pose = o.instance.inspect(time, linkFor(o, s.model.cast)) as {
     measurements?: Record<string, number>
-    contacts?: { joint: string; gap: number; active: boolean; remedy?: string }[]
+    retarget?: { sockets?: { ankle: number }; skipped: string[]; method: string }
+    contacts?: { joint: string; gap: number; angle: number; active: boolean; remedy?: string }[]
   }
   return (
     <div className="lw-readings">
@@ -346,11 +348,28 @@ function Witness({ node }: { node: SceneNode }) {
           <b>{short(v, 1)} mm</b>
         </div>
       ))}
+      {pose.retarget && (
+        <>
+          <small>{pose.retarget.method}</small>
+          {pose.retarget.sockets && (
+            <div>
+              Ankle above sole<b>{short(pose.retarget.sockets.ankle, 2)} mm</b>
+            </div>
+          )}
+          {pose.retarget.skipped.length > 0 && (
+            <small className="warn">Skipped chains · {pose.retarget.skipped.join(', ')}</small>
+          )}
+        </>
+      )}
       {Array.isArray(pose.contacts) &&
         pose.contacts.map((c, i) => (
-          <div key={i} title={c.remedy} data-error={c.active && c.gap > 5}>
+          <div key={i} title={c.remedy} data-error={c.active && (c.gap > 5 || c.angle > 5)}>
             {c.joint}
-            <b>{c.active ? short(c.gap, 2) + ' mm' : 'Free'}</b>
+            <b>
+              {c.active
+                ? short(c.gap, 2) + ' mm' + (pose.retarget ? ' · ' + short(c.angle, 1) + '°' : '')
+                : 'Free'}
+            </b>
           </div>
         ))}
       <details>
@@ -410,6 +429,7 @@ function FollowGround({
   const s = useStudio()
   if (r.kind !== 'animal' && r.kind !== 'herd' && r.kind !== 'person' && r.kind !== 'model') return null
   const terrain = s.doc.nodes.filter((n) => n.living?.kind === 'terrain')
+  if (r.kind === 'model' && r.options.retarget) return null
   const walk = r.kind === 'model' ? r.options.traverse : undefined
   const current =
     r.kind === 'person' ? r.options.ground : r.kind === 'model' ? walk?.terrain : r.options.terrain
@@ -580,7 +600,6 @@ function Performer({
         duration={s.doc.timeline.duration}
         link={o ? linkFor(o, s.model.cast) : undefined}
         weather={weather}
-        onSeek={(t) => s.view.control({ time: t, playing: false })}
         onChange={(options) =>
           s.patch(node.id, { living: { ...recipe, options } as Living }, 'Edit ' + node.name)
         }
@@ -603,6 +622,8 @@ export function LivingFields({ node, recipe: r }: { node: SceneNode; recipe: Liv
     return change({ [k]: v })
   }
   const opt: Record<string, unknown> = { ...r.options }
+  const actor = s.model.cast.get(node.id)
+  const retarget = r.kind === 'model' ? r.options.retarget : undefined
   const model =
     r.kind === 'model' ? s.doc.assets?.filter(isModel).find((a) => a.id === r.options.assetId) : undefined
   if (model)
@@ -625,23 +646,27 @@ export function LivingFields({ node, recipe: r }: { node: SceneNode; recipe: Liv
               <small>
                 {model.name} · {model.model.triangles.toLocaleString()} triangles
               </small>
-              <label className="pair">
-                Clip
-                <select
-                  value={Number(opt.clip ?? (model.model.clips.length ? 0 : -1))}
-                  onChange={(e) => change({ clip: +e.target.value, start: undefined, end: undefined })}
-                >
-                  <option value={-1}>Rest pose</option>
-                  {model.model.clips.map((c, i) => (
-                    <option key={i} value={i}>
-                      {c.name} • {short(c.duration)} s
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {retarget ? (
+                <small>Driven by {humanize(retarget.action)}. Adjust the motion under Retarget motion.</small>
+              ) : (
+                <label className="pair">
+                  Clip
+                  <select
+                    value={Number(opt.clip ?? (model.model.clips.length ? 0 : -1))}
+                    onChange={(e) => change({ clip: +e.target.value, start: undefined, end: undefined })}
+                  >
+                    <option value={-1}>Rest pose</option>
+                    {model.model.clips.map((c, i) => (
+                      <option key={i} value={i}>
+                        {c.name} • {short(c.duration)} s
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </>
           )}
-          {!index && r.kind === 'person' && (
+          {!index && (r.kind === 'person' || (r.kind === 'model' && retarget?.sockets)) && (
             <label className="pair">
               Equipment
               <select
@@ -655,7 +680,7 @@ export function LivingFields({ node, recipe: r }: { node: SceneNode; recipe: Liv
                   .filter((n) => n.living?.kind === 'mechanism')
                   .map((n) => (
                     <option key={n.id} value={n.id}>
-                      {n.name}
+                      {n.name} · {n.living?.kind === 'mechanism' && humanize(n.living.options.kind)}
                     </option>
                   ))}
               </select>
@@ -665,6 +690,7 @@ export function LivingFields({ node, recipe: r }: { node: SceneNode; recipe: Liv
             .filter(
               (k) =>
                 schema[k] &&
+                !(retarget && index === 0) &&
                 !(
                   r.kind === 'mechanism' &&
                   k !== 'kind' &&
@@ -692,13 +718,32 @@ export function LivingFields({ node, recipe: r }: { node: SceneNode; recipe: Liv
           <RetargetControls
             options={r.options}
             joints={model.model.joints}
-            onChange={(options) => s.patch(node.id, { living: { ...r, options } }, 'Retarget ' + node.name)}
+            onChange={(options) =>
+              s.patch(
+                node.id,
+                {
+                  living: {
+                    ...r,
+                    options,
+                    mechanismId: options.retarget?.sockets ? r.mechanismId : undefined,
+                  },
+                },
+                'Retarget ' + node.name,
+              )
+            }
           />
         </Suspense>
       )}
       {r.kind === 'terrain' && (
         <Group title="Local planting" folded>
           <Planting node={node} r={r} />
+        </Group>
+      )}
+      {actor && (r.kind === 'person' || retarget?.sockets) && (
+        <Group title="Contact check" folded>
+          <Suspense fallback={<small>Opening measurements…</small>}>
+            <Contacts doc={s.doc} actor={actor} onSeek={(t) => s.view.control({ time: t, playing: false })} />
+          </Suspense>
         </Group>
       )}
       <FollowGround node={node} r={r} change={change} />

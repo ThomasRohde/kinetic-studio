@@ -1,3 +1,4 @@
+import { retargetSchema } from '../living/people/schema'
 import { stereo, generate, mixdown } from './mix'
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
@@ -108,4 +109,35 @@ test('small contacts recede in wides and keep alignment in a cropped moving-came
       Buffer.from(cropped[ch].buffer).equals(Buffer.from(ref[ch].slice(16 * 48000, 17 * 48000).buffer)),
     ).toBe(true)
   }
+})
+
+test('calibrated model footsteps use the motion heading and a zero blend silences them', () => {
+  const doc = structuredClone(parseDocument(readFileSync('public/examples/operator.kinetic.json', 'utf8')))
+  // Only the action clock is read by the mixer. This synthetic score does not
+  // open a model, allocate any bones or inspect vertex data.
+  const node = doc.nodes.find((n) => n.id === 'lin')!
+  const plan = (heading: number, weight = 1) => {
+    node.living = {
+      kind: 'model',
+      mechanismId: 'wheel',
+      options: {
+        assetId: 'test',
+        retarget: retargetSchema.parse({ action: 'operator', sockets: {}, heading, weight }),
+      },
+    }
+    return planSound(doc, {}, { production: true }).hits.filter((h) => h.strikes[0].sourceId === 'lin')
+  }
+  const a = plan(0),
+    b = plan(90)
+  expect(a.length).toBeGreaterThan(10)
+  expect(b.map((h) => h.time)).toEqual(a.map((h) => h.time))
+  const foot = a.findIndex((h) => h.kind === 'steelStep')
+  expect(foot).toBeGreaterThan(0)
+  expect(b[foot].point[0]).toBeCloseTo(-a[foot].point[1], 5)
+  expect(b[foot].point[1]).toBeCloseTo(a[foot].point[0], 5)
+  const grip = a.findIndex((h) => h.kind === 'grasp')
+  expect(grip).toBeGreaterThan(0)
+  // The target stays on the equipment even when the actor turns.
+  for (let i = 0; i < 3; i++) expect(b[grip].point[i]).toBeCloseTo(a[grip].point[i], 5)
+  expect(plan(0, 0)).toEqual([])
 })

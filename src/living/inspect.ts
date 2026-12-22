@@ -1,12 +1,12 @@
 import * as T from 'three'
 import { z } from 'zod'
-import { evaluate, worldMatrices, type SceneDocument } from '../core'
+import { poseReader } from './poseReader'
 import { invalid } from '../core/errors'
 import { definitions, identityFields } from './characters'
 import { recipes, windAt } from './schema'
 import type { AgentPorts, Result } from '../agent/ports'
 import type { inspection } from '../agent/inspection'
-import { sourceFor, buildOccurrence, disposeOccurrence, type Cast } from './runtime'
+import { sourceFor, buildOccurrence, disposeOccurrence } from './runtime'
 
 type Request = z.output<typeof inspection>
 export async function inspectLiving(ports: AgentPorts, req: Request, signal: AbortSignal): Promise<Result> {
@@ -100,17 +100,7 @@ export async function inspectLiving(ports: AgentPorts, req: Request, signal: Abo
     const recipe = n.living!
     const o = await buildOccurrence(sourceFor(doc, n.id, recipe, pool), signal)
     try {
-      const link = recipe.kind === 'person' ? recipe.mechanismId : undefined
-      const mechanism = link ? doc.nodes.find((x) => x.id === link)?.living : undefined
-      const measure = (t: number) => {
-        const m = worldMatrices(doc, evaluate(doc, t))
-        const matrix = m.get(n.id)!
-        const context =
-          link && mechanism?.kind === 'mechanism'
-            ? { mechanism: mechanism.options, matrix: matrix.clone().invert().multiply(m.get(link)!) }
-            : undefined
-        return o.instance.inspect(t, context)
-      }
+      const measure = poseReader(doc, o)
       const first = measure(start)
       const range = end > start ? await contacts(measure, start, end, hz, signal) : undefined
       const bones: { name: string; parent?: string; semantic?: string }[] = []
@@ -174,7 +164,7 @@ export async function contacts(
       if (!c.active) continue
       active++
       if (c.gap > 5 || c.angle > 5) firstFailure ??= t
-      if (c.gap > worst) {
+      if (active === 1 || c.gap > worst) {
         worst = c.gap
         worstTime = t
         joint = c.joint

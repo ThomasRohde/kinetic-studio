@@ -27,7 +27,7 @@ export const livingSchema = z.discriminatedUnion('kind', [
       .optional(),
   }),
   z.strictObject({ kind: z.literal('mechanism'), options: mechanismSchema }),
-  z.strictObject({ kind: z.literal('model'), options: modelSchema }),
+  z.strictObject({ kind: z.literal('model'), options: modelSchema, mechanismId: link.optional() }),
   z.strictObject({ kind: z.literal('tree'), options: treeSchema }),
   z.strictObject({ kind: z.literal('terrain'), options: terrainSchema }),
   z.strictObject({ kind: z.literal('herd'), options: herdSchema }),

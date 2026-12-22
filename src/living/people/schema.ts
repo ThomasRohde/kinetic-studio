@@ -51,7 +51,17 @@ export const jointNames = [
 ] as const
 export type JointName = (typeof jointNames)[number]
 const assignment = z.strictObject({ semantic: z.enum(jointNames), node: z.int().min(-1).max(4095) })
+const socketMm = z.number().min(-400).max(400)
+export const socketSchema = z.strictObject({
+  // Right palm marker in the neutral, straightened wrist frame in mm.
+  // The left palm reflects its X coordinate. The ankle marker is measured
+  // from the grounded rest pose unless an explicit height is supplied.
+  palm: z.tuple([socketMm, socketMm, socketMm]).default([-38, 0, -95]),
+  ankle: z.number().min(0).max(400).optional(),
+  stance: z.number().min(-1500).max(1500).default(0),
+})
 export const retargetSchema = z.strictObject({
+  sockets: socketSchema.optional(),
   action: action.default('walk'),
   height: z.number().min(1500).max(2080).default(1780),
   weight: mix.default(1),
@@ -252,6 +262,18 @@ export const mechanismSchema = z.strictObject({
   hoistTime: z.number().min(4).max(24).default(14),
   angle: z.number().min(-180).max(180).default(85),
 })
+
+export function motionSource(options: Retarget) {
+  return personSchema.parse({
+    action: options.action,
+    height: options.height,
+    speed: options.speed,
+    offset: options.offset,
+    inPlace: options.inPlace,
+    stance: options.sockets?.stance ?? 0,
+    cloth: 'off',
+  })
+}
 
 export type Person = z.output<typeof personSchema>
 export type PersonInput = z.input<typeof personSchema>

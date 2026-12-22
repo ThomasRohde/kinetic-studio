@@ -623,11 +623,11 @@ export class Studio {
           position: root
             ? [old.position[0] + (old.living?.kind === 'person' ? 950 : 12), old.position[1], old.position[2]]
             : old.position,
-          ...(old.living?.kind === 'person'
+          ...(old.living?.kind === 'person' || old.living?.kind === 'model'
             ? {
                 living: {
                   ...old.living,
-                  definition: undefined,
+                  ...(old.living.kind === 'person' ? { definition: undefined } : {}),
                   mechanismId: old.living.mechanismId
                     ? (ids.get(old.living.mechanismId) ?? old.living.mechanismId)
                     : undefined,

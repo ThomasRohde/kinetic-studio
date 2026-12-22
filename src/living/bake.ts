@@ -98,7 +98,9 @@ export async function bakeLiving(input: ExportScene, h: Hierarchy, level: string
     const samples = grid?.times.length ?? 1
     // Local bone motion belongs below the occurrence origin. Rigid transforms
     // are already authored by the hierarchy; use world matrices only for IK.
-    const linked = sources.some((s) => s.recipe.kind === 'person' && s.recipe.mechanismId)
+    const linked = sources.some(
+      (s) => (s.recipe.kind === 'person' || s.recipe.kind === 'model') && s.recipe.mechanismId,
+    )
     const initial = worldMatrices(doc, frame)
     const follow = linked && !!(doc.motions.length || doc.constraints?.length || doc.physics?.bake)
     // Wind and plant LOD are runtime effects. Arrange the landscape once.
