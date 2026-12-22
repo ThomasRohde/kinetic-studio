@@ -106,19 +106,30 @@ export function clipKnots(
     [lo, looping],
     [hi, looping],
   ])
+  const firstTime = (key: number) => offset + (speed < 0 ? hi - key : key - lo) / rate
   for (const track of clip.tracks) {
     const stepped = track.getInterpolation() === T.InterpolateDiscrete
     for (const key of track.times) {
       if (key < lo || key > hi) continue
+      // Short shots of a long source only consume the keys they can reach.
+      if (!looping || end - start < period) {
+        const base = firstTime(key)
+        if (
+          looping
+            ? Math.ceil((start - base) / period) > Math.floor((end - base) / period)
+            : base < start || base > end
+        )
+          continue
+      }
       source.set(key, stepped || !!source.get(key))
-      if (source.size > limit) tooMany()
+      if (source.size > limit + 2) tooMany()
     }
   }
   let expanded = 0
   for (const [key, step] of source) {
     // Both ends denote the same seam. Emit just the playback start.
     if (looping && key === (speed < 0 ? lo : hi)) continue
-    const base = offset + (speed < 0 ? hi - key : key - lo) / rate
+    const base = firstTime(key)
     const first = looping ? Math.ceil((start - base) / period) : 0
     const last = looping ? Math.floor((end - base) / period) : 0
     if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last - first >= limit) tooMany()

@@ -200,6 +200,406 @@
     "warnings": [],
     "projectBytes": 167106
   },
+  "interchange": {
+    "utc": "2026-12-22",
+    "dimensions": "World mm. Joint orientation in degrees. Time in seconds. Smoothstep transition tested separately.",
+    "seed": 9232,
+    "validator": "gltf-validator 2.0.0-dev.3.10",
+    "instances": 2,
+    "counts": {
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numHints": 0,
+      "numInfos": 18
+    },
+    "fields": ["file", "bytes", "channels", "meshes", "skins", "uv", "textures", "morphs"],
+    "files": [
+      ["AnimatedMorphCube-articulated-120", 16916, 3, 2, 0, 0, 0, 4],
+      ["AnimatedMorphCube-runtime-30", 15112, 3, 2, 0, 0, 0, 4],
+      ["AnimatedMorphCube-static-120", 12252, 0, 2, 0, 0, 0, 4],
+      ["AnisotropyBarnLamp-KTX-articulated-120", 9804636, 1, 6, 0, 2, 4, 0],
+      ["AnisotropyBarnLamp-KTX-static-120", 9803960, 0, 6, 0, 2, 4, 0],
+      ["Fox-articulated-120", 262804, 43, 2, 2, 2, 1, 0],
+      ["Fox-runtime-30", 211244, 43, 2, 2, 2, 1, 0],
+      ["Fox-static-120", 154244, 0, 2, 2, 2, 1, 0],
+      ["RiggedFigure-articulated-120", 159144, 74, 2, 2, 0, 0, 0],
+      ["RiggedFigure-Draco-articulated-120", 160516, 74, 2, 2, 0, 0, 0],
+      ["RiggedFigure-Draco-runtime-30", 98304, 72, 2, 2, 0, 0, 0],
+      ["RiggedFigure-Draco-static-120", 46860, 0, 2, 2, 0, 0, 0],
+      ["RiggedFigure-runtime-30", 96932, 72, 2, 2, 0, 0, 0],
+      ["RiggedFigure-static-120", 45488, 0, 2, 2, 0, 0, 0],
+      ["RobotExpressive-articulated-120", 491584, 39, 38, 8, 0, 0, 12],
+      ["RobotExpressive-runtime-30", 452016, 39, 38, 8, 0, 0, 12],
+      ["RobotExpressive-static-120", 399880, 0, 38, 8, 0, 0, 12],
+      ["Stag-articulated-120", 896744, 227, 12, 10, 0, 0, 0],
+      ["Stag-EXT-articulated-120", 896684, 227, 12, 10, 0, 0, 0],
+      ["Stag-EXT-runtime-30", 640324, 227, 12, 10, 0, 0, 0],
+      ["Stag-EXT-static-120", 359432, 0, 12, 10, 0, 0, 0],
+      ["Stag-KHR-articulated-120", 896684, 227, 12, 10, 0, 0, 0],
+      ["Stag-KHR-runtime-30", 640324, 227, 12, 10, 0, 0, 0],
+      ["Stag-KHR-static-120", 359432, 0, 12, 10, 0, 0, 0],
+      ["Stag-loop-articulated-30", 699284, 229, 12, 10, 0, 0, 0],
+      ["Stag-runtime-30", 640380, 227, 12, 10, 0, 0, 0],
+      ["Stag-static-120", 359492, 0, 12, 10, 0, 0, 0]
+    ],
+    "comparisons": {
+      "keys": {
+        "poses": 1377,
+        "joints": 69370,
+        "vertices": 434352,
+        "weights": 3366,
+        "jointMm": {
+          "value": 0.00094960516,
+          "time": 0.35,
+          "target": "trail/gltf_node_6",
+          "file": "RiggedFigure-Draco-articulated-120"
+        },
+        "angleDeg": {
+          "value": 0.000091906661,
+          "time": 0.983333333333,
+          "target": "trail/gltf_node_16",
+          "file": "RiggedFigure-articulated-120"
+        },
+        "vertexMm": {
+          "value": 0.001467089683,
+          "time": 0.358333333333,
+          "target": "trail/HandL#49",
+          "file": "RobotExpressive-articulated-120"
+        },
+        "morph": {
+          "value": 5.1109e-8,
+          "time": 0.591666666667,
+          "target": "trail/gltf_node_0#1",
+          "file": "AnimatedMorphCube-articulated-120"
+        }
+      },
+      "between": {
+        "poses": 1800,
+        "joints": 95200,
+        "vertices": 579200,
+        "weights": 4400,
+        "jointMm": {
+          "value": 0.00137093355,
+          "time": 0.15064278082,
+          "target": "trail/gltf_node_49",
+          "file": "RobotExpressive-runtime-30"
+        },
+        "angleDeg": {
+          "value": 0.000091541099,
+          "time": 0.97138913488,
+          "target": "trail/gltf_node_16",
+          "file": "RiggedFigure-articulated-120"
+        },
+        "vertexMm": {
+          "value": 0.001810543501,
+          "time": 0.02356038522,
+          "target": "trail/HandL#49",
+          "file": "RobotExpressive-runtime-30"
+        },
+        "morph": {
+          "value": 4.8604e-8,
+          "time": 0.591911018128,
+          "target": "trail/gltf_node_0#1",
+          "file": "AnimatedMorphCube-articulated-120"
+        }
+      },
+      "reimport": {
+        "poses": 3177,
+        "joints": 164570,
+        "vertices": 1013552,
+        "weights": 7766,
+        "jointMm": {
+          "value": 0
+        },
+        "angleDeg": {
+          "value": 0.00000418262,
+          "time": 0.65,
+          "target": "trail/leg_joint_R_5_2",
+          "file": "RiggedFigure-articulated-120"
+        },
+        "vertexMm": {
+          "value": 0
+        },
+        "morph": {
+          "value": 0
+        }
+      },
+      "portable": {
+        "poses": 816,
+        "joints": 44676,
+        "vertices": 266016,
+        "weights": 2244,
+        "jointMm": {
+          "value": 0.001073353709,
+          "time": 0.747582116222,
+          "target": "trail/gltf_node_15",
+          "file": "RiggedFigure-Draco-static-120"
+        },
+        "angleDeg": {
+          "value": 0.000077857416,
+          "time": 0.39342818514,
+          "target": "trail/gltf_node_62",
+          "file": "RobotExpressive-static-120"
+        },
+        "vertexMm": {
+          "value": 0.00176558062,
+          "time": 0.75,
+          "target": "trail/HandL#49",
+          "file": "RobotExpressive-static-120"
+        },
+        "morph": {
+          "value": 4.228e-8,
+          "time": 0.724417345889,
+          "target": "lead/gltf_node_0#0",
+          "file": "AnimatedMorphCube-static-120"
+        }
+      }
+    },
+    "transitions": {
+      "name": "Reversed Walk to repeating Gallop",
+      "seconds": 0.25,
+      "poses": 103,
+      "joints": 38,
+      "localPositionThreshold": 0.0001,
+      "degreesThreshold": 0.01
+    },
+    "notes": [
+      "Each static GLB uses t=0.367. The profile suffix is the configured sample rate, ignored for a static pose.",
+      "Eight compatible GLBs also receive a 0.125–0.875 second version-2 animation sidecar. Portable times are relative to that in point.",
+      "The 18 validator information messages comprise 6 unused tangents on AnimatedMorphCube and 12 source degenerate triangles on RobotExpressive."
+    ]
+  },
+  "blender": {
+    "calibration": {
+      "Gauge": {
+        "blender": "5.3.1",
+        "meshes": 2,
+        "skinned": 1,
+        "joints": 5,
+        "uv": 2,
+        "materials": 6,
+        "images": 0,
+        "shapes": 1,
+        "actions": [[0, 120]],
+        "times": [0, 0.125, 0.25, 0.367, 0.5, 0.75, 1],
+        "bounds": {
+          "near": {
+            "studioMm": {
+              "time": 0,
+              "target": "near-bar",
+              "value": 0
+            },
+            "blenderMm": {
+              "time": 0.367,
+              "target": "near-figure",
+              "value": 0.007967328027
+            },
+            "barHeightMm": 1000,
+            "figureHeightMm": 1780
+          }
+        },
+        "weightError": 1.459e-9,
+        "validation": {
+          "numErrors": 0,
+          "numWarnings": 0,
+          "numHints": 0,
+          "numInfos": 16,
+          "codes": []
+        },
+        "sha256": "8c172df05bcdbff610c8d367b57d84c8a56764bf552c83db2b854d82541001af"
+      },
+      "Gauge-articulated": {
+        "blender": "5.3.1",
+        "meshes": 16,
+        "skinned": 12,
+        "joints": 10,
+        "uv": 16,
+        "materials": 6,
+        "images": 0,
+        "shapes": 12,
+        "actions": [[0, 120]],
+        "times": [0, 0.125, 0.25, 0.367, 0.5, 0.75, 1],
+        "bounds": {
+          "near": {
+            "studioMm": {
+              "time": 0.75,
+              "target": "near-figure",
+              "value": 0.000031056425
+            },
+            "blenderMm": {
+              "time": 0.5,
+              "target": "near-figure",
+              "value": 0.006950178445
+            },
+            "barHeightMm": 1000.000244140625,
+            "figureHeightMm": 1780.00048828125
+          },
+          "far": {
+            "studioMm": {
+              "time": 0.75,
+              "target": "far-figure",
+              "value": 0.000031056444
+            },
+            "blenderMm": {
+              "time": 0.367,
+              "target": "far-figure",
+              "value": 0.091951703027
+            },
+            "barHeightMm": 1000.000221475959,
+            "figureHeightMm": 1780.000404581428
+          }
+        },
+        "weightError": 1.459e-9,
+        "validation": {
+          "numErrors": 0,
+          "numWarnings": 0,
+          "numHints": 0,
+          "numInfos": 16,
+          "codes": []
+        },
+        "sha256": "7aca3b9c77e02e051dace3444fa2bd4592c4bf02c96e96cb881d2de5f92eecc7"
+      },
+      "Gauge-static": {
+        "blender": "5.3.1",
+        "meshes": 16,
+        "skinned": 12,
+        "joints": 10,
+        "uv": 16,
+        "materials": 6,
+        "images": 0,
+        "shapes": 12,
+        "actions": [],
+        "times": [0.367],
+        "bounds": {
+          "near": {
+            "studioMm": {
+              "time": 0.367,
+              "target": "near-figure",
+              "value": 0.00000499594
+            },
+            "blenderMm": {
+              "time": 0.367,
+              "target": "near-figure",
+              "value": 0.006685589746
+            },
+            "barHeightMm": 1000.000244140625,
+            "figureHeightMm": 1780.00048828125
+          },
+          "far": {
+            "studioMm": {
+              "time": 0.367,
+              "target": "far-figure",
+              "value": 0.000004996004
+            },
+            "blenderMm": {
+              "time": 0.367,
+              "target": "far-figure",
+              "value": 0.091951703027
+            },
+            "barHeightMm": 1000.000221475959,
+            "figureHeightMm": 1780.000404581428
+          }
+        },
+        "weightError": 1.459e-9,
+        "validation": {
+          "numErrors": 0,
+          "numWarnings": 0,
+          "numHints": 0,
+          "numInfos": 16,
+          "codes": []
+        },
+        "sha256": "dd5b50dc4508d6683f17dfb215cb2452d51f5611c16511ba90d0fc75996187a2"
+      }
+    },
+    "operator": {
+      "blender": "5.3.1",
+      "meshes": 333,
+      "skinned": 11,
+      "joints": 178,
+      "uv": 161,
+      "materials": 34,
+      "images": 18,
+      "shapes": 6,
+      "actions": [[0, 3840]],
+      "sha256": "0520dcb4f7ccadafc6b206824a6c21fd34c5a2d53f0644407f19678df032c06b",
+      "validation": {
+        "numErrors": 0,
+        "numWarnings": 0,
+        "numHints": 0,
+        "numInfos": 23,
+        "codes": []
+      },
+      "fps": 120,
+      "vertices": 39424,
+      "worst": {
+        "FlexibleGuard": {
+          "time": 23.545739628375,
+          "mm": 0.003909871592,
+          "vertex": 53
+        },
+        "Storm_jacket_and_coveralls": {
+          "time": 0.5,
+          "mm": 0.000855409067,
+          "vertex": 2842
+        },
+        "Work_leather_and_reinforcements": {
+          "time": 24,
+          "mm": 0.00126843749,
+          "vertex": 5655
+        },
+        "Closures_and_hardware": {
+          "time": 0.5,
+          "mm": 0.000864207828,
+          "vertex": 864
+        },
+        "Safety_markings": {
+          "time": 0.5,
+          "mm": 0.000885518317,
+          "vertex": 691
+        },
+        "Skin_and_lips": {
+          "time": 32,
+          "mm": 0.001108956105,
+          "vertex": 11907
+        },
+        "Eyes": {
+          "time": 15.310578711331,
+          "mm": 0.001262603614,
+          "vertex": 1654
+        },
+        "Hair_and_brows": {
+          "time": 30.281279876828,
+          "mm": 0.001163801087,
+          "vertex": 1192
+        },
+        "Hard_hat_and_ear_cups": {
+          "time": 30.281279876828,
+          "mm": 0.001195851267,
+          "vertex": 2429
+        },
+        "Headband": {
+          "time": 12.939463764429,
+          "mm": 0.001076063404,
+          "vertex": 195
+        },
+        "Storm_flap_and_shoulder_tag": {
+          "time": 1.25,
+          "mm": 0.000825788876,
+          "vertex": 39
+        }
+      },
+      "weights": 672,
+      "weightError": 0.00001434606,
+      "randomPoses": 100,
+      "randomSeed": 9232,
+      "durationSeconds": 32,
+      "bytes": 30561284,
+      "renderTime": 12,
+      "image": "docs/images/living-model-operator-blender.png",
+      "fixedTimes": [0, 0.5, 1.25, 4, 8, 12, 16, 20, 24, 28, 30, 32]
+    },
+    "calibrationOffsetMm": [1000000, 321000, 0]
+  },
   "ladder": {
     "started": "2026-12-22T01:29:56.867Z",
     "quick": false,

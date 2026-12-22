@@ -79,7 +79,7 @@ Keep an editable master before baking. For software without a glTF exporter, use
 
 - One preflight gets 30 seconds in a dedicated cancellable worker. Network requests have a 45-second bound. The live catalogue index is at most 256 KiB. The session cache evicts oldest downloads above 24 MiB.
 - At most 32 source files and 32 MiB total original bytes per asset. JSON is capped at 8 MiB. A scan limits structure and depth before parsing. Recursive validation stops at 32 levels or one million values. The dependency table has a separate 32 KiB ceiling. There is no archive expansion, local path probing or arbitrary remote resolution.
-- Only a supplied image or buffer may carry a resource URI. Reject scheme, traversal, backslash, query, fragment and ambiguous relative aliases. Drop custom extras except bounded morph labels. Strip unknown extension payloads. Validate and pack all accepted dependencies before Three receives the normalized GLB. The loading manager only allows internally created blob URLs.
+- Only a supplied image or buffer may carry a resource URI. Reject scheme, traversal, backslash, query, fragment and ambiguous relative aliases. Drop custom extras except bounded morph labels and original node labels. Replace incoming IDs with internal bindings. Strip unknown extension payloads. Validate and pack all accepted dependencies before Three receives the normalized GLB. The loading manager only allows internally created blob URLs.
 - At most 16 scenes, 4,096 nodes and meshes each, 96 hierarchy levels, 512 unique joints, 512 materials, 128 clips, 8,192 animation channels, two million keys and 128 targets per primitive. Four million expanded morph vertices, two million source and instantiated vertices and triangles, and 8,192 mesh primitives and draws bound geometry.
 - Check 16,384 accessors and source views at most, six million entries per accessor and one million strictly increasing sparse indices per sparse accessor. Bound decoded accessor estimates to 128 MiB, sparse lookup tables to 32 MiB, referenced source views to 96 MiB and the packed binary to 32 MiB. Compressed inputs and decoded output are both charged when present in that binary.
 - Up to 64 texture and image entries each. The long edge is at most 4,096 pixels and the total is at most 33,554,432 pixels. Verify KTX2 level ranges and expanded block counts before transcoding. The importer estimates decoded model memory as four bytes per accessor component plus RGBA8 with a 4/3 mip allowance. Per-model cap 256 MiB. All project models together may use at most two million triangles and 384 MiB estimated. All stored project media share a 48 MiB ceiling.
@@ -89,6 +89,71 @@ Keep an editable master before baking. For software without a glTF exporter, use
 The dependency set stays on the project’s pinned [Three.js r187](https://github.com/mrdoob/three.js/tree/r187/examples/jsm) build. Its GLTFLoader, SkeletonUtils, AnimationMixer and texture support handle validated ordinary scenes. Isolated clones share immutable source geometry yet maintain distinct bone poses, mutable material overrides and render-context ownership. The shader and loader conventions can change on upgrade. Re-test exported files, hashes, local WASM size checks, wrapper changes, colour channels and worker bundles together.
 
 The [decoder notices](../public/living/DECODER-NOTICES.txt) include meshoptimizer’s MIT licence, Apache 2.0 for [Draco](https://github.com/google/draco/blob/main/LICENSE) and [Basis Universal](https://github.com/BinomialLLC/basis_universal/blob/master/LICENSE), the [Basis notice](https://github.com/BinomialLLC/basis_universal/blob/master/NOTICE) and the bundled Zstandard BSD notice. Draco and Basis fetch only locally built 192,420-byte and 527,333-byte WASM files on demand. The original binaries stay unchanged. Static Emscripten wrappers are adapted to an ES module in memory with a browser branch and 128 MiB heap-growth ceiling per decoder. This requires WebAssembly and browser permission for local blob modules. Import uncompressed files in stricter environments. Imported data cannot provide the decoder script or URL. Keep all dependency notices with redistributions.
+
+### Export and downstream checks
+
+The [interchange tests](../src/living/assets/export.test.ts) drive the same `runExport` entry point as the editor. Each case places two differently rotated copies under a moving parent with an offset pivot. One copy runs forward, the other in reverse with a 1/12-second phase offset and a colour override. The second origin is about 61 m from zero. The test captures a static pose at 0.367 seconds, then independently binds a 0.125–0.875 second motion file to that GLB through the standalone runtime. It also checks a one-second articulated GLB in a fresh Three.js GLTFLoader and AnimationMixer, without Studio controls or decoder extensions.
+
+The [probe code](../src/living/assets/export-probes.test-support.ts) compares source occurrence, loaded GLB and a second Studio import. It checks topology, normal directions, tangent handedness, UVs, colours, active joint indices, weights, inverse binds, shape labels, material channels, sampler settings and decoded PNG pixel hashes where available. Positions are in world millimetres. Measure every unique joint, each morph weight and up to 32 evenly spaced vertex indices per primitive after skinning and morphs. The timing sweep includes each regular sample, endpoints and 100 nonsequential pseudorandom seeks with seed `0x2410`. A separate two-millisecond STEP pulse between frames catches missed discrete keys. Report interpolation error separately from re-import drift.
+
+When delivering animation, the sampler adds source keys and loop seams to the regular frame grid. Playback direction, clip trim, offset and rate apply before sampling. The nearest float32 neighbours of discontinuities represent the jump on linear players. CUBICSPLINE remains a sampled approximation. Very short transitions can still be limited by float32 resolution. More than 36,001 rig times stop the export. Use a shorter interval or lower rate. A standalone GLB contains the chosen pose or take. Retain the editable project for other source clips, original compressed files and unverified rights declarations. Opening an exported GLB as a new model requires a fresh rights review.
+
+For the full local run, prepare the external sample set above and use the repository's existing [Khronos validator workflow](../scripts/interchange-validate.mjs) with `gltf-validator` 2.0.0-dev.3.10. The optional report directory receives raw GLBs and per-output measurements. Keep it private. The source Stag is recompressed in memory for both meshopt variants.
+
+```powershell
+$env:KINETIC_MODEL_CORPUS = '../corpus'
+$env:KINETIC_GLTF_VALIDATOR = '.test/p23/interchange/validator/node_modules/gltf-validator'
+$env:KINETIC_EXPORT_AUDIT_OUTPUT = '../model-review/interop'
+npm test -- src/living/assets/export.test.ts
+```
+
+### Imported rig results
+
+The 22 December 2026 run generated **27 independently loaded GLBs**. The set includes Quaternius Stag, Khronos Fox and RiggedFigure, RobotExpressive, AnimatedMorphCube, a second RiggedFigure from Draco, two meshopt encodings of Stag, the KTX2 lamp with a moving parent and a looping Gallop. These measurements compare an imported actor to the corresponding exported animation. They exclude semantic retargeting. The [measurement file](evidence/import-results.json) records per-output sizes, draw and skin counts, worst offending mesh or joint and time.
+
+| Comparison                                  | Pose evaluations | Worst joint position | Worst joint angle | Worst sampled vertex |
+| ------------------------------------------- | ---------------: | -------------------: | ----------------: | -------------------: |
+| Static and regular frame times              |            1,377 |          0.000950 mm |         0.000092° |          0.001468 mm |
+| Random times between frames                 |            1,800 |          0.001371 mm |         0.000092° |          0.001811 mm |
+| Fresh Studio import against ordinary loader |            3,177 |                 0 mm |         0.000005° |                 0 mm |
+| Eight trimmed sidecars on static GLBs       |              816 |          0.001074 mm |         0.000078° |          0.001766 mm |
+
+Largest off-grid position differences occurred on the reversed RobotExpressive at 30 Hz, with the largest sampled vertex discrepancy on left hand vertex 49. The largest angular difference came from RiggedFigure. The maximum absolute shape weight difference stayed below 0.000000052. In a separate transition test the standalone runtime blended Walk into a looping Gallop over 0.25 seconds. At 103 nonsequential samples, 38 local joints matched a direct source blend within 0.0001 source units and 0.01°. The test also checks that the clip carries attribution and that an unknown source cannot be delivered by either output path.
+
+Khronos Validator 2.0.0-dev.3.10 returned zero errors and zero warnings. Six information messages concern tangents on untextured AnimatedMorphCube surfaces. Twelve identify degenerate source triangles on RobotExpressive. The exporter retained the source topology. A skinned mesh with several material regions can return as separate mesh objects sharing joints. Match by skin and source ID when inspecting these objects. Original joint labels survive an import even when the file needs unique names for motion bindings.
+
+### Reproduce a Blender round trip
+
+Use the [Blender Python module](https://pypi.org/project/bpy/) in a separate environment. The [calibration script](../src/living/assets/blender-check.py) creates an original jointed figure, a one-metre bar and a mouth blend shape. This is a geometry and timing fixture. The production operator is checked independently. The [reference loader](../src/living/assets/blender-probes.test-support.ts) opens the files in Three.js, applies the glTF Y-up to Studio Z-up conversion and records the selected world points. The final Python pass opens the GLBs in a fresh Blender scene, evaluates its dependency graph and compares measurements. The private output folder must stay outside the repository.
+
+In Blender 5.3.1, triangulate before tangent generation and choose **Scene** animation with **Split by Object** off. Otherwise the armature and expression can land in two clips. Parent the mesh to the armature and use an Armature modifier. For this single-root fixture, turn on **Remove Armature Object** to keep the exported skin at scene level. This resolved the validator's non-root skinned mesh warning during rehearsal. The fixture uses 24 fps and a full 0–24 frame interval. It exports UVs, tangents, morphs, skinning, material regions and animation.
+
+In Studio, leave scale at one, disable automatic grounding and keep the original origin. The test places a second copy 1,000 m east and 321 m north. It exports the current pose at 0.367 seconds and a one-second animated take at 120 Hz. Set the destination scene's frame rate before import. Watch for bone display helpers when measuring a whole scene.
+
+Run these commands from the checkout with the validator variable set as above. Use a fresh output directory and keep it through all three stages. The optional operator check accepts an animated production GLB with embedded PNGs. Its input digest must agree with the Three.js pass before Blender will compare it.
+
+```powershell
+$env:KINETIC_BLENDER_AUDIT = '../model-review/interop'
+$env:KINETIC_OPERATOR_GLB = '../review/models/operator-take-120.glb'
+py -3.13 -I -m pip install --only-binary=:all: --target ../corpus/bpy bpy==5.3.1
+$script = 'src/living/assets/blender-check.py'
+py -3.13 -I -B $script make $env:KINETIC_BLENDER_AUDIT --modules ../corpus/bpy --render
+npm test -- src/living/assets/export.test.ts -t Blender
+py -3.13 -I -B $script check $env:KINETIC_BLENDER_AUDIT --modules ../corpus/bpy --render
+py -3.13 -I -B $script operator $env:KINETIC_BLENDER_AUDIT --modules ../corpus/bpy --operator $env:KINETIC_OPERATOR_GLB --fps 120 --render
+```
+
+Omit the operator variable and last command to run only the diagnostic fixture. The Python check uses Blender's importer and Cycles CPU renderer. It does not exercise the desktop file chooser. The Node test uses real PNG pixels in a lossless canvas adapter. It does not measure browser-specific colour conversion or image resizing.
+
+### Blender results
+
+Blender 5.3.1 on Windows loaded both returned files. At seven animated times, including the raised arm and the 0.367-second off-grid pose, the largest difference in a measured bounding plane was 0.006951 mm near the origin and 0.091952 mm at the distant placement. The static export followed the same limits. The returning bar measured 1,000.00024 mm near the origin and the figure measured 1,780.00049 mm. Six materials and UVs survived. The mouth weight differed by less than 0.00000000146. A visual comparison of the authored and returned half-second renders showed the same arm direction, mouth opening, clothing colours and stripe placement.
+
+The 32-second operator take was also loaded directly from the 30,561,284-byte 120 Hz production GLB. The [report](evidence/import-results.json) records its SHA-256 digest and each part's worst case. Across 12 fixed times and 100 pseudorandom seeks, 39,424 points from all 11 skinned parts differed from the independent Three.js result by at most **0.003910 mm**. The largest difference was on the flexible guard at 23.546 seconds. The 672 facial-weight comparisons differed by at most 0.00001435. The import contained 333 mesh objects, 178 bones, 34 materials, 18 images and a 0–3,840 frame action. This checks indexed vertices used by triangles. Blender may omit unreferenced vertices, so both sides use the sorted list of referenced indices.
+
+![Operator in an orange work jacket at a valve, rendered by Blender from the exported GLB](images/living-model-operator-blender.png)
+
+The 12-second rendering uses the imported camera and Blender Cycles with three test lights, eight CPU samples and denoising. Lighting and tone mapping differ from Studio. The calibration input and both calibration outputs passed validation with unused-tangent and unused-object information only. The operator passed with 23 unused-object information messages. No tested export produced a validator warning or error. These tests cover the named Blender version and the supplied clips. They do not establish parity for other importers, all cubic curves or untested material extensions.
 
 ### Contact rehearsal on the imported Stag
 

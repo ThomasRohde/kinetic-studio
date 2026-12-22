@@ -26,10 +26,10 @@ const corpus = process.env.KINETIC_MODEL_CORPUS
 const output = process.env.KINETIC_EXPORT_AUDIT_OUTPUT
 const validator = process.env.KINETIC_GLTF_VALIDATOR
 if (process.env.KINETIC_BLENDER_AUDIT) {
-  it('passes the Blender calibration and operator files to a fresh independent glTF loader',async()=>{
-    const {blenderAudit}=await import('./blender-probes.test-support')
-    await blenderAudit(process.env.KINETIC_BLENDER_AUDIT!,process.env.KINETIC_OPERATOR_GLB,externalCheck)
-  },90000)
+  it('passes the Blender calibration and operator files to a fresh independent glTF loader', async () => {
+    const { blenderAudit } = await import('./blender-probes.test-support')
+    await blenderAudit(process.env.KINETIC_BLENDER_AUDIT!, process.env.KINETIC_OPERATOR_GLB, externalCheck)
+  }, 90000)
 }
 const pose = 0.367
 const ids = ['lead', 'trail']
@@ -326,6 +326,10 @@ async function exercise(sample: Sample, profile: 'static' | 'articulated' | 'run
       expect(out.ext).toBe('kinetic.clip.json')
       const file = await readMotion(out.blob)
       expect(file.version).toBe(2)
+      expect(file.kineticLiving).toMatchObject({
+        credits: expect.stringContaining(asset.sources[0].creator),
+        provenance: { delivery: 'animation', assets: [{ hash: asset.hash }] },
+      })
       expect(file.timing.sourceStart).toBe(0.125)
       expect(file.timing.duration).toBe(0.75)
       expect(file.deformation?.curves.length).toBeGreaterThan(0)
@@ -392,7 +396,7 @@ for (const sample of samples) {
     continue
   for (const profile of ['static', 'articulated'] as const) {
     it(
-      'round-trips two ' + sample.name + ' occurrences through a ' + profile + ' GLB',
+      'round-trips two ' + sample.name + ' occurrences through the ' + profile + ' GLB profile',
       async () => {
         await exercise(sample, profile, 120)
       },
@@ -412,6 +416,61 @@ if (output)
   it('checks a repeating Gallop against the source in both directions', async () => {
     await exercise({ ...stag, clip: 3, loop: true }, 'articulated', 30)
   }, 90000)
+
+it('blends an imported Walk into a separate reversed Gallop with matching local joint poses', async () => {
+  const pool = new AssetPool(),
+    asset = await register(pool, stag)
+  const walk = fixture(asset, pool, stag)
+  const run = fixture(asset, pool, { ...stag, clip: 3, loop: true })
+  const signal = new AbortController().signal
+  const base = await runExport(
+    { ...walk, options: settings(walk.doc, { profile: 'articulated' }), time: pose },
+    signal,
+  )
+  const sidecar = await runExport(
+    { ...run, options: settings(run.doc, { profile: 'clip' }), time: pose },
+    signal,
+  )
+  const rig = indexAsset(await new GLTFLoader().parseAsync(await base.blob.arrayBuffer(), ''))
+  const player = new Player(rig)
+  const left = await makeModel(walk.choices[1], pool, asset)
+  const right = await makeModel(run.choices[1], pool, asset)
+  function skin(root: T.Object3D, id?: string) {
+    const first = meshes(root).find(
+      (m) => m instanceof T.SkinnedMesh && (!id || m.userData.sourceRanges[0][0] === id),
+    )
+    return (first as T.SkinnedMesh).skeleton.bones
+  }
+  try {
+    const a = skin(left.root),
+      b = skin(right.root),
+      mixed = skin(rig.asset.scene, 'trail')
+    expect(mixed).toHaveLength(38)
+    player.seek(0.35)
+    player.blend(bindMotion(rig, await readMotion(sidecar.blob)), 0.25)
+    let position = 0,
+      angle = 0
+    for (const t of [0, ...randomTimes().map((v) => v * 0.25), 0.25, 0.4]) {
+      left.seek(0.35 + t)
+      right.seek(t)
+      player.seek(t)
+      const alpha = T.MathUtils.smoothstep(t, 0, 0.25)
+      for (const [i, joint] of mixed.entries()) {
+        const p = a[i].position.clone().lerp(b[i].position, alpha)
+        const q = a[i].quaternion.clone().normalize().slerp(b[i].quaternion.clone().normalize(), alpha)
+        position = Math.max(position, p.distanceTo(joint.position))
+        angle = Math.max(angle, T.MathUtils.radToDeg(q.angleTo(joint.quaternion.clone().normalize())))
+      }
+    }
+    expect(position).toBeLessThan(1e-4)
+    expect(angle).toBeLessThan(0.01)
+  } finally {
+    player.dispose()
+    release(rig.asset.scene)
+    left.dispose()
+    right.dispose()
+  }
+}, 30000)
 
 it('blocks unresolved rights before writing game or animation bytes', async () => {
   const pool = new AssetPool(),
@@ -505,4 +564,14 @@ it('projects source knots through trim, offset, speed, loop, reverse and absolut
   })
   expect(clipKnots({ ...options, speed: 0 }, span, clip, 1)).toEqual({ times: [], steps: [] })
   expect(() => clipKnots({ ...options, end: 2.000001 }, span, clip, 1)).toThrow(/source events/)
+  const long = new T.AnimationClip('Long', 40000, [
+    new T.NumberKeyframeTrack(
+      'A.value',
+      Float32Array.from({ length: 40000 }, (_, i) => i),
+      new Float32Array(40000),
+    ),
+  ])
+  expect(
+    clipKnots({ assetId: 'asset', loop: false }, { start: 0, end: 40000 }, long, 601, 600).times,
+  ).toEqual([600, 601])
 })
