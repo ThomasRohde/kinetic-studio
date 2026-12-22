@@ -1,0 +1,16 @@
+.lw-brush{display:flex;flex-direction:column;gap:8px;min-width:0;container-type:inline-size}
+.lw-brush-bar,.lw-brush-status{display:flex;align-items:center;justify-content:space-between;gap:3px}
+.lw-brush-bar>div{flex:1}
+.lw-brush canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;background:#18252b;border-radius:var(--radius)}
+.lw-brush canvas:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+.lw-brush small{font-size:11px;color:var(--mid);line-height:1.45}
+.lw-brush-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.lw-brush button{padding-inline:6px;min-height:30px}
+.lw-brush-bar button{min-width:28px}
+.lw-brush .pair{display:grid;grid-template-columns:31% minmax(0,1fr);gap:5px}
+.lw-brush .pair>:is(select,input,.number){width:100%}
+.lw-brush-status{font-size:11px;color:#ffce94;flex-wrap:wrap}
+.lw-brush-status span{color:var(--mid)}
+.lw-brush [role=alert]{color:var(--danger)}
+@container(max-width:236px){.lw-brush-grid:has(button){grid-template-columns:1fr}.lw-brush-bar{flex-wrap:wrap}.lw-brush button{font-size:11px;white-space:normal}}
+@media(pointer:coarse){.lw-brush button{min-height:38px}.lw-brush-bar button{min-width:34px}}

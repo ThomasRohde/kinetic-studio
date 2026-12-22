@@ -1,0 +1,247 @@
+import { useMemo, useRef, useState, useEffect, type PointerEvent } from 'react'
+import { NumberField } from '../../ui/controls'
+import { GroundField } from './ground'
+import { prepareTerrain } from './prepareTerrain'
+import { lockSpecimen, type Layer } from './scatter'
+import { recordAt } from './terrainData'
+import { cartography, home, mapWidth, mapHeight, masks, nearest, paintBase, paintZone, preview, recordIndex, type Zone } from './map'
+import type { Terrain, V2, Species } from './schema'
+import { clamp, DEG, TAU } from './mesh'
+import './brush.css'
+
+type Props={
+  terrain:Terrain
+  onChange:(options:Terrain)=>unknown
+  onPromote?:(id:string)=>unknown
+}
+const species:Species[]=['birch','pine','oak','shrub','rock','grass']
+const noRecords = new Float64Array()
+export function TerrainBrush({terrain:o,onChange,onPromote}:Props) {
+  const map=useRef<HTMLCanvasElement>(null)
+  const [records,save]=useState<{terrain:Terrain,rows:Float64Array}>()
+  const [error,fail]=useState('')
+  const [mode,choose]=useState<'clear'|'move'>('clear')
+  const [layer,setLayer]=useState<Zone['layer']>('all')
+  const [radius,setRadius]=useState(()=>Math.round(Math.min(o.width,o.depth)*.04))
+  const [path,draw]=useState<V2[]>([[0,0]])
+  const [id,pick]=useState('tree-0')
+  const [view,setView]=useState(home)
+  const [busy,setBusy]=useState(false)
+  const [tune,setTune]=useState<{angle?:number,scale?:number,species?:Species}>({})
+  const moving=mode==='move'
+  const drag=useRef(false)
+  const restore=useRef<string | null>(null)
+  const cursor=path[path.length-1]
+  const rows=records?.terrain===o?records.rows:noRecords
+  const ready=!!records&&records.terrain===o
+  useEffect(()=>{
+    const abort=new AbortController()
+    fail('')
+    prepareTerrain(o,abort.signal,true).then(rows=>{
+      if(!abort.signal.aborted)save({terrain:o,rows})
+    }).catch(e=>{if(!abort.signal.aborted)fail(e instanceof Error?e.message:String(e))})
+    return ()=>abort.abort()
+  },[o])
+  const field=useMemo(()=>new GroundField(o),[o])
+  const proj=useMemo(()=>cartography(o,view),[o,view])
+  const bg=useMemo(()=>paintBase(field,o,rows,proj),[field,o,rows,proj])
+  const selected=useMemo(()=>{
+    const index=recordIndex(rows,id)
+    return index<0?undefined:recordAt(rows,index,field)
+  },[rows,id,field])
+  useEffect(()=>{
+    if(restore.current&&selected?.id===restore.current&&ready&&!selected.locked) {
+      draw([[selected.x,selected.y]])
+      restore.current=null
+    }
+  },[selected,ready])
+  const zones=useMemo(()=>moving?[]:masks(path,radius,layer),[moving,path,radius,layer])
+  const affected=useMemo(()=>preview(rows,zones),[rows,zones])
+  const allowance=64-o.exclusions.length
+  const dirty=selected&&(selected.x!==cursor[0]||selected.y!==cursor[1]||Object.keys(tune).length>0)
+  const zoneFull=!moving&&zones.length>allowance
+  const full=moving&&o.overrides.length>=512&&!o.overrides.some(p=>p.id===id)
+  const disabled=!ready||busy||zoneFull||full||(moving?!selected||(!dirty&&selected.locked):!affected.cleared)
+  const nudge=Math.max(1,Math.round(3/proj.scale))
+
+  useEffect(()=>{
+    const ctx=map.current?.getContext('2d')
+    if(!ctx)return
+    ctx.drawImage(bg,0,0)
+    const a=proj.x(cursor[0]),b=proj.y(cursor[1])
+    const ring=(x:number,y:number,r:number,ink:string)=>{
+      ctx.beginPath()
+      ctx.arc(x,y,r,0,TAU)
+      ctx.strokeStyle=ink
+      ctx.lineWidth=3
+      ctx.stroke()
+    }
+    if(moving&&selected) {
+      const x=proj.x(selected.x),y=proj.y(selected.y)
+      ctx.beginPath()
+      ctx.moveTo(x,y)
+      ctx.lineTo(a,b)
+      ctx.strokeStyle='#e2f6ec'
+      ctx.lineWidth=2
+      ctx.setLineDash([6,5])
+      ctx.stroke()
+      ctx.setLineDash([])
+      ring(x,y,9,'#f1f8f2')
+    }
+    if(!moving)for(const z of zones)paintZone(ctx,proj,z,'#ffb98972')
+    const r=moving?14:Math.max(3,radius*proj.scale)
+    ring(a,b,r+2,'#0c1826b0')
+    ring(a,b,r,moving?'#88ffe3':'#ffce94')
+    ring(a,b,3,'#ffffff')
+  },[bg,proj,moving,selected,cursor,radius,zones])
+
+  function locate(e:PointerEvent<HTMLCanvasElement>) {
+    const rect=e.currentTarget.getBoundingClientRect()
+    return proj.world((e.clientX-rect.left)*mapWidth/rect.width,(e.clientY-rect.top)*mapHeight/rect.height)
+  }
+  function select(index:number) {
+    if(index<0){pick('');return}
+    const s=recordAt(rows,index,field)
+    pick(s.id)
+    draw([[s.x,s.y]])
+    setTune({})
+  }
+  function changeMode(next:'move'|'clear') {
+    choose(next)
+    if(next==='move'){
+      setLayer('tree')
+      select(nearest(rows,cursor,'tree'))
+    } else {
+      setLayer('all')
+      draw([cursor])
+    }
+  }
+  function zoom(step:number) {
+    const next=clamp(view.zoom*step,1,16)
+    setView(next===1?home:{center:cursor,zoom:next})
+  }
+  function move(e:PointerEvent<HTMLCanvasElement>) {
+    if(!drag.current||!e.currentTarget.hasPointerCapture(e.pointerId))return
+    const p=locate(e)
+    if(moving){draw([p]);return}
+    draw(existing=>{
+      const a=existing[existing.length-1]
+      if(Math.hypot(p[0]-a[0],p[1]-a[1])<Math.max(radius*.5,4/proj.scale))return existing
+      return existing.length>allowance?existing:[...existing,p]
+    })
+  }
+  async function submit(next:Terrain) {
+    if(busy)return
+    setBusy(true)
+    fail('')
+    try {
+      const result=await onChange(next)
+      if(result!==false){setTune({});draw([cursor])}
+    }catch(e){fail(e instanceof Error?e.message:String(e))}
+    finally{setBusy(false)}
+  }
+  function apply() {
+    if(disabled)return
+    if(!moving)return submit({...o,exclusions:[...o.exclusions,...zones]})
+    if(!selected)return
+    const edit=lockSpecimen({...selected,...tune,x:cursor[0],y:cursor[1]})
+    return submit({...o,overrides:[...o.overrides.filter(v=>v.id!==id),edit]})
+  }
+  function reset(){
+    if(moving&&selected){draw([[selected.x,selected.y]]);setTune({})}
+    else draw([[0,0]])
+    setView(home)
+  }
+  return <div className="lw-brush">
+    <div className="lw-brush-bar">
+      <button disabled={!ready} aria-pressed={!moving} onClick={()=>changeMode('clear')}>Clear</button>
+      <button disabled={!ready} aria-pressed={moving} onClick={()=>changeMode('move')}>Adjust</button>
+      <div/>
+      <button aria-label="Zoom out on terrain" onClick={()=>zoom(.5)} disabled={view.zoom===1}>−</button>
+      <button aria-label="Fit entire terrain" onClick={()=>setView(home)}>{view.zoom}×</button>
+      <button aria-label="Zoom in on terrain" onClick={()=>zoom(2)} disabled={view.zoom===16}>+</button>
+    </div>
+    <canvas ref={map} width={mapWidth} height={mapHeight} tabIndex={0} role="group"
+      aria-label="Terrain brush. Arrows move, Shift moves faster, plus and minus zoom, Enter applies, Escape resets."
+      aria-busy={!ready} onPointerDown={e=>{
+        if(!ready||busy||e.button!==0)return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        e.currentTarget.focus({preventScroll:true})
+        const p=locate(e)
+        if(moving)select(nearest(rows,p,layer==='all'?'tree':layer))
+        else draw([p])
+        drag.current=true
+      }} onPointerMove={move} onLostPointerCapture={()=>{drag.current=false}}
+      onKeyDown={e=>{
+        const axes:Record<string,V2>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}
+        const vector=axes[e.key]
+        if(vector) {
+          const step=nudge*(e.shiftKey?10:1)
+          draw([[clamp(cursor[0]+step*vector[0],-o.width/2,o.width/2),
+            clamp(cursor[1]+step*vector[1],-o.depth/2,o.depth/2)]])
+        } else if(e.key==='+'||e.key==='=')zoom(2)
+        else if(e.key==='-')zoom(.5)
+        else if(e.key==='Home')setView(home)
+        else if(e.key==='Escape')reset()
+        else if(e.key==='Enter')apply()
+        else return
+        e.preventDefault()
+        e.stopPropagation()
+      }}/>
+    <small>{!ready?'Reading terrain…':moving?'Drag a plant or type an ID. Arrows nudge the target.':'Click for a circle or drag a path. Zoom around the marker.'}</small>
+    <div className="lw-brush-grid">
+      <NumberField label="Brush X in millimetres" value={cursor[0]} min={-o.width/2} max={o.width/2}
+        prefix="X" commit={x=>draw([[x,cursor[1]]])}/>
+      <NumberField label="Brush Y in millimetres" value={cursor[1]} min={-o.depth/2} max={o.depth/2}
+        prefix="Y" commit={y=>draw([[cursor[0],y]])}/>
+    </div>
+    <label className="pair">Layer<select aria-label="Planting layer" value={layer} onChange={event=>{
+      const choice=event.target.value as Zone['layer']
+      setLayer(choice)
+      if(moving)select(nearest(rows,cursor,choice as Layer))
+    }}>
+      {!moving&&<option value="all">All plants and rocks</option>}
+      <option value="tree">Trees</option><option value="rock">Rocks</option><option value="cover">Ground cover</option>
+    </select></label>
+    {moving?<><label className="pair">Plant ID<input type="text" value={id} onChange={e=>{
+      const value=e.target.value.trim()
+      const index=recordIndex(rows,value)
+      if(index<0)pick(value)
+      else {
+        const s=recordAt(rows,index,field)
+        setLayer(s.layer);select(index)
+        if(view.zoom>1)setView({center:[s.x,s.y],zoom:view.zoom})
+      }
+    }}/></label>
+    {selected&&<>
+      <label className="pair">Species<select aria-label="Plant species" value={tune.species??selected.species}
+        onChange={e=>setTune({...tune,species:e.target.value as Species})}>
+        {species.map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}
+      </select></label>
+      <div className="lw-brush-grid">
+        <NumberField label="Scale of selected plant" value={tune.scale??selected.scale} min={.01} max={16}
+          step={.05} suffix="×" commit={scale=>setTune({...tune,scale})}/>
+        <NumberField label="Heading of selected plant" value={(tune.angle??selected.angle)/DEG} min={-360}
+          max={360} suffix="°" commit={angle=>setTune({...tune,angle:angle*DEG})}/>
+      </div>
+    </>}</>:<label className="pair">Radius<NumberField label="Clearing radius" value={radius} min={1}
+      max={Math.max(o.width,o.depth)} step={100} suffix="mm" commit={setRadius}/></label>}
+    <div className="lw-brush-status" aria-live="polite">
+      {zoneFull?'Remove a mask before clearing more.':full?'Remove an override before pinning another.':
+      moving?(selected?(dirty?'Previewing change':selected.locked?'Pinned':'Generated'):'Choose a visible ID.'):
+      affected.cleared.toLocaleString()+' to clear'+(affected.locked?' · '+affected.locked+' pinned':'')}
+      <span>{Math.round(field.sample(...cursor))} mm high</span>
+    </div>
+    <div className="lw-brush-grid">
+      <button className="primary" disabled={disabled} onClick={apply}>{busy?'Applying…':moving?'Pin plant':'Apply clearing'}</button>
+      <button className="secondary" onClick={reset}>Reset preview</button>
+    </div>
+    {moving&&onPromote&&<button className="secondary" disabled={!selected||!!dirty||busy}
+      onClick={()=>onPromote(id)}>Promote to editable object</button>}
+    {moving&&o.overrides.some(v=>v.id===id)&&<button disabled={busy} onClick={()=>{restore.current=id;submit({...o,overrides:o.overrides.filter(v=>v.id!==id)})}}>
+      Restore generated plant</button>}
+    {!moving&&o.exclusions.length>0&&<button disabled={busy}
+      onClick={()=>submit({...o,exclusions:o.exclusions.slice(0,-1)})}>Remove last mask · {o.exclusions.length}/64</button>}
+    {error&&<small role="alert">{error}</small>}
+  </div>
+}
