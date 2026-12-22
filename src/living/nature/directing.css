@@ -1,0 +1,84 @@
+.lw-dir {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.lw-dir svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  background: #18252b;
+  stroke: none;
+}
+.lw-dir .lw-dir-path {
+  touch-action: none;
+  cursor: grab;
+}
+.lw-dir .lw-dir-path:active {
+  cursor: grabbing;
+}
+.lw-dir small {
+  font-size: 11px;
+  color: var(--mid);
+  line-height: 1.45;
+}
+.lw-dir [role='alert'] {
+  color: var(--danger);
+}
+.lw-dir-picker,
+.lw-dir-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+}
+.lw-dir-picker {
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+}
+.lw-dir button,
+.lw-dir-swatch button {
+  min-height: 30px;
+  padding: 3px 5px;
+}
+.lw-dir-reading,
+.lw-dir-swatch,
+.lw-dir-swatch label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lw-dir-reading {
+  font-size: 11px;
+  color: var(--mid);
+  flex-wrap: wrap;
+}
+.lw-dir-reading strong {
+  font-weight: 550;
+  color: #ffcd85;
+}
+.lw-dir-swatch label {
+  flex: 1;
+}
+.lw-dir-swatch input[type='color'] {
+  width: 45%;
+  height: 28px;
+}
+@container (max-width:220px) {
+  .lw-dir-row:has(button) {
+    grid-template-columns: 1fr;
+  }
+}
+@media (pointer: coarse) {
+  .lw-dir button,
+  .lw-dir-swatch button,
+  .lw-dir-picker select {
+    min-height: 38px;
+  }
+  .lw-dir-picker {
+    grid-template-columns: 38px minmax(0, 1fr) 38px;
+  }
+}

@@ -1,1 +1,1 @@
-export {attachLivingWind,bindCanopy,type WindClimate} from '../../../runtime/livingWind'
+export { attachLivingWind, bindCanopy, type WindClimate } from '../../../runtime/livingWind'
