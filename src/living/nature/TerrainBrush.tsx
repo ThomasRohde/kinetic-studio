@@ -3,7 +3,7 @@ import { NumberField } from '../../ui/controls'
 import { GroundField } from './ground'
 import { prepareTerrain } from './prepareTerrain'
 import { lockSpecimen, type Layer } from './scatter'
-import { recordAt } from './terrainData'
+import { recordAt, replant } from './terrainData'
 import {
   cartography,
   home,
@@ -442,6 +442,21 @@ export function TerrainBrush({ terrain: o, onChange, onPromote }: Props) {
           Reset preview
         </button>
       </div>
+      {mode === 'clear' && (
+        <button
+          className="secondary"
+          disabled={!ready || busy || !affected.cleared}
+          onClick={() => {
+            try {
+              void submit(replant(o, rows, zones))
+            } catch (e) {
+              fail(e instanceof Error ? e.message : String(e))
+            }
+          }}
+        >
+          Replant patch
+        </button>
+      )}
       {moving && onPromote && (
         <button className="secondary" disabled={!selected || !!dirty || busy} onClick={() => onPromote(id)}>
           Promote to editable object

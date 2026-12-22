@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { terrainSchema } from './schema'
 import { GroundField } from './ground'
 import { scatter, lockSpecimen, promoteSpecimen } from './scatter'
-import { generateTerrain, mapRecords, recordAt, recordSize, transfers } from './terrainData'
+import { generateTerrain, mapRecords, recordAt, recordSize, transfers, replant } from './terrainData'
 import { makeTerrain, makeTerrainAsync } from './woodland'
 import { prepareTerrain } from './prepareTerrain'
 import { cartography, masks, nearest, preview, recordIndex } from './map'
@@ -89,6 +89,35 @@ describe('terrain worker and brush', () => {
     expect(after.failed).toContainEqual({ id: 'tree-0', reason: 'locked inside exclusion' })
     const cover = masks([[0, 0]], 6200, 'cover')
     expect(preview(rows, cover).cleared).toBe(scatter({ ...o, exclusions: cover }).removed.cover)
+  })
+  it('replants only the marked patch, preserving locked IDs, paths and tree spacing', () => {
+    const source = terrainSchema.parse({
+      ...options,
+      trees: 108,
+      groundCover: 1430,
+      spacing: 1400,
+      pathWidth: 1800,
+    })
+    const first = scatter(source).items.find(
+      (p) => p.layer === 'tree' && Math.abs(p.x) < 12500 && Math.abs(p.y) < 10500,
+    )!
+    const o = { ...source, overrides: [lockSpecimen(first)] }
+    const rows = mapRecords(o)
+    const zones = masks([[first.x, first.y]], 8000, 'all')
+    const edited = replant(o, rows, zones)
+    expect(replant(o, rows, zones)).toEqual(edited)
+    expect(edited.overrides.length).toBeGreaterThan(15)
+    const old = scatter(o).items
+    const next = scatter(edited)
+    expect(next.failed).toEqual([])
+    expect(next.items.length).toEqual(old.length)
+    let moved = 0
+    for (const [index, s] of old.entries()) {
+      if (s.locked || Math.hypot(s.x - first.x, s.y - first.y) > 8000) expect(next.items[index]).toEqual(s)
+      else if (s.x !== next.items[index].x || s.y !== next.items[index].y) moved++
+    }
+    expect(moved).toBeGreaterThan(12)
+    expect(() => replant(o, rows, masks([[0, 0]], 62000, 'all'))).toThrow('512')
   })
   it('preserves local tilt, heading, tint and height when breaking a specimen out of a batch', () => {
     const source = generateTerrain(options)

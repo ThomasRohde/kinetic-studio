@@ -14,6 +14,7 @@ it.runIf(process.env.KINETIC_LIVING_AUDIT === '1')(
     const snapshots = []
     const eyes = [
       [18500, -24700, 370],
+      [23440, -15650, 2060],
       [86400, -5800, 14433],
       [0, 0, 145000],
     ]
@@ -73,7 +74,7 @@ it.runIf(process.env.KINETIC_LIVING_AUDIT === '1')(
     console.info('NATURE ' + JSON.stringify({ item: 'equipment', data: snapshots }))
     terrain.dispose()
     for (const s of snapshots) {
-      expect(s.aligned).toBe(55328)
+      expect(s.aligned).toBe(55840)
       expect(s.checked).toBeGreaterThan(0)
       expect(s.trucks + s.wheel + s.overhang + s.rotor).toBe(0)
     }

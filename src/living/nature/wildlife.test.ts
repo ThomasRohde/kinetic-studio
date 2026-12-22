@@ -137,7 +137,12 @@ describe('animal motion', () => {
       const poses = routes.map((r) => r.pose(i / hz))
       const [x, y, r] = o.terrain!.obstacle!
       const pair = nearestPair(poses)!
-      if (pair.centers < min) close = { time: i / hz, pair }
+      if (pair.centers < min)
+        close = {
+          time: i / hz,
+          pair,
+          positions: poses.filter((p) => p.id === pair.first || p.id === pair.second).map((p) => p.position),
+        }
       min = Math.min(min, pair.centers)
       for (const p of poses) {
         obstacle = Math.min(obstacle, Math.hypot(p.position[0] - x, p.position[1] - y) - r)

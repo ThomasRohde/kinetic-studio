@@ -64,12 +64,12 @@ class Spacing {
     return true
   }
 }
-function forest(o: Terrain, r: number): Species {
+export function forest(o: Terrain, r: number): Species {
   const [a, b, c] = o.speciesWeights
   const p = r * (a + b + c)
   return p < a ? 'birch' : p < a + b ? 'pine' : 'oak'
 }
-function clear(o: Terrain, x: number, y: number, layer: Layer) {
+export function clear(o: Terrain, x: number, y: number, layer: Layer) {
   if (Math.abs(x) > o.width / 2 || Math.abs(y) > o.depth / 2) return false
   if (o.pathWidth > 0 && Math.abs(x - pathX(y)) < o.pathWidth / 2) return false
   if (layer === 'cover') return o.preset !== 'industrial' || Math.hypot(x - 18500, y + 24700) > 720
@@ -215,6 +215,32 @@ export function scatterPlan(o: Terrain, field: GroundField) {
       })
     }
   }
+  // Narrow grass islands in the four 812 mm gaps. Root offsets contract
+  // with blade scale, reserving room for full wind motion on both sides.
+  if (o.preset === 'industrial' && o.width > 52000 && o.depth > 48000) {
+    const total = Math.min(128, Math.floor(o.groundCover / 300))
+    for (let lane = 0; lane < 4; lane++)
+      for (let j = 0; j < total; j++) {
+        const i = 128 * lane + j
+        const rnd = (c: number) => hash(o.seed + 8503, i, c)
+        const scale = 0.23 + 0.3 * rnd(2)
+        const x = (lane & 1 ? -1 : 1) * (4500 + ((j + rnd(1)) * 17000) / total)
+        const y = (lane & 2 ? -1 : 1) * (15700 + (2 * rnd(3) - 1) * (397 - 690 * scale))
+        if (!clear(o, x, y, 'cover')) continue
+        add({
+          id: 'cover-' + (201000 + i),
+          layer: 'cover',
+          species: 'grass',
+          x,
+          y,
+          z: 0,
+          scale,
+          angle: TAU * rnd(5),
+          variant: Math.floor(rnd(4) * 2),
+          locked: false,
+        })
+      }
+  }
   if (o.obstacle) {
     const [x, y, r] = o.obstacle
     if (r > 0)
@@ -273,7 +299,9 @@ export function specimenRecipe(o: Terrain, species: Species, variant: number): T
     quality: o.quality,
     windResponse: o.windResponse,
     branches: species === 'pine' ? 31 : species === 'oak' ? 16 : species === 'shrub' ? 8 : 19,
-    ...(sapling ? { crown: 0.32, lean: 0, diameter: 240, branches: 19 } : {}),
+    ...(sapling
+      ? { crown: 0.35, lean: 0, diameter: 395, branches: 31, density: 1.55, leafShape: 'round' as const }
+      : {}),
   }
 }
 

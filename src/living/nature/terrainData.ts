@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { GroundField, landBuffers } from './ground'
-import { vec } from './mesh'
+import { TAU, hash, mix, vec } from './mesh'
+import { forbidden, clear, forest } from './scatter'
+import { crawlerGap } from './protection'
 import { scatterPlan, plantingBasis, plantingColor, siteKey, type Specimen, type Layer } from './scatter'
 import type { Terrain, Species, V3 } from './schema'
 
@@ -20,7 +22,18 @@ export function generateTerrain(o: Terrain) {
   const groups = new Map<string, { key: number; item: Specimen }[]>()
   const bySpecies: Partial<Record<Species, number>> = {}
   for (const item of items) {
-    const key = item.species + '-' + item.variant
+    // Keep near-structure crowns and gap plants on their own detail centres
+    // so distant specimens cannot force a close-up into a sparse silhouette.
+    const near =
+      o.preset === 'industrial' &&
+      item.species === 'birch' &&
+      item.x > 10500 &&
+      item.x < 34000 &&
+      item.y < -25000 &&
+      item.y > -41500
+    const lane = item.id.startsWith('cover-201') && Number(item.id.slice(6)) >= 201000
+    const patch = near ? '-edge' : lane ? '-gap-' + Math.sign(item.x) + '-' + Math.sign(item.y) : ''
+    const key = item.species + '-' + item.variant + patch
     let list = groups.get(key)
     if (!list) {
       list = []
@@ -164,4 +177,75 @@ export function transfers(data: TerrainPacket) {
     for (const b of data.batches) list.push(b.colors.buffer as ArrayBuffer, b.matrices.buffer as ArrayBuffer)
   }
   return list
+}
+
+// Replant only the visible subset covered by the preview. Keep this sparse
+// so ordinary undo, file export and WebMCP all use the same override format.
+export function replant(o: Terrain, rows: Float64Array, masks: Terrain['exclusions']): Terrain {
+  const field = new GroundField(o)
+  const patches: Specimen[] = []
+  const occupied: Specimen[] = []
+  const edits = new Map(o.overrides.map((p) => [p.id, p]))
+  let remaining = 512 - edits.size
+  for (let k = 0; k < rows.length; k += recordSize) {
+    const layer = recordLayer(rows, k)
+    const active =
+      !rows[k + 8] && rows[k + 4] < 200000 && masks.some((m) => forbidden(m, rows[k], rows[k + 1], layer))
+    if (!active && layer !== 'tree') continue
+    const site = recordAt(rows, k, field)
+    if (layer === 'tree') occupied.push(site)
+    if (active) {
+      if (!edits.has(site.id) && --remaining < 0)
+        throw Error('This patch would exceed 512 local adjustments. Zoom in or reduce the radius.')
+      patches.push(site)
+    }
+  }
+  if (!patches.length)
+    throw Error('Pick a patch with unpinned plants. The main obstacle and reserved saplings stay fixed.')
+  for (const item of patches) {
+    const { layer, id } = item
+    const zone = masks.find((m) => forbidden(m, item.x, item.y, layer))!
+    const seed = siteKey(o, item) ^ o.seed ^ Math.floor(item.angle * 10000)
+    const rnd = (i: number) => hash(seed, Number(id.split('-')[1]), i)
+    const species = layer === 'tree' ? forest(o, rnd(21)) : item.species
+    const radius = Math.min(0.62 * zone.radius, layer === 'tree' ? 9500 : layer === 'rock' ? 3200 : 980)
+    for (let i = 0; i < 8; i++) {
+      const angle = TAU * rnd(i * 2),
+        r = radius * Math.sqrt(rnd(2 * i + 1))
+      const x = item.x + Math.cos(angle) * r,
+        y = item.y + Math.sin(angle) * r
+      if (
+        !forbidden(zone, x, y, layer) ||
+        !clear(o, x, y, layer) ||
+        o.exclusions.some((m) => forbidden(m, x, y, layer))
+      )
+        continue
+      if (
+        o.preset === 'industrial' &&
+        layer === 'cover' &&
+        crawlerGap(x, y) < (species === 'grass' ? 690 : 1750) * item.scale
+      )
+        continue
+      if (
+        layer === 'tree' &&
+        occupied.some((s) => s !== item && (s.x - x) ** 2 + (s.y - y) ** 2 < o.spacing ** 2)
+      )
+        continue
+      item.x = x
+      item.y = y
+      break
+    }
+    const rotation = mix(...o.rotationRange, rnd(22))
+    const variant = Math.floor(rnd(23) * (layer === 'tree' ? 3 : 2))
+    edits.set(id, {
+      id,
+      position: [item.x, item.y],
+      rotation,
+      variant,
+      species,
+      locked: false,
+      removed: false,
+    })
+  }
+  return { ...o, overrides: [...edits.values()] }
 }

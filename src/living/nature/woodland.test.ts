@@ -43,6 +43,21 @@ describe('native growth and editable terrain', () => {
     expect(terrainSchema.safeParse({ groundCover: 100001 }).success).toBe(false)
     specimen.dispose()
   })
+  it('keeps hero lenticels finite and anchored to the same branches on a leaning stem', () => {
+    for (const detail of [2, 3] as const) {
+      const o = treeSchema.parse({ species: 'birch', season: 'winter', lean: 13, age: 0.21, seed: 27 })
+      const stand = plantGeometry(o, detail, true)
+      const atlas = plantGeometry(o, detail)
+      expect(stand.branches).toEqual(atlas.branches)
+      const g = stand.geometry
+      for (const field of Object.values(g.attributes)) expect(field.array.every(Number.isFinite)).toBe(true)
+      const cost = (g.index!.count - atlas.geometry.index!.count) / 3
+      expect(cost).toBeGreaterThan(300)
+      expect(cost).toBeLessThan(1500)
+      stand.geometry.dispose()
+      atlas.geometry.dispose()
+    }
+  })
   it('draws all species and responds to growth and season', () => {
     for (const species of ['birch', 'pine', 'oak', 'rock', 'grass', 'shrub'] as const) {
       const o = treeSchema.parse({ species, seed: 48 })

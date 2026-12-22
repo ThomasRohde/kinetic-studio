@@ -3,7 +3,8 @@ import { it, expect } from 'vitest'
 import { createHash } from 'node:crypto'
 import { makeHerd } from './wildlife'
 import { makeTerrain } from './woodland'
-import { herdPopulation, herdLandscape, industrialWoodland, type V3 } from './schema'
+import { generateTerrain } from './terrainData'
+import { herdPopulation, herdLandscape, industrialWoodland, terrainSchema, type V3 } from './schema'
 
 // Camera midpoints from the 36 s crossing. Keep this workload independent
 // of proprietary scenes, external model downloads and rendering hardware.
@@ -146,3 +147,91 @@ it('keeps every planting present while testing conservative camera culling', () 
       )
   }
 }, 45000)
+
+// Count the same shot with every item at close range, then select LOD,
+// then test the renderer's actual conservative frustum. The expanded case
+// is a sum, avoiding an unbounded allocation of unshared vertex buffers.
+it.runIf(full)(
+  'counts geometry savings without dropping an actor or a planting',
+  () => {
+    const size = (g: T.BufferGeometry) =>
+      [...Object.values(g.attributes), g.index!].reduce((n, a) => n + a.array.byteLength, 0)
+    for (const name of ['meadow', 'industrial', 'herd', 'stress']) {
+      const people = name === 'herd' || name === 'stress'
+      const [time, eye, target, fov] = name === 'industrial' ? industrial[3] : crossing[6]
+      const camera = new T.PerspectiveCamera(fov, 16 / 9, 1, 1e6)
+      camera.up.set(0, 0, 1)
+      camera.position.set(...eye)
+      camera.lookAt(...target)
+      camera.updateMatrixWorld(true)
+      const frustum = new T.Frustum().setFromProjectionMatrix(
+        new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      )
+      const land = name === 'industrial' ? industrialWoodland : herdLandscape
+      const stage = people
+        ? makeHerd({ ...herdPopulation, quality: 'hero', count: name === 'herd' ? 24 : 100 })
+        : makeTerrain(land)
+      stage.seek(time, 4, eye)
+      stage.root.updateMatrixWorld(true)
+      const meshes: T.Mesh[] = []
+      stage.root.traverse((m) => {
+        if (m instanceof T.Mesh) meshes.push(m)
+      })
+      const points = people
+        ? meshes.map((m) => m.parent!.position.toArray())
+        : [[0, 0, 0] as V3, ...generateTerrain(terrainSchema.parse(land)).batches.map((b) => b.center)]
+      const highest = meshes.map((m, i) => {
+        stage.seek(time, 4, points[i])
+        if (people || i > 0) expect(m.geometry.name.endsWith('L2')).toBe(true)
+        return m.geometry
+      })
+      stage.seek(time, 4, eye)
+      stage.root.updateMatrixWorld(true)
+      let instances = 0,
+        allNear = 0,
+        selected = 0,
+        drawn = 0,
+        calls = 0,
+        duplicateBytes = 0
+      const unique = new Set<T.BufferGeometry>()
+      for (const [i, m] of meshes.entries()) {
+        const n = m instanceof T.InstancedMesh ? m.count : 1
+        instances += n
+        allNear += (highest[i].index!.count * n) / 3
+        const t = (m.geometry.index!.count * n) / 3
+        selected += t
+        unique.add(m.geometry)
+        duplicateBytes += size(m.geometry) * n
+        if (!m.frustumCulled || frustum.intersectsObject(m)) {
+          calls++
+          drawn += t
+        }
+      }
+      const sharedBytes = [...unique].reduce((n, g) => n + size(g), 0)
+      expect(drawn).toBeLessThanOrEqual(selected)
+      expect(selected).toBeLessThanOrEqual(allNear)
+      expect(sharedBytes).toBeLessThan(duplicateBytes)
+      expect(calls).toBeLessThanOrEqual(meshes.length)
+      console.info(
+        'NATURE ' +
+          JSON.stringify({
+            item: 'budget',
+            data: {
+              name,
+              time,
+              instances,
+              batches: meshes.length,
+              calls,
+              allNear,
+              selected,
+              drawn,
+              sharedBytes,
+              duplicateBytes,
+            },
+          }),
+      )
+      stage.dispose()
+    }
+  },
+  45000,
+)

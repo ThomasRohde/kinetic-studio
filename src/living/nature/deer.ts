@@ -139,6 +139,7 @@ export function deerGeometry(rig: Rig, detail: number, elk: boolean, antlers: bo
     c.multiplyScalar(0.916 + 0.16 * hash(79, i, j))
   })
 
+  const trunkEnd = s.points.length / 3
   // Coarse hairs hug the throat in rest position. Blend their anchors to
   // the same bones as the neckline through a full grazing bow.
   if (detail > 0 && antlers) {
@@ -146,12 +147,12 @@ export function deerGeometry(rig: Rig, detail: number, elk: boolean, antlers: bo
       const t = hash(826, i, 5),
         x = 132 * (hash(826, i, 4) - 0.5)
       const p = vec(x, mix(622, 773, t), mix(952, 1320, t))
-      const q = p.clone().add(vec(x * 0.26, 47, -111 + 53 * hash(826, i, 6)))
+      const q = p.clone().add(vec(x * 0.16, 20, -69 + 20 * hash(826, i, 6)))
       s.blade(
         p,
         q,
-        vec(24, 0, 0),
-        vec(0, 8, 0),
+        vec(10, 0, 0),
+        vec(0, 3, 0),
         collar.clone().multiplyScalar(0.7 + 0.44 * t),
         0,
         rig.weight('spine', 'neck', mix(0.38, 1, t)),
@@ -280,7 +281,7 @@ export function deerGeometry(rig: Rig, detail: number, elk: boolean, antlers: bo
         [x * 0.51, a.y - (front ? 9 : 30), 1110, 0, 1, rig.weight('spine')],
         [x * 0.57, a.y, 1059, r * 0.82, 1.36, w('spine', upper, 0.08)],
         [x * 0.71, a.y, a.z - 19, r * 0.98, 1.42, w(upper, 'spine', 0.7)],
-        [x * 0.91, mix(a.y, b.y, 0.51), mix(a.z, b.z, 0.51), r * 0.9, 1.41, w(upper, 'spine', 0.28)],
+        [x * 0.91, mix(a.y, b.y, 0.51), mix(a.z, b.z, 0.51), r * 0.9, 1.41, w(upper, 'spine', 0.45)],
         [x, mix(a.y, b.y, 0.89), mix(a.z, b.z, 0.89), r * 0.78, 1.26],
         [x, b.y, b.z, front ? 77 : 85, 1.2, w(upper, lower, 0.51)],
         [x, mix(b.y, c.y, 0.18), mix(b.z, c.z, 0.18), front ? 65 : 74, 1.17, w(lower, upper, 0.12)],
@@ -324,6 +325,7 @@ export function deerGeometry(rig: Rig, detail: number, elk: boolean, antlers: bo
           [x + dir * 15, y + 39, 0, 0],
         ],
         legs,
+        (_i, _j, p, c) => c.lerp(dew, 0.62 * smooth(12, 68, p.z)),
       )
       if (detail > 0) s.oval(hoof, dew, [x + dir * 14, y - 14, 59], [7, 10, 14], 5)
     }
@@ -336,14 +338,35 @@ export function deerGeometry(rig: Rig, detail: number, elk: boolean, antlers: bo
   const point = vec(),
     normal = vec(),
     flankNormal = vec()
+  const dyes = g.getAttribute('color'),
+    flankColor = vec(),
+    sample = vec()
   for (const [start, end] of joins) {
     for (let i = start; i < end; i++) {
       point.fromBufferAttribute(positions, i)
-      if (point.z < 630) continue
-      const w = smooth(630, 853, point.z) * smooth(86, 177, Math.abs(point.x))
-      flankNormal.set(Math.sign(point.x), 0.16 * Math.sin(point.y * 0.012), (point.z - 957) / 303).normalize()
-      normal.fromBufferAttribute(normals, i).lerp(flankNormal, w).normalize()
+      if (point.z < 614 || Math.abs(point.x) < 56) continue
+      // Fit a smooth local normal and tint to the neighbouring samples of
+      // the actual loft in bind space. This is paid once per shared shape.
+      let sum = 0,
+        nearest = Infinity
+      flankNormal.set(0, 0, 0)
+      flankColor.set(0, 0, 0)
+      for (let j = 0; j < trunkEnd; j++) {
+        const d = point.distanceToSquared(sample.fromBufferAttribute(positions, j))
+        if (d > 64000) continue
+        nearest = Math.min(nearest, d)
+        const weight = 1 / ((3600 + d) * (3600 + d))
+        sum += weight
+        flankNormal.addScaledVector(sample.fromBufferAttribute(normals, j), weight)
+        flankColor.addScaledVector(sample.fromBufferAttribute(dyes, j), weight)
+      }
+      if (!sum) continue
+      const w =
+        smooth(614, 725, point.z) * smooth(56, 134, Math.abs(point.x)) * smooth(180, 65, Math.sqrt(nearest))
+      normal.fromBufferAttribute(normals, i).lerp(flankNormal.normalize(), w).normalize()
       normals.setXYZ(i, normal.x, normal.y, normal.z)
+      sample.fromBufferAttribute(dyes, i).lerp(flankColor.divideScalar(sum), w)
+      dyes.setXYZ(i, sample.x, sample.y, sample.z)
     }
   }
   g.name = (elk ? 'Elk' : 'Red deer') + (antlers ? ' • stag' : ' • hind') + ' • L' + detail

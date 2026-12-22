@@ -26,7 +26,73 @@ export function ravenGeometry(rig: Rig) {
       c.lerp(gloss, smooth(190, 330, p.z) * 0.71)
     },
   )
-  s.oval('head', coat, [0, 107, 329], [67, 81, 69], 14)
+  // Rounded crown under a swept cap of short overlapping hackles. Lateral
+  // feathers follow the head yaw, including the last look before takeoff.
+  const scalpStart = s.faces.length
+  s.form(
+    'head',
+    coat,
+    [
+      [0, 107, 260, 0],
+      [0, 105, 279, 48, 1.14],
+      [0, 108, 322, 67, 1.21],
+      [0, 105, 354, 65, 1.23],
+      [0, 99, 375, 55, 1.22],
+      [0, 91, 391, 37, 1.2],
+      [0, 84, 397, 19, 1.21],
+      [0, 81, 399, 0],
+    ],
+    17,
+    (_i, _j, p, c) => c.lerp(gloss, 0.39 * smooth(327, 395, p.z)),
+  )
+  // Lay each hackle on the *swept* scalp, whose local axis tips back from
+  // the brow. Sampling the nominal profile would bury the front rows.
+  const scalpEnd = s.faces.length
+  const ray = new T.Ray(vec(0, 0, 500), vec(0, 0, -1))
+  const a = vec(),
+    b = vec(),
+    c = vec(),
+    hit = vec()
+  const height = (x: number, y: number) => {
+    ray.origin.set(x, y, 500)
+    let top = -Infinity
+    for (let j = scalpStart; j < scalpEnd; j += 3) {
+      a.fromArray(s.points, 3 * s.faces[j])
+      b.fromArray(s.points, 3 * s.faces[j + 1])
+      c.fromArray(s.points, 3 * s.faces[j + 2])
+      if (ray.intersectTriangle(a, b, c, false, hit)) top = Math.max(top, hit.z)
+    }
+    return top
+  }
+  for (let i = 0; i < 42; i++) {
+    const u = (Math.floor(i / 7) + 0.44 * hash(266, i, 1)) / 5.44
+    const v = ((i % 7) - 3 + 0.58 * (hash(266, i, 2) - 0.5)) / 3.35
+    const x = v * mix(36, 48, u)
+    const y = 172 - u * 103 - 12 * v * v
+    const z = height(x, y)
+    if (!Number.isFinite(z)) continue
+    const base = vec(x, y, z - 2.6)
+    const endY = y - 29 - 13 * hash(266, i, 3)
+    const endX = x * 1.14
+    const roof = height(endX, endY)
+    const midZ = height((x + endX) / 2, (y + endY) / 2)
+    const peak = Number.isFinite(midZ) ? midZ : z - 4
+    const tip = vec(
+      endX,
+      endY,
+      Math.max(Number.isFinite(roof) ? roof : -Infinity, peak - 7) + 4.2 + 5.4 * hash(266, i, 5),
+    )
+    const rise = peak + 5.2 - (base.z + tip.z) / 2
+    s.blade(
+      base,
+      tip,
+      vec(10.5, v * 1.8, -v * 5.7),
+      vec(0, 0, rise),
+      coat.clone().lerp(gloss, 0.14 + 0.52 * hash(266, i, 4)),
+      0,
+      rig.weight('head'),
+    )
+  }
   s.form(
     'head',
     black,

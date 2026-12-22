@@ -210,11 +210,57 @@ export function stemProfile(o: Tree) {
   return { center, girth, radius }
 }
 
-function tree(s: Surface, o: Tree, l: Detail, branches: BranchInfo[]) {
+// Follow the transported trunk rings, even on a leaning stem. Short strokes
+// stay on one face. Longer ones split at the same seam as the paper bark
+// and inherit its exact bend weight to avoid peeling away during gusts.
+function paperBark(s: Surface, offset: number, path: Ring[], sides: number, count: number, seed: number) {
+  const segments = path.length - 1
+  const at = (i: number, j: number) => vec().fromArray(s.points, 3 * (offset + i * (sides + 1) + (j % sides)))
+  for (let k = 0; k < count; k++) {
+    const rnd = (id: number) => hash(seed, k, id)
+    const t = 0.024 + 0.74 * rnd(27) ** 1.65
+    const row = Math.floor(t * segments)
+    const base = Math.floor(sides * rnd(28))
+    const lower = path[row],
+      upper = path[row + 1]
+    const fraction = t * segments - row
+    const torn = rnd(30) < 0.15 + 0.21 * (1 - smooth(0.03, 0.2, t))
+    const long = rnd(29) < (torn ? 0.81 : 0.42)
+    const start = 0.04 + 0.49 * rnd(31)
+    const end = long ? 1.18 + rnd(32) * 0.81 : 0.67 + 0.3 * rnd(32)
+    const relative = mix(lower.radius, upper.radius, fraction) / lower.p.distanceTo(upper.p)
+    const width = Math.min(0.12, relative * (torn ? 0.033 + 0.082 * rnd(33) : 0.01 + 0.022 * rnd(33)))
+    const tilt = width * (rnd(34) - 0.5)
+    const tint = color(torn ? 0x56493d : 0x72604d, 0.38 + rnd(35))
+    let previous = -1
+    for (const column of long ? [start, 1, end] : [start, end]) {
+      const col = Math.floor(column)
+      const j = base + col
+      const a = at(row, j).lerp(at(row, j + 1), column - col)
+      const b = at(row + 1, j).lerp(at(row + 1, j + 1), column - col)
+      const u = clamp(fraction + tilt * (column - start), width * 2, 1 - width * 2)
+      const id = column === start ? 40 : column === end ? 44 : 48
+      const first = s.points.length / 3
+      for (const side of [-1, 1]) {
+        const height = width * (0.16 + rnd(id + side) * 0.99 + (column === 1 ? 0.55 : 0))
+        const v = u + side * height
+        const center = lower.p.clone().lerp(upper.p, v)
+        const p = a.clone().lerp(b, v).lerp(center, -0.009)
+        const flex = mix(lower.flex ?? 0, upper.flex ?? 0, v)
+        s.point(p, tint.clone().multiplyScalar(side < 0 ? 0.72 : 1.24), 0, 0, flex)
+      }
+      if (previous >= 0) s.faces.push(previous, first, previous + 1, previous + 1, first, first + 1)
+      previous = first
+    }
+  }
+}
+
+function tree(s: Surface, o: Tree, l: Detail, branches: BranchInfo[], closeBirch: boolean) {
   const pine = o.species === 'pine',
     birch = o.species === 'birch',
     shrub = o.species === 'shrub',
     oak = o.species === 'oak'
+  const detailed = closeBirch && birch && l > 1
   const h = o.height * o.age
   const bark = color(o.bark ?? defaultColors(o).bark)
   const foliage = tint(o)
@@ -231,7 +277,8 @@ function tree(s: Surface, o: Tree, l: Detail, branches: BranchInfo[]) {
     const shade = bark.clone().multiplyScalar(mix(0.45, 1, smooth(0, 0.29, t)))
     path.push({ p, radius: girth(t), tint: shade, flex: flex(t) })
   }
-  const radialSteps = [4, 6, 9, 14][l]
+  const radialSteps = [4, 6, 9, 14][l] + (detailed ? 4 : 0)
+  const trunk = s.points.length / 3
   s.sweep(path, radialSteps, (i, j, p, c) => {
     const variation = 0.74 + 0.25 * rnd(j, 63) + 0.14 * rnd(i, j)
     c.multiplyScalar(variation)
@@ -252,10 +299,12 @@ function tree(s: Surface, o: Tree, l: Detail, branches: BranchInfo[]) {
         5,
       )
     }
-    if (birch) {
+    if (detailed) paperBark(s, trunk, path, radialSteps, l === 2 ? 298 : 364, o.seed)
+    else if (birch) {
       // Narrow transverse lenticels break up the pale paper bark. They are
       // curved into the same local axis as the underlying stem.
-      for (let j = 0; j < (l === 2 ? 107 : 210); j++) {
+      const standard = l === 2 ? 107 : 210
+      for (let j = 0; j < standard; j++) {
         const t = 0.045 + 0.73 * rnd(j, 27)
         const i = Math.floor(t * segments)
         const p = path[i].p.clone().lerp(path[i + 1].p, t * segments - i)
@@ -341,7 +390,9 @@ function tree(s: Surface, o: Tree, l: Detail, branches: BranchInfo[]) {
           3,
         )
       if (bare || o.density === 0) continue
-      const leafCount = Math.ceil((pine ? [5, 9, 16, 24][l] : [4, 6, 10, 19][l]) * o.density)
+      const leafCount = Math.ceil(
+        (pine ? [5, 9, 16, 24][l] : [4, 6, 10, 19][l]) * o.density * (detailed && o.crown > 0.5 ? 1.31 : 1),
+      )
       const bladeLength =
         length * (pine ? [1.05, 0.75, 0.54, 0.39][l] : [0.89, 0.59, 0.395, 0.27][l]) * (shrub ? 0.87 : 1)
       const shade = foliage.clone().multiplyScalar((0.71 + 0.41 * u) * (0.86 + 0.51 * rnd(key, 57)))
@@ -390,12 +441,12 @@ function tree(s: Surface, o: Tree, l: Detail, branches: BranchInfo[]) {
   }
 }
 
-export function plantGeometry(o: Tree, l: Detail) {
+export function plantGeometry(o: Tree, l: Detail, closeBirch = false) {
   const surface = new Surface()
   const branches: BranchInfo[] = []
   if (o.species === 'rock') stone(surface, o, l)
   else if (o.species === 'grass') meadow(surface, o, l)
-  else tree(surface, o, l, branches)
+  else tree(surface, o, l, branches, closeBirch)
   const geometry = surface.finish('plant', o.species === 'rock')
   geometry.name = o.species + ' • ' + o.seed + ' • L' + l
   return { geometry, branches }

@@ -207,7 +207,20 @@ export class Surface {
     g.setAttribute('position', new T.Float32BufferAttribute(this.points, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
     if (kind === 'plant') {
-      const length = Math.max(1e-8, this.uv.at(-1) ?? 0)
+      // Map a boulder's exposed face as one oblique patch. Longitude
+      // coordinates would pinch the mineral veins into a star at its apex.
+      const slab = new T.Box2()
+      if (mineral) {
+        const sample = new T.Vector2()
+        for (let i = 0; i < this.uv.length / 2; i++) {
+          const x = this.points[i * 3],
+            y = this.points[i * 3 + 1],
+            z = this.points[i * 3 + 2]
+          sample.set(x - 0.26 * z, y + 0.31 * z)
+          sample.toArray(this.uv, 2 * i)
+          slab.expandByPoint(sample)
+        }
+      }
       let patch = 0
       for (let i = 0; i < this.uv.length / 2; i++) {
         if (this.patches[patch]?.[0] === i) {
@@ -215,8 +228,10 @@ export class Surface {
           continue
         }
         if (mineral) {
-          this.uv[2 * i] = 0.04 + 0.42 * this.uv[2 * i]
-          this.uv[2 * i + 1] = 0.158 + (0.29 * this.uv[2 * i + 1]) / length
+          this.uv[2 * i] =
+            0.04 + (0.42 * (this.uv[2 * i] - slab.min.x)) / Math.max(1e-8, slab.max.x - slab.min.x)
+          this.uv[2 * i + 1] =
+            0.158 + (0.29 * (this.uv[2 * i + 1] - slab.min.y)) / Math.max(1e-8, slab.max.y - slab.min.y)
         } else {
           this.uv[2 * i] = 0.15 + 0.2 * (this.uv[2 * i] % 1)
           this.uv[2 * i + 1] = 0.04 + 0.035 * (this.uv[2 * i + 1] % 1)

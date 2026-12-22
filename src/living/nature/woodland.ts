@@ -19,7 +19,7 @@ import { windMaterial } from './wind'
 export function makeTree(input: TreeInput = {}) {
   const o = treeSchema.parse(input)
   const detail = o.quality === 'draft' ? 1 : o.quality === 'hero' ? 3 : 2
-  const { geometry, branches } = plantGeometry(o, detail)
+  const { geometry, branches } = plantGeometry(o, detail, true)
   const breeze = windMaterial(o.windResponse)
   const root = new T.Group()
   root.name = o.species
@@ -110,7 +110,7 @@ function restoreTerrain(o: Terrain, data: PreparedTerrain) {
     let g = bank.get(key)
     if (!g) {
       const recipe = treeSchema.parse(specimenRecipe(o, species, variant))
-      g = plantGeometry(recipe, level).geometry
+      g = plantGeometry(recipe, level, o.preset === 'industrial').geometry
       bank.set(key, g)
     }
     return g
