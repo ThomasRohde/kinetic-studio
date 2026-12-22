@@ -526,7 +526,7 @@ function About({ studio: s }: { studio: Studio }) {
     <>
       <div className="about">
         <img src={import.meta.env.BASE_URL + 'kinetic.svg'} alt="" />
-        Kinetic Studio <small>2.4.0</small>
+        Kinetic Studio <small>2.4.1</small>
       </div>
       <p>
         Local 3D modeling with Sculta 0.4.7, Three.js r187, Rapier 0.21.0 and SDT. Projects stay in this

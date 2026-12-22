@@ -2,7 +2,7 @@
   "name": "kinetic-studio",
   "description": "Browser-based parametric modeling and motion studio for people and agents.",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.4.1",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {

@@ -1,8 +1,8 @@
 # Kinetic Studio
 
-**Kinetic Studio 2.4 · Living Worlds**
+**Kinetic Studio 2.4.1 · Living Worlds**
 
-[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.4.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.4.0) · [Release notes and known limitations](docs/release-notes-2.4.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/production-evidence.md)
+[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.4.1](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.4.1) · [Release notes and known limitations](docs/release-notes-2.4.1.md) · [Changelog](CHANGELOG.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/production-evidence.md)
 
 Open [The Operator](https://thomasrohde.github.io/kinetic-studio/?example=operator), [Field Station](https://thomasrohde.github.io/kinetic-studio/?example=field), [The Herd](https://thomasrohde.github.io/kinetic-studio/?example=herd) or [Reclamation · Highline](https://thomasrohde.github.io/kinetic-studio/?example=highline). [Explore the guides](docs/release-notes-2.4.md#guides-and-compatibility) for people, animated models, nature, game delivery and recovery.
 

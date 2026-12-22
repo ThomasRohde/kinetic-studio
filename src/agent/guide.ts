@@ -500,7 +500,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
     case 'overview':
       return {
         studio: 'Kinetic Studio',
-        version: '2.4.0',
+        version: '2.4.1',
         format: d.version,
         topics,
         name: d.name,
