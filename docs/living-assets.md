@@ -130,30 +130,40 @@ In Blender 5.3.1, triangulate before tangent generation and choose **Scene** ani
 
 In Studio, leave scale at one, disable automatic grounding and keep the original origin. The test places a second copy 1,000 m east and 321 m north. It exports the current pose at 0.367 seconds and a one-second animated take at 120 Hz. Set the destination scene's frame rate before import. Watch for bone display helpers when measuring a whole scene.
 
-Run these commands from the checkout with the validator variable set as above. Use a fresh output directory and keep it through all three stages. The optional operator check accepts an animated production GLB with embedded PNGs. Its input digest must agree with the Three.js pass before Blender will compare it.
+Run these commands from the checkout with the validator variable set as above. Use a fresh output directory and keep it through all three stages. The optional production checks accept the operator and isolated hart GLBs. Each input digest must agree with the Three.js pass before Blender will compare it.
 
 ```powershell
 $env:KINETIC_BLENDER_AUDIT = '../model-review/interop'
 $env:KINETIC_OPERATOR_GLB = '../review/models/operator-take-120.glb'
+$env:KINETIC_ANIMAL_GLB = '../review/models/hart-animated.glb'
 py -3.13 -I -m pip install --only-binary=:all: --target ../corpus/bpy bpy==5.3.1
 $script = 'src/living/assets/blender-check.py'
 py -3.13 -I -B $script make $env:KINETIC_BLENDER_AUDIT --modules ../corpus/bpy --render
 npm test -- src/living/assets/export.test.ts -t Blender
 py -3.13 -I -B $script check $env:KINETIC_BLENDER_AUDIT --modules ../corpus/bpy --render
 py -3.13 -I -B $script operator $env:KINETIC_BLENDER_AUDIT --modules ../corpus/bpy --operator $env:KINETIC_OPERATOR_GLB --fps 120 --render
+py -3.13 -I -B $script animal $env:KINETIC_BLENDER_AUDIT --modules ../corpus/bpy --animal $env:KINETIC_ANIMAL_GLB --fps 240 --render
 ```
 
-Omit the operator variable and last command to run only the diagnostic fixture. The Python check uses Blender's importer and Cycles CPU renderer. It does not exercise the desktop file chooser. The Node test uses real PNG pixels in a lossless canvas adapter. It does not measure browser-specific colour conversion or image resizing.
+Omit the production file variables and last two commands to run only the diagnostic fixture. The Python check uses Blender's importer and Cycles CPU renderer. It does not exercise the desktop file chooser. The Node test uses real PNG pixels in a lossless canvas adapter. It does not measure browser-specific colour conversion or image resizing.
 
 ### Blender results
 
 Blender 5.3.1 on Windows loaded both returned files. At seven animated times, including the raised arm and the 0.367-second off-grid pose, the largest difference in a measured bounding plane was 0.006951 mm near the origin and 0.091952 mm at the distant placement. The static export followed the same limits. The returning bar measured 1,000.00024 mm near the origin and the figure measured 1,780.00049 mm. Six materials and UVs survived. The mouth weight differed by less than 0.00000000146. A visual comparison of the authored and returned half-second renders showed the same arm direction, mouth opening, clothing colours and stripe placement.
 
-The 32-second operator take was also loaded directly from the 30,561,284-byte 120 Hz production GLB. The [report](evidence/import-results.json) records its SHA-256 digest and each part's worst case. Across 12 fixed times and 100 pseudorandom seeks, 39,424 points from all 11 skinned parts differed from the independent Three.js result by at most **0.003910 mm**. The largest difference was on the flexible guard at 23.546 seconds. The 672 facial-weight comparisons differed by at most 0.00001435. The import contained 333 mesh objects, 178 bones, 34 materials, 18 images and a 0–3,840 frame action. This checks indexed vertices used by triangles. Blender may omit unreferenced vertices, so both sides use the sorted list of referenced indices.
+The 32-second operator take was also loaded directly from the 30,561,324-byte 120 Hz production GLB. The [report](evidence/import-results.json) records its SHA-256 digest and each part's worst case. Across 12 fixed times and 100 pseudorandom seeks, 39,424 points from all 11 skinned parts differed from the independent Three.js result by at most **0.003910 mm**. The largest difference was on the flexible guard at 23.546 seconds. The 672 facial-weight comparisons differed by at most 0.00001435. The import contained 333 mesh objects, 178 bones, 34 materials, 18 images and a 0–3,840 frame action. This checks indexed vertices used by triangles. Blender may omit unreferenced vertices, so both sides use the sorted list of referenced indices.
 
 ![Operator in an orange work jacket at a valve, rendered by Blender from the exported GLB](images/living-model-operator-blender.png)
 
-The 12-second rendering uses the imported camera and Blender Cycles with three test lights, eight CPU samples and denoising. Lighting and tone mapping differ from Studio. The calibration input and both calibration outputs passed validation with unused-tangent and unused-object information only. The operator passed with 23 unused-object information messages. No tested export produced a validator warning or error. These tests cover the named Blender version and the supplied clips. They do not establish parity for other importers, all cubic curves or untested material extensions.
+The 36-second hart take isolates one deer from the field project with the original seed and no terrain. The 4,676,556-byte GLB at 240 Hz loaded as one skinned mesh with 25 joints and an action from frame 0 to 8,640. Over 112 poses, the largest difference across 3,584 sampled points was **0.007620 mm**, at vertex 2,960 and 19.465 seconds.
+
+![Isolated hart at a trot, framed in Blender to show the antlers and hooves](images/living-model-hart-blender.png)
+
+For both production files, compare each named joint origin in world space. Blender may choose different local axes for its bone display, so compare world-space rotation changes from frame zero to cancel that fixed difference. On the operator's 19,936 joint samples the maximum position and rotation differences were 0.004018 mm and 0.001543°. On the hart's 2,800 samples the corresponding maxima were 0.008046 mm and 0.000667°. These are file-transfer checks. They do not measure glove contact or hoof drift against a surface.
+
+Both renders show the 12-second pose in Blender Cycles with three test lights, eight CPU samples and denoising. The operator uses the imported camera. For the isolated hart, the inspection lens looks from the scene camera's direction with a tighter orthographic crop. The softboxes follow the animal's bounds. Lighting and tone mapping differ from Studio.
+
+The calibration input and both calibration outputs passed validation with unused-tangent and unused-object information only. The operator and hart passed with 23 and one unused-object information messages respectively. No tested export produced a validator warning or error. These tests cover the named Blender version and the supplied clips. They do not establish parity for other importers, all cubic curves or untested material extensions.
 
 ### Contact rehearsal on the imported Stag
 

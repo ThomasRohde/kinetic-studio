@@ -9,10 +9,11 @@ from pathlib import Path
 import sys
 
 CLI = argparse.ArgumentParser(description=__doc__)
-CLI.add_argument("step", choices=("make", "check", "operator"))
+CLI.add_argument("step", choices=("make", "check", "operator", "animal"))
 CLI.add_argument("folder", type=Path)
 CLI.add_argument("--operator", type=Path)
-CLI.add_argument("--fps", type=int, default=60, help="Frame rate of the exported operator")
+CLI.add_argument("--animal", type=Path)
+CLI.add_argument("--fps", type=int, default=60, help="Frame rate of the exported production take")
 CLI.add_argument("--modules", type=Path, help="Local pip --target directory")
 CLI.add_argument("--render", action="store_true", help="Render CPU proofs in the output directory")
 args = CLI.parse_args()
@@ -284,8 +285,8 @@ def boxes(points):
     return bounds
 
 
-def render(scene, t, name, operator=False):
-    seek(scene, t)
+def render(scene, t, name, role=None):
+    depsgraph = seek(scene, t)
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = 8
@@ -296,13 +297,37 @@ def render(scene, t, name, operator=False):
         scene.cycles.denoising_use_gpu = False
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 4
-    scene.render.resolution_x = 896 if operator else 672
-    scene.render.resolution_y = 504 if operator else 672
+    scene.render.resolution_x = 896 if role else 672
+    scene.render.resolution_y = 504 if role else 672
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.world = bpy.data.worlds.new("Calibration daylight")
     scene.world.color = (0.35, 0.41, 0.45)
-    if operator:
+    center = Vector((0, 0, 0.86))
+    radius = 1.0
+    if role == "animal":
+        # A terrain-free delivery can be kilometres from the scene origin.
+        # Keep the shot direction, then frame and light the deformed body.
+        points = (
+            np.concatenate([vertices(o, depsgraph) for o in scene.objects if o.type == "MESH"])
+            / 1000.0
+        )
+        center = Vector((points.max(axis=0) + points.min(axis=0)) * 0.5)
+        original = next(o for o in scene.objects if o.type == "CAMERA")
+        ray = (original.matrix_world.translation - center).normalized()
+        camera = bpy.data.objects.new("Inspection lens", bpy.data.cameras.new("Inspection lens"))
+        scene.collection.objects.link(camera)
+        camera.rotation_euler = (-ray).to_track_quat("-Z", "Y").to_euler()
+        coords = (points - np.array(center)) @ np.array(camera.rotation_euler.to_matrix())
+        extent = np.abs(coords).max(axis=0)
+        radius = max(0.2, max(extent))
+        camera.location = center + ray * (radius * 6.0)
+        camera.data.type = "ORTHO"
+        camera.data.ortho_scale = max(extent[0], extent[1] * 16 / 9) * 2.34
+        background = scene.world.node_tree.nodes.get("Background")
+        if background:
+            background.inputs["Color"].default_value = (0.24, 0.32, 0.4, 1)
+    elif role == "operator":
         camera = next(o for o in scene.objects if o.type == "CAMERA")
     else:
         camera = bpy.data.objects.new("Check lens", bpy.data.cameras.new("Check lens"))
@@ -322,10 +347,14 @@ def render(scene, t, name, operator=False):
         lamp.size = 3
         obj = bpy.data.objects.new(lamp.name, lamp)
         scene.collection.objects.link(obj)
-        obj.location = point
-        obj.rotation_euler = (
-            (Vector((0, 0, 0.86)) - obj.location).to_track_quat("-Z", "Y").to_euler()
-        )
+        if role == "animal":
+            local = [(-2.2, 2.4, 3.8), (2.2, 1.3, 3.1), (1.6, 2.5, -2.8)][i]
+            obj.location = center + (camera.rotation_euler.to_matrix() @ Vector(local)) * radius
+            lamp.energy *= 1.8 * radius**2
+            lamp.size *= radius
+        else:
+            obj.location = point
+        obj.rotation_euler = (center - obj.location).to_track_quat("-Z", "Y").to_euler()
     scene.render.filepath = str(out / (name + ".png"))
     bpy.ops.render.render(write_still=True)
 
@@ -419,15 +448,20 @@ def gauge_check():
                 raise ValueError("Incorrect metric scale")
 
 
-def operator_check():
-    if args.operator is None:
-        raise ValueError("Specify --operator with the exported GLB")
-    data = reference("operator", args.operator)
-    scene = load(args.operator, args.fps)
+def production_check():
+    role = args.step
+    file = getattr(args, role)
+    if file is None:
+        raise ValueError("Specify --" + role + " with the exported GLB")
+    data = reference(role, file)
+    scene = load(file, args.fps)
+    baselines = {}
     objects = {o.data.name: o for o in scene.objects if o.type == "MESH"}
     report = {
         **inventory(scene),
         "sha256": data["sha256"],
+        "bytes": data["bytes"],
+        "durationSeconds": data["duration"],
         "validation": data["validation"],
         "fps": args.fps,
         "times": [],
@@ -435,11 +469,47 @@ def operator_check():
         "worst": {},
         "weights": 0,
         "weightError": 0.0,
+        "jointSamples": 0,
+        "jointError": {"mm": 0.0},
+        "turnError": {"degrees": 0.0},
     }
     for row in data["samples"]:
         t = row["time"]
         depsgraph = seek(scene, t)
         report["times"].append(t)
+        bones = {}
+        for obj in scene.objects:
+            if obj.type != "ARMATURE":
+                continue
+            arm = obj.evaluated_get(depsgraph)
+            for bone in arm.pose.bones:
+                bones[bone.name] = arm.matrix_world @ bone.matrix
+        for row_joint in row["joints"]:
+            name = row_joint["name"]
+            world = bones[name]
+            mm = float(
+                np.linalg.norm(
+                    np.array(world.translation, dtype=np.float64) * 1000.0 - row_joint["point"]
+                )
+            )
+            # Blender may choose a different display axis for a bone. Compare
+            # the world rotation since frame zero, cancelling the fixed offset.
+            x, y, z, w = row_joint["rotation"]
+            ref = Quaternion((w, x, y, z))
+            seen = world.to_quaternion()
+            if name not in baselines:
+                baselines[name] = (ref.inverted(), seen.inverted())
+            ra, rb = baselines[name]
+            a, b = np.array(ref @ ra, dtype=np.float64), np.array(seen @ rb, dtype=np.float64)
+            dot = abs(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+            if not np.isfinite(mm) or not np.isfinite(dot):
+                raise ValueError("Non-finite joint")
+            angle = math.degrees(2 * math.acos(min(1.0, dot)))
+            report["jointSamples"] += 1
+            if report["jointError"]["mm"] < mm:
+                report["jointError"] = {"mm": mm, "time": t, "name": name}
+            if report["turnError"]["degrees"] < angle:
+                report["turnError"] = {"degrees": angle, "time": t, "name": name}
         for mesh in row["meshes"]:
             obj = objects["Mesh_" + str(mesh["index"])]
             pts = vertices(obj, depsgraph)
@@ -462,12 +532,20 @@ def operator_check():
                 delta = float(np.abs(np.array(weights) - mesh["weights"]).max())
                 report["weightError"] = max(delta, report["weightError"])
                 report["weights"] += len(weights)
-    save("operator-report", report)
+    save(role + "-report", report)
     if args.render:
-        render(scene, 12, "Operator-Blender", operator=True)
-    if max(s["mm"] for s in report["worst"].values()) > 2 or report["weightError"] > 0.0001:
-        raise ValueError("Operator transfer exceeds the pose threshold")
+        render(scene, min(12, data["duration"]), role.title() + "-Blender", role=role)
+    if (
+        max(s["mm"] for s in report["worst"].values()) > 2
+        or report["weightError"] > 0.0001
+        or report["jointError"]["mm"] > 1
+        or report["turnError"]["degrees"] > 0.25
+        or report["jointSamples"] != len(report["times"]) * report["joints"]
+    ):
+        raise ValueError(role.title() + " transfer exceeds the pose threshold")
 
 
 if __name__ == "__main__":
-    {"make": build, "check": gauge_check, "operator": operator_check}[args.step]()
+    {"make": build, "check": gauge_check, "operator": production_check, "animal": production_check}[
+        args.step
+    ]()

@@ -457,7 +457,7 @@
           "numInfos": 16,
           "codes": []
         },
-        "sha256": "7aca3b9c77e02e051dace3444fa2bd4592c4bf02c96e96cb881d2de5f92eecc7"
+        "sha256": "379b972d1e019e07fc3f94f91d865a4cdcac18afcb977117e9e4db2feaab7ae0"
       },
       "Gauge-static": {
         "blender": "5.3.1",
@@ -508,7 +508,7 @@
           "numInfos": 16,
           "codes": []
         },
-        "sha256": "dd5b50dc4508d6683f17dfb215cb2452d51f5611c16511ba90d0fc75996187a2"
+        "sha256": "384e5c28e037d3d362e49613a7bd05339e094f9c20e94a6fdcc79bd3e21b8cdd"
       }
     },
     "operator": {
@@ -521,7 +521,9 @@
       "images": 18,
       "shapes": 6,
       "actions": [[0, 3840]],
-      "sha256": "0520dcb4f7ccadafc6b206824a6c21fd34c5a2d53f0644407f19678df032c06b",
+      "sha256": "3b7b03ca9cc1386d5055a463b405463d880f390deb60e62d7a61c976060296d8",
+      "bytes": 30561324,
+      "durationSeconds": 32,
       "validation": {
         "numErrors": 0,
         "numWarnings": 0,
@@ -543,8 +545,8 @@
           "vertex": 2842
         },
         "Work_leather_and_reinforcements": {
-          "time": 24,
-          "mm": 0.00126843749,
+          "time": 12,
+          "mm": 0.001083999878,
           "vertex": 5655
         },
         "Closures_and_hardware": {
@@ -553,9 +555,9 @@
           "vertex": 864
         },
         "Safety_markings": {
-          "time": 0.5,
-          "mm": 0.000885518317,
-          "vertex": 691
+          "time": 12,
+          "mm": 0.00099117538,
+          "vertex": 3113
         },
         "Skin_and_lips": {
           "time": 32,
@@ -583,20 +585,79 @@
           "vertex": 195
         },
         "Storm_flap_and_shoulder_tag": {
-          "time": 1.25,
-          "mm": 0.000825788876,
-          "vertex": 39
+          "time": 28.129798702896,
+          "mm": 0.000865894578,
+          "vertex": 47
         }
       },
       "weights": 672,
       "weightError": 0.00001434606,
+      "jointSamples": 19936,
+      "jointError": {
+        "mm": 0.00401710527,
+        "time": 23.545739628375,
+        "name": "FlexibleGuard_7_4"
+      },
+      "turnError": {
+        "degrees": 0.001542453093,
+        "time": 24,
+        "name": "FlexibleGuard_7_3"
+      },
       "randomPoses": 100,
+      "fixedTimes": [0, 0.5, 1.25, 4, 8, 12, 16, 20, 24, 28, 30, 32],
       "randomSeed": 9232,
-      "durationSeconds": 32,
-      "bytes": 30561284,
       "renderTime": 12,
       "image": "docs/images/living-model-operator-blender.png",
-      "fixedTimes": [0, 0.5, 1.25, 4, 8, 12, 16, 20, 24, 28, 30, 32]
+      "framing": "imported camera"
+    },
+    "animal": {
+      "blender": "5.3.1",
+      "meshes": 1,
+      "skinned": 1,
+      "joints": 25,
+      "uv": 1,
+      "materials": 1,
+      "images": 0,
+      "shapes": 0,
+      "actions": [[0, 8640]],
+      "sha256": "3eebb774fcee6e33db71bd8ab99ecc0b9f90f522ed1c63e095dabf87490c2be1",
+      "bytes": 4676556,
+      "durationSeconds": 36,
+      "validation": {
+        "numErrors": 0,
+        "numWarnings": 0,
+        "numHints": 0,
+        "numInfos": 1,
+        "codes": []
+      },
+      "fps": 240,
+      "vertices": 3584,
+      "worst": {
+        "member-0_•_skin": {
+          "time": 19.465261992998,
+          "mm": 0.007619416258,
+          "vertex": 2960
+        }
+      },
+      "weights": 0,
+      "weightError": 0,
+      "jointSamples": 2800,
+      "jointError": {
+        "mm": 0.008045444652,
+        "time": 19.465261992998,
+        "name": "member-0_front_left_cannon"
+      },
+      "turnError": {
+        "degrees": 0.000666433636,
+        "time": 25.612752763554,
+        "name": "member-0_hind_left_upper"
+      },
+      "randomPoses": 100,
+      "fixedTimes": [0, 0.5, 1.25, 4, 8, 12, 16, 20, 24, 28, 30, 36],
+      "randomSeed": 9232,
+      "renderTime": 12,
+      "image": "docs/images/living-model-hart-blender.png",
+      "framing": "centered orthographic inspection lens, with original viewpoint direction and three softboxes centered around the posed animal"
     },
     "calibrationOffsetMm": [1000000, 321000, 0]
   },

@@ -26,9 +26,16 @@ const corpus = process.env.KINETIC_MODEL_CORPUS
 const output = process.env.KINETIC_EXPORT_AUDIT_OUTPUT
 const validator = process.env.KINETIC_GLTF_VALIDATOR
 if (process.env.KINETIC_BLENDER_AUDIT) {
-  it('passes the Blender calibration and operator files to a fresh independent glTF loader', async () => {
+  it('passes Blender calibration and production files to a fresh independent glTF loader', async () => {
     const { blenderAudit } = await import('./blender-probes.test-support')
-    await blenderAudit(process.env.KINETIC_BLENDER_AUDIT!, process.env.KINETIC_OPERATOR_GLB, externalCheck)
+    await blenderAudit(
+      process.env.KINETIC_BLENDER_AUDIT!,
+      {
+        operator: process.env.KINETIC_OPERATOR_GLB,
+        animal: process.env.KINETIC_ANIMAL_GLB,
+      },
+      externalCheck,
+    )
   }, 90000)
 }
 const pose = 0.367
