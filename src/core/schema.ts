@@ -1,5 +1,5 @@
 import { livingSchema, climateSchema } from '../living/schema'
-import { modelAssetSchema } from '../living/assets/schema'
+import { mediaSourcesSchema, modelAssetSchema } from '../living/assets/schema'
 import { z } from 'zod'
 import { soundSchema, soundCommands } from '../sound/schema'
 import { geometrySchema } from '../geometry/schema'
@@ -52,6 +52,7 @@ export const transformSchema = z.strictObject({
 export const imageAssetSchema = z.strictObject({
   id: idSchema,
   name,
+  sources: mediaSourcesSchema.optional(),
   mime: z.enum(['image/png', 'image/jpeg', 'image/webp']),
   width: z.int().positive(),
   height: z.int().positive(),
@@ -61,6 +62,7 @@ export const imageAssetSchema = z.strictObject({
 export const audioAssetSchema = z.strictObject({
   id: idSchema,
   name,
+  sources: mediaSourcesSchema.optional(),
   mime: z.enum(['audio/wav', 'audio/mpeg']),
   duration: z.number().positive().max(120),
   channels: z.int().min(1).max(2),

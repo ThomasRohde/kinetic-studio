@@ -40,6 +40,14 @@ export const modelSourceSchema = z.strictObject({
   changes: z.array(z.string().max(256)).max(32),
 })
 export type ModelSource = z.infer<typeof modelSourceSchema>
+// A recording or image can come from an author or a provider outside the
+// model catalogue. The rest of its declaration follows the same contract.
+export const mediaSourceSchema = modelSourceSchema.extend({
+  provider: z.string().trim().min(1).max(128),
+  acquired: z.iso.date(),
+})
+export type MediaSource = z.infer<typeof mediaSourceSchema>
+export const mediaSourcesSchema = z.array(mediaSourceSchema).min(1).max(16)
 const index = z.int().nonnegative()
 const bounds = z.tuple([mm, mm, mm])
 export const modelInfoSchema = z.strictObject({

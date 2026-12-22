@@ -8,6 +8,7 @@ import { assemble } from './batches'
 import { outputLimit, type Settings } from './plan'
 import type { Piece } from './geometry'
 import type { Take } from './animation'
+import { deliveryReview } from '../living/delivery'
 
 export type ExportScene = {
   delivery?: import('../living/assets/schema').Delivery
@@ -44,6 +45,15 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
       stats.draws += actor.draws
       stats.vertices += actor.vertices
       stats.triangles += actor.triangles
+    } else if (doc.assets?.length) {
+      // Image-only scenes and collision proxies bypass the actor bake.
+      const rights = deliveryReview(doc, input.delivery ?? 'game', { profile: level })
+      if (rights.included)
+        h.scene.userData.kineticLiving = {
+          version: 1,
+          credits: rights.credits,
+          provenance: rights.manifest,
+        }
     }
     if (!stats.draws)
       throw Error('This export has no geometry. Review visibility, suppression and collision filters.')

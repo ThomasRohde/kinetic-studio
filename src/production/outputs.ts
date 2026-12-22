@@ -205,8 +205,12 @@ export function prepareWork(studio: Studio, format: Product, raw: unknown = {}):
     }
   }
   const use = intendedUse(format, options.profile)
-  if (use && doc.assets?.some((a) => 'model' in a)) {
-    const { blockers, warnings } = licensingMessages(doc, use)
+  if (use && doc.assets?.length) {
+    const { blockers, warnings } = licensingMessages(doc, use, {
+      format,
+      profile: options.profile,
+      includeSound: options.includeSound,
+    })
     if (blockers.length) {
       estimate.feasible = false
       estimate.blockers = [...(estimate.blockers ?? []), ...blockers]

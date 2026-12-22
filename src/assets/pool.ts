@@ -10,6 +10,7 @@ import { assertAssetBudget, assertImageSize, MAX_ASSETS } from './limits'
 import { decodeImage, inspectBytes, type ImageDataRecord } from './image'
 import { AudioSamples, inspectAudio, type AudioDataRecord } from './audio'
 import type { ModelAsset, ModelRecord, ModelSource } from '../living/assets/schema'
+import { mediaSourcesSchema, type MediaSource } from '../living/assets/schema'
 import { inspectModel, equivalentInfo } from '../living/assets/stage'
 import { localSource } from '../living/assets/rights'
 import { candidateSource, verifiedCandidate } from '../living/assets/catalog'
@@ -45,6 +46,16 @@ function checkRecord(asset: ProjectAsset, record?: AssetRecord): AssetRecord {
 interface RegisterOptions {
   id?: string
   signal?: AbortSignal
+}
+
+type MediaOptions = RegisterOptions & { sources?: readonly MediaSource[] }
+
+function mediaRights(hash: string, input: MediaOptions['sources']) {
+  if (!input) return {}
+  const sources = mediaSourcesSchema.parse(input)
+  if (sources.some((s) => s.originalHash !== hash && !s.derivatives.includes(hash)))
+    invalid('Media content differs from its declared source. Check the original or derivative digest.')
+  return { sources }
 }
 
 type Inspected = Awaited<ReturnType<typeof inspectBytes>>
@@ -128,7 +139,7 @@ export class AssetPool {
     return next
   }
 
-  async register(input: Blob, name: string, { id, signal }: RegisterOptions = {}): Promise<ImageAsset> {
+  async register(input: Blob, name: string, { id, signal, sources }: MediaOptions = {}): Promise<ImageAsset> {
     return this.enqueue(async () => {
       const verified = await inspect(input, signal)
       const record = this.records.get(verified.hash)?.deref() ?? (await decodeImage(verified, signal))
@@ -142,13 +153,18 @@ export class AssetPool {
         mime: record.mime,
         width: record.width,
         height: record.height,
+        ...mediaRights(record.hash, sources),
       })
       this.owners.set(asset, [this.own(record)])
       return asset
     })
   }
 
-  async registerAudio(input: Blob, name: string, { id, signal }: RegisterOptions = {}): Promise<AudioAsset> {
+  async registerAudio(
+    input: Blob,
+    name: string,
+    { id, signal, sources }: MediaOptions = {},
+  ): Promise<AudioAsset> {
     return this.enqueue(async () => {
       const record = await inspectAudio(input, signal)
       const { blob, ...metadata } = record
@@ -156,6 +172,7 @@ export class AssetPool {
       signal?.throwIfAborted()
       const asset: AudioAsset = Object.freeze({
         ...metadata,
+        ...mediaRights(record.hash, sources),
         id: id ?? crypto.randomUUID(),
         name: name.split(/[\\/]/).at(-1)?.trim().slice(0, 128) || 'Recording',
         size: blob.size,

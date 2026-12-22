@@ -1,0 +1,64 @@
+.lw-licences {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lw-licences summary {
+  cursor: pointer;
+  font-weight: 580;
+}
+.lw-licences > small,
+.media-rights details small,
+.media-entry button.secondary {
+  display: block;
+  margin-top: 6px;
+}
+.media-entry,
+.media-rights,
+.media-rights fieldset {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.media-entry {
+  margin: 12px 0;
+  padding: 10px 0;
+  border-block-start: 1px solid var(--line);
+}
+.media-entry button.secondary {
+  justify-self: start;
+}
+.media-entry small[role='alert'] {
+  color: #ffba86;
+}
+.media-rights fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.media-rights fieldset > label,
+.media-rights details label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+.media-rights :is(select, input:not([type='checkbox']), textarea) {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.media-rights textarea {
+  resize: vertical;
+}
+.media-permissions {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+}
+.media-permissions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}

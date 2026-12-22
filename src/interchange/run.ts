@@ -66,7 +66,7 @@ export async function runExport(
   const { profile, aspect, fps } = options
   const scope = motionScope(doc, fps, explode)
   const use = legacy ? 'model' : profile === 'clip' ? 'animation' : 'game'
-  const rights = licensingMessages(doc, use)
+  const rights = licensingMessages(doc, use, { profile })
   if (rights.blockers.length) throw Error(rights.blockers[0])
   const pre = inspectPlan(doc, options, scope, source)
   if (!pre.feasible) throw Error(pre.issues[0])
@@ -187,7 +187,8 @@ export async function runExport(
     if (!pack) return result(blob, 'glb')
     store('collision.glb', blob)
     const permission = deliveryReview(doc, 'game')
-    if (take)
+    if (take) {
+      const motionRights = deliveryReview(doc, 'game', { profile: 'clip' })
       store(
         'motion.kinetic.clip.json',
         writeClip(
@@ -199,12 +200,13 @@ export async function runExport(
             ? {
                 version: 1,
                 climate: doc.climate,
-                credits: permission.credits,
-                provenance: permission.manifest,
+                credits: motionRights.credits,
+                provenance: motionRights.manifest,
               }
             : undefined,
         ),
       )
+    }
     if (permission.included) {
       store('CREDITS.md', new Blob([permission.credits]))
       store('provenance.json', new Blob([JSON.stringify(permission.manifest, null, 2)]))

@@ -201,7 +201,8 @@ export function ExportDialog() {
   const [focus, select] = useState(request?.job)
   const [error, fail] = useState('')
   const [editing, edit] = useState(false)
-  const [source] = useState({ projectId: s.doc.id, revision: s.doc.revision })
+  const [editingRights, editRights] = useState(false)
+  const [source, reviewRevision] = useState({ projectId: s.doc.id, revision: s.doc.revision })
   const pending = useRef(false)
   const options = settings[format] ?? {}
   const counts = controller.jobs.list.length
@@ -252,7 +253,7 @@ export function ExportDialog() {
     watch(undefined)
   }
   function start(download: boolean) {
-    if (format === 'jobs' || busy || stale || editing) return
+    if (format === 'jobs' || busy || stale || editing || editingRights) return
     fail('')
     try {
       const task = controller.start(format, options)
@@ -320,7 +321,7 @@ export function ExportDialog() {
                   key === 'wav' || key === 'jobs' || key === 'validation' ? label : label + ' ' + sub
                 }
                 aria-pressed={key === format}
-                disabled={busy}
+                disabled={busy || editingRights}
                 onClick={() => choose(key)}
               >
                 <Icon />
@@ -363,7 +364,7 @@ export function ExportDialog() {
                     />
                   )}
                   <p>{item[4]}</p>
-                  <fieldset disabled={busy} key={format}>
+                  <fieldset disabled={busy || editingRights} key={format}>
                     <SettingsPanel
                       format={format}
                       options={options}
@@ -374,7 +375,19 @@ export function ExportDialog() {
                   </fieldset>
                 </div>
                 <div className="workReport">
-                  <DeliveryRights format={format} profile={options.profile} />
+                  <DeliveryRights
+                    format={format}
+                    profile={options.profile}
+                    includeSound={options.includeSound}
+                    disabled={busy || stale || editing}
+                    onEditing={editRights}
+                    onSaved={(projectId, revision) => {
+                      // Only an edit initiated here may advance this review.
+                      // An unrelated revision or project still requires reopening.
+                      if (source.projectId === projectId && source.revision + 1 === revision)
+                        reviewRevision({ projectId, revision })
+                    }}
+                  />
                   {estimate.data && <Preflight format={format} data={estimate.data} />}
                   {s.simulation.previewing && format !== 'png' && (
                     <button
@@ -421,14 +434,14 @@ export function ExportDialog() {
               <>
                 <button
                   className="secondary"
-                  disabled={editing || !!estimate.error || stale}
+                  disabled={editing || editingRights || !!estimate.error || stale}
                   onClick={() => start(false)}
                 >
                   Queue
                 </button>
                 <button
                   className="primary"
-                  disabled={editing || !!estimate.error || stale}
+                  disabled={editing || editingRights || !!estimate.error || stale}
                   onClick={() => start(true)}
                 >
                   {format === 'validation' ? (

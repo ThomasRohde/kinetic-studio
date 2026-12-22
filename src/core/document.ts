@@ -161,7 +161,7 @@ function livingProject(doc: SceneDocument) {
     doc.climate ||
     doc.shots?.some((s) => s.follow) ||
     doc.nodes.some((n) => n.living) ||
-    doc.assets?.some((a) => 'model' in a)
+    doc.assets?.some((a) => 'model' in a || a.sources?.length)
   )
 }
 function checked(doc: SceneDocument): SceneDocument {
@@ -492,7 +492,9 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
   }
   if (next.version === 2 && (requiresV3(next) || commands.some((c) => c.op === 'material'))) next.version = 3
   if (next.version < 4 && requiresV4(next)) next.version = 4
-  const materials = library.finalize(next.version >= 3)
+  // A format 2 project can jump directly to 5 when adding a living
+  // occurrence or a rights declaration. Promote legacy shared finishes too.
+  const materials = library.finalize(next.version >= 3 || livingProject(next))
   if (materials) next.materials = materials
   else delete next.materials
   if (next.version < 4 && materials && requiresV4(next)) next.version = 4

@@ -21,6 +21,7 @@ import { invalid } from '../core/errors'
 import { surfacePatch, solidSelection } from '../core/selection'
 import { assertAssetBudget, MAX_ASSET_BYTES, MAX_ASSETS, type AssetPool } from '../assets'
 import { MODEL_MAX_BYTES } from '../living/assets/schema'
+import { publicAssetSummary } from '../living/assets/rights'
 import { recipes, resolveRecipe, walnut, walnutHash, type Channel } from './recipes'
 
 export const importFields = {
@@ -251,7 +252,18 @@ export class Workshop {
         })
       else if (this.store.getSnapshot().id !== doc.id || this.store.getSnapshot().revision !== doc.revision)
         throw new SceneError('stale', 'Project changed during import.')
-      return { assets, reused: assets.length - added.length }
+      // Reusing an existing digest must not disclose its private declaration
+      // in an agent's import result. The editor keeps the complete original.
+      const result =
+        opts.actor === 'agent'
+          ? assets.map((asset) => {
+              if ('model' in asset) return asset
+              const row = { ...asset, ...publicAssetSummary(asset) }
+              delete row.sources
+              return row
+            })
+          : assets
+      return { assets: result, reused: assets.length - added.length }
     })
   }
   private async importModel(files: LocalFile[], options: EditOptions, replaceId?: string) {

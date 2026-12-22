@@ -1,5 +1,6 @@
 import { measureAt } from '../production/tracking'
 import { catalogFilterFields } from '../living/assets/schema'
+import { publicAssetSummary, reviewRights } from '../living/assets/rights'
 import { z } from 'zod'
 import {
   resolvedMaterial,
@@ -307,13 +308,16 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       if (n.living?.kind === 'model' && n.living.options.assetId === asset.id) channels.push('model')
       return channels.length ? [{ id: n.id, name: n.name, channels }] : []
     })
+    const publicRecord = reviewRights([asset], 'project').manifest.assets[0]
+    const sources = page(publicRecord.sources, offset, Math.min(limit, 2))
     if ('model' in asset) {
       const { joints, clips, sockets, slots, files, extensions, warnings, scenes, ...metadata } = asset.model
       const n = Math.min(20, limit ?? 12)
       return {
         asset: {
           ...asset,
-          sources: page(asset.sources, offset, 2),
+          name: publicRecord.title,
+          sources,
           model: {
             ...metadata,
             joints: page(joints, offset, n),
@@ -329,7 +333,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
         uses: page(uses, offset, n),
       }
     }
-    return { asset, uses: page(uses, offset, limit) }
+    return { asset: { ...asset, name: publicRecord.title, sources }, uses: page(uses, offset, limit) }
   }
   if (detail === 'assets')
     return {
@@ -345,18 +349,19 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
             const { triangles, dimensions, bones, skins, morphs, clips, materials, memory } = a.model
             return {
               id: a.id,
-              name: a.name,
+              ...publicAssetSummary(a),
               hash: a.hash,
               mime: a.mime,
               size: a.size,
               model: { triangles, dimensions, bones, skins, morphs, clips: clips.length, materials, memory },
-              licenses: [...new Set(a.sources.map((s) => s.license))],
               uses: uses.slice(0, 20).map((n) => n.id),
               useCount: uses.length,
               tip: 'Use detail assets with assetId and offset for rig, clips, slots and credits.',
             }
           }
-          return { ...a, uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
+          const row = { ...a, ...publicAssetSummary(a) }
+          delete row.sources
+          return { ...row, uses: uses.slice(0, 20).map((n) => n.id), useCount: uses.length }
         }),
         offset,
         limit,
