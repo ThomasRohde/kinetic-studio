@@ -74,7 +74,8 @@ export async function readProjectIndex(file: Blob, signal?: AbortSignal) {
   const blobs = doc.assets.map((asset) => {
     const start = offset
     offset += asset.size
-    return offset > file.size ? undefined : file.slice(start, offset, asset.mime)
+    // Recovery can still verify intact members of the final partial asset.
+    return start >= file.size ? undefined : file.slice(start, offset, asset.mime)
   })
   if (offset < file.size) invalid('Unexpected trailing data after the last asset in this package.')
   return { doc, binary: true, blobs }
@@ -93,7 +94,7 @@ export async function importProject(
       invalid('This JSON file has asset references without their data. Open the complete .kinetic package.')
     return doc
   }
-  const short = blobs.findIndex((b) => !b)
+  const short = blobs.findIndex((b, i) => !b || b.size !== doc.assets![i].size)
   if (short >= 0) invalid(`The package ends before “${doc.assets![short].name}” is complete.`)
   await pool.hydrate(doc, blobs, signal)
   signal?.throwIfAborted()

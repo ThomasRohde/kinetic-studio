@@ -4,6 +4,8 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import * as T from 'three'
 import { createDocument, SceneStore, applyCommands } from '../../core'
 import { AssetPool, importProject, exportProject } from '../../assets'
+import { needs, recover, relink, scan } from '../../assets/recovery'
+import { readProjectIndex } from '../../assets/package'
 import { modelSchema } from './schema'
 import {
   catalog,
@@ -490,6 +492,46 @@ describe('registered model pipeline', () => {
     const p2 = new AssetPool()
     await p2.hydrate({ assets: [asset] }, [pool.blob(asset)])
     expect(p2.blob(asset).size).toEqual(asset.size)
+  })
+  it('recovers intact glTF members without trusting damaged or truncated package bytes', async () => {
+    const pool = new AssetPool()
+    const { json, data } = synth()
+    Object.assign(json.buffers[0], { uri: 'mesh.bin' })
+    const source = new Blob([JSON.stringify(json)])
+    const buffer = new File([data], 'mesh.bin')
+    const asset = await pool.registerModel(source, 'Component', { companions: [buffer] })
+    const doc = applyCommands(createDocument('Production', 'relink'), [{ op: 'asset', asset }])
+    const file = exportProject(doc, pool).blob
+    const broken = new Uint8Array(await file.arrayBuffer())
+    broken[broken.length - 1] ^= 1
+    const damaged = new Blob([broken])
+    const missingHead = new Uint8Array(await file.arrayBuffer())
+    missingHead[missingHead.length - buffer.size - 1] ^= 1
+    for (const [input, original] of [
+      [damaged, buffer],
+      [file.slice(0, -8), buffer],
+      [new Blob([missingHead]), source],
+    ] as const) {
+      const fresh = new AssetPool()
+      await expect(importProject(input, fresh)).rejects.toThrow()
+      const plan = await scan(await readProjectIndex(input))
+      expect(needs(plan)).toHaveLength(1)
+      expect(needs(plan)[0].size).toBe(original.size)
+      await expect(relink(plan, [new Blob([new Uint8Array(original.size)])])).rejects.toThrow(
+        /matching originals/,
+      )
+      await expect(recover(plan, fresh)).rejects.toThrow(/remaining/)
+      expect(() => fresh.blob(asset)).toThrow()
+      const restored = await recover(await relink(plan, [new File([original], 'renamed')]), fresh)
+      expect(restored.id).not.toBe(doc.id)
+      expect(restored.assets).toEqual(doc.assets)
+      expect(await fresh.blob(asset).arrayBuffer()).toEqual(await pool.blob(asset).arrayBuffer())
+    }
+    const header = new Uint8Array(await file.arrayBuffer())
+    header[header.length - asset.size] ^= 1
+    const restored = await scan(await readProjectIndex(new Blob([header])))
+    expect(needs(restored)).toEqual([])
+    await expect(recover(restored, new AssetPool())).resolves.toMatchObject({ revision: 0 })
   })
   it('checks private fields, explicit output restrictions, attribution and provenance union', async () => {
     const pool = new AssetPool()

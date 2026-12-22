@@ -30,15 +30,30 @@ export async function scan({ doc, blobs }: Snapshot, signal?: AbortSignal): Prom
   signal?.throwIfAborted()
   assertAssetBudget(doc.assets)
   const payloads = new Map<string, Blob>()
+  const parts = new Map<string, Blob>()
   for (const [i, asset] of (doc.assets ?? []).entries()) {
     const files = originals(asset)
     if (files.some((p) => !p.size) || files.reduce((n, p) => n + p.size, 0) > asset.size)
       invalid('The original file table for “' + asset.name + '” is inconsistent. Open another copy.')
     const blob = blobs[i]
-    if (blob instanceof Blob && blob.size === asset.size && (await digest(blob, signal)) === asset.hash)
+    if (!(blob instanceof Blob)) continue
+    if (blob.size === asset.size && (await digest(blob, signal)) === asset.hash) {
       payloads.set(asset.hash, blob)
+      continue
+    }
+    if (files.length < 2) continue
+    // KGLF stores the name table first, then the originals in manifest
+    // order. Compute the ranges from the saved sizes even if the table
+    // itself was damaged. Require independent and whole-payload hashes.
+    let cursor = asset.size - files.reduce((total, f) => total + f.size, 0)
+    for (const f of files) {
+      if (cursor + f.size > blob.size) break
+      const part = blob.slice(cursor, cursor + f.size)
+      if ((await digest(part, signal)) === f.hash) parts.set(f.hash, part)
+      cursor += f.size
+    }
   }
-  return { doc, payloads, parts: new Map() }
+  return rebuild(doc, parts, payloads, signal)
 }
 
 export function needs(plan: Recovery) {
@@ -78,7 +93,16 @@ export async function relink(
     invalid(
       'No matching originals. Check the SHA-256 and size. A renamed file is fine, an edited one has different bytes.',
     )
-  for (const a of plan.doc.assets ?? []) {
+  return rebuild(plan.doc, parts, payloads, signal)
+}
+
+async function rebuild(
+  doc: SceneDocument,
+  parts: Map<string, Blob>,
+  payloads: Map<string, Blob>,
+  signal?: AbortSignal,
+): Promise<Recovery> {
+  for (const a of doc.assets ?? []) {
     if (payloads.has(a.hash)) continue
     const items = originals(a)
     if (!items.every((f) => parts.has(f.hash))) continue
@@ -90,7 +114,7 @@ export async function relink(
       invalid('Cannot rebuild the original dependency table for “' + a.name + '”. Open another copy.')
     payloads.set(a.hash, blob.slice(0, blob.size, a.mime))
   }
-  return { doc: plan.doc, parts, payloads }
+  return { doc, parts, payloads }
 }
 
 export async function recover(plan: Recovery, pool: AssetPool, signal?: AbortSignal): Promise<SceneDocument> {
