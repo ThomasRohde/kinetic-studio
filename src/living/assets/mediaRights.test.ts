@@ -310,6 +310,25 @@ describe('recordings and image provenance', () => {
     expect(html).toContain('Licence evidence')
     expect(html).toContain('Save source')
   })
+  it('returns the same recording receipt on import and inspection without synthetic source entries', async () => {
+    const pool = new AssetPool()
+    const png = await pool.register(fixture(), 'Tile', { id: 'tile' })
+    const doc = scene(png)
+    const store = new SceneStore(doc, (d) => pool.bind(d))
+    const workshop = new Workshop(pool, store, vi.fn(), vi.fn())
+    const { assets } = (await workshop.ingest(
+      {
+        action: 'inline',
+        media: 'audio',
+        name: 'Knock.wav',
+        data: Buffer.from(waveFixture({ channels: 1, frames: 2400 })).toString('base64'),
+      },
+      { actor: 'agent', expectedProjectId: doc.id, expectedRevision: doc.revision },
+    )) as { assets: Array<{ id: string }> }
+    const result = inspect({ store }, { detail: 'assets', assetId: assets[0].id })
+    expect(result).toMatchObject({ asset: assets[0] })
+    expect(result).not.toHaveProperty('asset.sources')
+  })
   it('paginates public source evidence and cannot leak a private declaration by reimporting matching bytes', async () => {
     const pool = new AssetPool()
     const png = fixture()
@@ -355,7 +374,10 @@ describe('recordings and image provenance', () => {
       },
     })
     expect(first).toMatchObject({
-      asset: { sources: { items: [{ title: 'A' }, { title: 'B' }], total: 3, nextOffset: 2 } },
+      asset: {
+        licenses: ['original'],
+        sources: { items: [{ title: 'A' }, { title: 'B' }], total: 3, nextOffset: 2 },
+      },
     })
     expect(second).toMatchObject({
       asset: { sources: { items: [{ title: 'C' }], total: 3, nextOffset: null } },

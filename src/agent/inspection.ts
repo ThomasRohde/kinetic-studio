@@ -333,7 +333,14 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
         uses: page(uses, offset, n),
       }
     }
-    return { asset: { ...asset, name: publicRecord.title, sources }, uses: page(uses, offset, limit) }
+    // Match the import receipt for projects with no recorded provenance.
+    // Never echo private evidence from a local declaration.
+    const media = { ...asset, ...publicAssetSummary(asset) }
+    delete media.sources
+    return {
+      asset: sources.total ? { ...media, sources } : media,
+      uses: page(uses, offset, limit),
+    }
   }
   if (detail === 'assets')
     return {
