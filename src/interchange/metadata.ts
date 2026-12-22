@@ -42,7 +42,7 @@ export async function metadata(
       n.rotation,
       n.scale,
       n.pivot,
-      n.geometry ? geometryKey(n.geometry) : null,
+      n.geometry ? geometryKey(n.geometry) : (n.living ?? null),
     ])
   const bytes = new TextEncoder().encode(JSON.stringify(descriptors))
   const digest = await crypto.subtle.digest('SHA-256', bytes)

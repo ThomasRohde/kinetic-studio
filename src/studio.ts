@@ -51,6 +51,8 @@ export type Sheet =
   | 'examples'
   | 'add'
   | 'sets'
+  | 'world'
+  | 'models'
   | 'surfaces'
   | 'lab'
 export type InspectorTab = 'object' | 'motion' | 'physics' | 'sound' | 'scene'
@@ -71,7 +73,7 @@ function session(key: string, value?: string | null) {
 export class Studio {
   readonly client = new GeometryClient()
   readonly assets = new AssetPool()
-  readonly model = new Assembly(this.client, this.assets.read)
+  readonly model = new Assembly(this.client, this.assets.read, this.assets)
   readonly spatial = new SpatialInspector(this.model)
   readonly store = new SceneStore(
     createDocument(),
@@ -95,6 +97,10 @@ export class Studio {
       this.sound.clipId = assetId
       this.sound.picking = true
       this.inspect('sound')
+    },
+    () => {
+      if (this.sheet) throw Error('Close the open dialog first.')
+      this.show('models')
     },
   )
   surfaceTab: 'materials' | 'images' = 'materials'

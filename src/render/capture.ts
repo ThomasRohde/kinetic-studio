@@ -106,6 +106,7 @@ export class Photographer {
       const box = this.model.stage(d, explode)
       const request: Exposure = {
         plan,
+        climate: d.climate,
         model,
         lighting: plan.lighting ?? d.lighting,
         quality,

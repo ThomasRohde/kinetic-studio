@@ -1,7 +1,7 @@
 import { FilmStage, type FrameRequest, type FrameReply } from './stage'
 
 let stage: FilmStage | undefined
-self.onmessage = ({ data: { film, exposure } }: MessageEvent<FrameRequest>) => {
+self.onmessage = async ({ data: { film, exposure } }: MessageEvent<FrameRequest>) => {
   let frame: VideoFrame | undefined
   try {
     if (film) {
@@ -12,7 +12,7 @@ self.onmessage = ({ data: { film, exposure } }: MessageEvent<FrameRequest>) => {
       stage = new FilmStage(film)
     }
     if (!stage) throw Error('Missing movie stage.')
-    frame = stage.expose(exposure)
+    frame = await stage.expose(exposure)
     postMessage({ frame } satisfies FrameReply, { transfer: [frame] })
   } catch (error) {
     frame?.close()

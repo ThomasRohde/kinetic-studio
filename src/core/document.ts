@@ -155,7 +155,12 @@ function requiresV4(d: SceneDocument) {
   )
 }
 
+function livingProject(doc: SceneDocument) {
+  return !!(doc.climate || doc.nodes.some((n) => n.living) || doc.assets?.some((a) => 'model' in a))
+}
 function checked(doc: SceneDocument): SceneDocument {
+  if (doc.version === 5 && !doc.climate) invalid('Format version 5 requires a climate record.')
+  if (doc.version < 5 && livingProject(doc)) invalid('Living Worlds requires format version 5.')
   if (doc.version < 4 && requiresV4(doc))
     invalid('Production fields require format version 4. Open this file in Kinetic Studio 2.3 or later.')
   if (doc.version === 2 && requiresV3(doc)) invalid('These project fields require format version 3.')
@@ -186,11 +191,11 @@ export function parseDocument(input: unknown): SceneDocument {
     const version = input.version
     if (typeof version !== 'number' || !Number.isInteger(version))
       invalid('The Kinetic project format version must be an integer.')
-    if (version < 1 || version > 4)
+    if (version < 1 || version > 5)
       invalid(
         'Unsupported Kinetic project version ' +
           version +
-          '. This editor reads versions 1 through 4. Open the original in a compatible editor.',
+          '. This editor reads versions 1 through 5. Open the original in a compatible editor.',
       )
   }
   if (input && typeof input === 'object' && 'version' in input && input.version === 1) {
@@ -488,6 +493,10 @@ export function reduceCommands(doc: SceneDocument, commands: readonly ParsedComm
   next.nodes = share(doc.nodes, nodes)
   const vanished = expandAssemblies(next, doc)
   if (vanished) removeReferences(next, vanished)
+  if (livingProject(next)) {
+    next.version = 5
+    next.climate ??= { speed: 2.4, direction: 225, gust: 0.28, mist: 0, keys: [] }
+  }
   resync(doc, next)
   return checked(next)
 }

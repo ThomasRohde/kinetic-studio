@@ -28,6 +28,7 @@ import {
   FileUp,
   SquareDashedMousePointer,
   MapPin,
+  Leaf,
   SwatchBook,
   Clapperboard,
 } from 'lucide-react'
@@ -83,6 +84,7 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
             { name: 'New project', icon: FilePlus2, key: 'Ctrl Alt N', click: () => s.show('new') },
             { name: 'Open project…', icon: FolderOpen, key: 'Ctrl O', click: () => s.show('library') },
             { name: 'Import project file…', icon: FileUp, click: () => input.current?.click() },
+            { name: 'Living Worlds…', icon: Leaf, click: () => s.show('world') },
             { name: 'Materials & images…', icon: SwatchBook, key: 'M', click: () => s.surfaces() },
             { name: 'Surface lab…', icon: SwatchBook, click: () => s.lab() },
             { name: 'Shot editor…', icon: Clapperboard, click: () => s.show('shots') },
@@ -188,6 +190,15 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
         </button>
       </div>
       <div className="toolsRight">
+        <button
+          className="materialsButton lw-open"
+          title="Living Worlds"
+          aria-label="Living Worlds"
+          onClick={() => s.show('world')}
+        >
+          <Leaf />
+          <span>Living</span>
+        </button>
         <button
           className="materialsButton"
           aria-label="Materials & images (M)"

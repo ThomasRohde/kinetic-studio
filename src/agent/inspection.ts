@@ -1,3 +1,4 @@
+import { catalogFilterFields } from '../living/assets/schema'
 import { z } from 'zod'
 import {
   resolvedMaterial,
@@ -28,6 +29,9 @@ export const inspection = z.strictObject({
   detail: z
     .enum([
       'summary',
+      'living',
+      'catalog',
+      'rights',
       'tree',
       'selection',
       'nodes',
@@ -52,6 +56,18 @@ export const inspection = z.strictObject({
     .describe(
       'Default summary. nodes for editable fields, world for bounds, motionSummary for compact tracks, keys with motionId for keyframes.',
     ),
+  recipe: z.enum(['person', 'mechanism', 'tree', 'animal', 'terrain', 'herd', 'model']).optional(),
+  query: z.string().max(120).optional(),
+  candidate: idSchema.optional(),
+  live: z.boolean().optional(),
+  clip: z.int().min(-1).max(127).optional(),
+  ...catalogFilterFields,
+  license: z.enum(['CC0-1.0', 'CC-BY-4.0']).optional(),
+  maxBytes: z.int().positive().optional(),
+  bones: z.boolean().optional(),
+  end: z.number().min(0).max(MAX_TIME).optional(),
+  hz: z.int().min(1).max(120).optional(),
+  delivery: z.enum(['render', 'project', 'model', 'animation', 'game', 'app']).optional(),
   motionId: idSchema.optional(),
   resource: z
     .strictObject({
@@ -287,6 +303,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       ]
       if (d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === asset.id))
         channels.push('audio')
+      if (n.living?.kind === 'model' && n.living.options.assetId === asset.id) channels.push('model')
       return channels.length ? [{ id: n.id, name: n.name, channels }] : []
     })
     return { asset, uses: page(uses, offset, limit) }
@@ -297,6 +314,7 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
         (d.assets ?? []).map((a) => {
           const uses = d.nodes.filter(
             (n) =>
+              (n.living?.kind === 'model' && n.living.options.assetId === a.id) ||
               usedMaps(d, n).has(a.id) ||
               d.sound?.sources.some((s) => s.targetId === n.id && s.clip?.assetId === a.id),
           )
@@ -614,12 +632,24 @@ export function inspect(ports: AgentPorts, args: z.output<typeof inspection>): R
       name,
       parentId,
       visible,
-      kind: geometry?.kind ?? (sourceId ? 'instance' : 'group'),
+      kind: n.living?.kind ?? geometry?.kind ?? (sourceId ? 'instance' : 'group'),
       mirror: n.mirror,
       sourceId,
     }
     if (detail === 'nodes')
-      return { ...n, regions: n.regions && compact(n.regions), geometry: compact(geometry) }
+      return {
+        ...n,
+        living:
+          n.living && 'bake' in n.living.options && n.living.options.bake
+            ? {
+                ...n.living,
+                options: { ...n.living.options, bake: undefined },
+                bakedFrames: n.living.options.bake.frames,
+              }
+            : n.living,
+        regions: n.regions && compact(n.regions),
+        geometry: compact(geometry),
+      }
     if (frame && matrices) {
       const elements = matrices.get(id)!.elements
       const world = elements.map((x) => +x.toFixed(7))

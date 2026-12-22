@@ -1,3 +1,5 @@
+import { livingSchema, climateSchema } from '../living/schema'
+import { modelAssetSchema } from '../living/assets/schema'
 import { z } from 'zod'
 import { soundSchema, soundCommands } from '../sound/schema'
 import { geometrySchema } from '../geometry/schema'
@@ -66,9 +68,11 @@ export const audioAssetSchema = z.strictObject({
   size: z.int().positive(),
   hash: z.string().regex(/^[0-9a-f]{64}$/),
 })
-const projectAssetSchema = z.union([imageAssetSchema, audioAssetSchema])
+const projectAssetSchema = z.union([imageAssetSchema, audioAssetSchema, modelAssetSchema])
 export const isAudio = (a: ProjectAsset): a is AudioAsset => 'duration' in a
-export const isImage = (a: ProjectAsset): a is ImageAsset => !isAudio(a)
+export const isImage = (a: ProjectAsset): a is ImageAsset => 'width' in a
+export type ModelAsset = z.infer<typeof modelAssetSchema>
+export const isModel = (a: ProjectAsset): a is ModelAsset => 'model' in a
 export const mapChannels = [
   'baseColor',
   'normal',
@@ -200,6 +204,7 @@ export const nodeSchema = z.strictObject({
   parentId: idSchema.nullable(),
   visible: z.boolean(),
   ...transformSchema.shape,
+  living: livingSchema.optional(),
   geometry: geometrySchema.nullable(),
   sourceId: idSchema.nullable().optional(),
   material: materialSchema.nullable(),
@@ -214,6 +219,7 @@ export const createNodeSchema = z.strictObject({
   rotation: vec3Schema.default([0, 0, 0]),
   scale: transformSchema.shape.scale.default([1, 1, 1]),
   pivot: vec3Schema.default([0, 0, 0]),
+  living: livingSchema.optional(),
   geometry: geometrySchema.nullable().default(null),
   sourceId: idSchema.nullable().optional(),
   material: materialInput.nullable().optional(),
@@ -352,7 +358,8 @@ export type AssemblyCommand = z.output<(typeof assemblyCommands)[number]>
 
 export const documentSchema = z.strictObject({
   format: z.literal('kinetic'),
-  version: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+  version: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+  climate: climateSchema.optional(),
   ...mechanicalFields,
   assemblies: z.array(definitionSchema).max(512).optional(),
   occurrences: z.array(occurrenceSchema).max(2048).optional(),
@@ -383,6 +390,7 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('bookmark'), bookmark: bookmarkSchema }),
   z.strictObject({ op: z.literal('removeBookmark'), id: idSchema }),
   ...soundCommands,
+  z.strictObject({ op: z.literal('climate'), climate: climateSchema }),
   z.strictObject({ op: z.literal('create'), node: createNodeSchema }),
   z.strictObject({ op: z.literal('update'), id: idSchema, patch: patchNodeSchema }),
   z.strictObject({ op: z.literal('reparent'), id: idSchema, parentId: idSchema.nullable() }),

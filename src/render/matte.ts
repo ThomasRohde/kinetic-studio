@@ -16,8 +16,15 @@ export class ContactMatte {
     clipping: true,
     vertexShader: `
     #include <clipping_planes_pars_vertex>
+    #include <morphtarget_pars_vertex>
+    #include <skinning_pars_vertex>
     void main() {
-      vec3 transformed=position;
+          #include <morphinstance_vertex>
+    #include <skinbase_vertex>
+    
+    #include <begin_vertex>
+    #include <morphtarget_vertex>
+    #include <skinning_vertex>
       #include <project_vertex>
       #include <clipping_planes_vertex>
     }`,

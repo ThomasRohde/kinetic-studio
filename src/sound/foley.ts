@@ -1,0 +1,457 @@
+import { Vector3 } from 'three'
+import { worldMatrices, evaluate } from '../core/motion'
+import type { SceneDocument, Vec3 } from '../core/schema'
+import { windAt } from '../living/schema'
+import { actionWindows, stationTime } from '../living/people/clock'
+import { evaluate as posture } from '../living/people/pose'
+import { hoist, valve } from '../living/people/targets'
+import { animalView, hoofEvents } from '../living/nature/paths'
+import type { Hit, Score, SurfacePoint, Stream } from './events'
+import { db, clamp } from './materials'
+import { cursor } from './curves'
+import { sampleIndex, jitter, type MonoReader } from './sdt'
+import { baseRate as rate, MAX_CURVE_POINTS, MAX_STRIKES, MAX_SUSTAINS } from './schema'
+
+export type Cue =
+  | 'steelStep'
+  | 'gravelStep'
+  | 'grassStep'
+  | 'hoof'
+  | 'scuff'
+  | 'grasp'
+  | 'release'
+  | 'ratchet'
+  | 'hook'
+  | 'latch'
+  | 'wing'
+  | 'call'
+  | 'groan'
+export type Layer = 'canopy' | 'meadow' | 'sleeve' | 'hoist' | 'spindle' | 'flow' | 'air'
+const tau = 2 * Math.PI
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u
+// Decay, fundamental, noise brightness, ringing fraction and grain.
+const voices: Record<Cue, number[]> = {
+  steelStep: [0.49, 104, 1010, 0.34, 0.29],
+  gravelStep: [0.28, 84, 1280, 0.08, 0.54],
+  grassStep: [0.24, 78, 3340, 0.05, 0.44],
+  hoof: [0.22, 118, 930, 0.35, 0.32],
+  scuff: [0.25, 94, 2480, 0.04, 0.57],
+  grasp: [0.169, 183, 1200, 0.22, 0.33],
+  release: [0.14, 250, 2210, 0.22, 0.21],
+  ratchet: [0.26, 398, 2630, 0.64, 0.22],
+  hook: [0.68, 182, 2850, 0.79, 0.19],
+  latch: [0.42, 241, 2070, 0.77, 0.24],
+  wing: [0.32, 103, 988, 0.06, 0.12],
+  call: [1.35, 1810, 2460, 0.88, 0.08],
+  groan: [1.79, 100, 620, 0.53, 0.2],
+}
+export function foleyHit(kind: Cue, hz: number, level: number, seed: number): MonoReader {
+  const [seconds, base, tone, metal, grain] = voices[kind],
+    random = jitter(seed),
+    length = sampleIndex(seconds)
+  const f = hz * (1 + 0.055 * random()),
+    split = 1.89 + 0.31 * random(),
+    body = f / base
+  const hiss = Math.min(0.92, 1 - Math.exp((-tau * tone * body) / rate)),
+    bass = 1 - Math.exp((-tau * f * 3) / rate)
+  const boot = kind === 'gravelStep' || kind === 'steelStep',
+    steel = kind === 'steelStep'
+  const soft = kind === 'scuff' || kind === 'wing',
+    bird = kind === 'call',
+    slow = kind === 'groan'
+  let high = 0,
+    low = 0,
+    last = 0,
+    phase = 0,
+    grit = 0,
+    i = 0
+  return {
+    length,
+    read(out) {
+      for (let n = 0; n < out.length; n++, i++) {
+        const t = i / rate,
+          u = t / seconds,
+          noise = random()
+        if (noise > 0.996) grit = random()
+        grit *= 0.974
+        high += (noise - high) * hiss
+        low += (high - low) * bass
+        const pulse = bird ? Math.pow(0.5 - 0.5 * Math.cos(t * tau * 2.35), 2) : 1
+        const vibrato = bird
+          ? 0.09 * Math.sin(t * tau * 4.7) + 0.02 * Math.sin(t * tau * 23)
+          : slow
+            ? 0.048 * Math.sin(t * tau * 2.4) + 0.011 * noise
+            : 0.62 * Math.exp(-t * 143)
+        phase += (tau / rate) * f * (1 + vibrato)
+        const env =
+          pulse *
+          Math.min(1, t / (slow ? 0.32 : bird ? 0.03 : soft ? 0.057 : 0.0025)) *
+          Math.exp(-u * (slow || bird || soft ? 2.7 : 5.7)) *
+          Math.min(1, (1 - u) * 24)
+        const ring =
+          0.47 * Math.sin(phase) +
+          0.29 * Math.sin(split * phase) +
+          0.14 * Math.sin(3.12 * phase) +
+          0.08 * Math.sin(phase * body * 6.085)
+        const thud = (0.7 * Math.sin(phase * 0.74) + low * 1.1) * Math.exp(-u * 16)
+        const velvet = (high - low) * (1.3 + grain * grit * 6) + grain * 0.19 * (noise - last)
+        last = noise
+        const heel = (boot ? 1.13 : soft ? 0.06 : bird ? 0 : 0.63) * thud
+        // The sole rolls on after the first heel strike. Late plate resonance
+        // decays slowly; scattered grit has no pitched tail.
+        const roll = boot ? (steel ? 0.041 : 0.063) : 0
+        const late =
+          t > roll && boot
+            ? Math.exp(-(t - roll) * 21) *
+              Math.min(1, (t - roll) * 160) *
+              (steel
+                ? 0.1 * Math.sin(phase * 3.86) + low * 1.1 + 0.048 * Math.sin(phase * 8.15)
+                : 0.48 * (high - low) + grit * 0.45)
+            : 0
+        out[n] =
+          level *
+          (env * (metal * ring + heel + velvet * (bird ? 0.025 : slow ? 0.19 : boot ? 0.51 : 0.8)) +
+            late * Math.min(1, (1 - u) * 30))
+      }
+    },
+  }
+}
+
+/** Continuous layers retain filter memory across mixer blocks. Drive pressure,
+ * wind and orientation come from the same clock as the visible motion. */
+export function foleyLayer(s: Stream, seed: number): MonoReader {
+  const random = jitter(seed ^ 0x617c2),
+    length = sampleIndex(s.end - s.time),
+    clock = cursor(s.points)
+  const leaves = s.kind === 'canopy',
+    grass = s.kind === 'meadow',
+    cloth = s.kind === 'sleeve',
+    line = s.kind === 'spindle'
+  const motor = s.kind === 'hoist',
+    flow = s.kind === 'flow',
+    air = s.kind === 'air'
+  let low = 0,
+    mid = 0,
+    high = 0,
+    swell = 0,
+    phi = 0,
+    spark = 0,
+    rub = 0,
+    rattle = 0,
+    i = 0
+  const band = cloth ? 0.084 : grass ? 0.48 : leaves ? 0.18 : flow ? 0.104 : line ? 0.185 : 0.038
+  return {
+    length,
+    read(out) {
+      for (let n = 0; n < out.length; n++, i++) {
+        const t = i / rate,
+          { a, b, u } = clock.seek(s.time + t)
+        const speed = lerp(a.speed, b.speed, u),
+          load = lerp(a.load, b.load, u),
+          v = random()
+        const fade = Math.min(1, i / 3600, (length - i) / 5600)
+        high += (v - high) * band
+        mid += (high - mid) * 0.045
+        low += (mid - low) * 0.009
+        swell += (low - swell) * 0.00067
+        if (v > 0.99955) spark = 0.65 + random() * 0.45
+        spark *= 0.9991
+        const shimmer = 0.65 + 0.24 * Math.cos(2.6 * t + 0.6 * speed) + 0.11 * Math.sin(13 * t)
+        const grit = (high - mid) * (1 + spark * 3.1)
+        const airPressure = (low - swell) * 3.2 + (mid - low) * 0.4
+        phi +=
+          (tau *
+            s.hz *
+            (1 +
+              (motor ? 0.34 : line ? 0.018 : 0.001) * speed +
+              0.009 * Math.sin(t * 7) +
+              (line ? 0.11 * v : 0))) /
+          rate
+        // Dry threads chatter against the packing under load. Vary friction
+        // from one catch to the next without changing the note of the pump.
+        if (line) {
+          rub += (v - rub) * 0.0023
+          if (v > 0.99969) rattle = 0.51 + 0.42 * random()
+          rattle *= 0.99942
+        }
+        const motion = Math.sin(phi) * 0.34 + Math.sin(phi * 2.018) * 0.185 + Math.sin(phi * 6.1) * 0.067
+        const y = motor
+          ? motion * 0.8 + high * 0.39
+          : line
+            ? airPressure * 0.59 +
+              (mid * 1.35 + grit * 0.57 + motion * 0.17) * (0.41 + rattle + Math.abs(rub) * 14)
+            : cloth
+              ? (grit * 0.45 + mid * 0.46) * shimmer
+              : flow
+                ? mid * 0.94 + high * 0.29 + airPressure * 0.68 + motion * 0.074
+                : air
+                  ? airPressure * 1.42 + motion * 0.14
+                  : grass
+                    ? grit * 0.28 * shimmer + mid * 0.33
+                    : airPressure + shimmer * grit * 0.38
+        out[n] = fade * s.gain * y * load
+      }
+    },
+  }
+}
+export function livingScore(score: Score, doc: SceneDocument, active: Set<string>) {
+  if (!doc.climate) return
+  const d = score.duration,
+    climate = doc.climate
+  const placements = new Map(doc.nodes.map((n) => [n.id, n]))
+  const animated = new Set(doc.motions.filter((m) => m.enabled).map((m) => m.targetId))
+  for (const item of doc.constraints ?? []) if (item.enabled) animated.add(item.targetId)
+  let rest: ReturnType<typeof worldMatrices> | undefined
+  let knots = score.streams.reduce((sum, c) => sum + c.points.length, 0)
+  const sourceSeed = doc.sound?.mix?.seed ?? 45985
+  for (const id of active) {
+    const node = placements.get(id),
+      r = node?.living
+    if (!node || !r || r.kind === 'model') continue
+    const voice = score.instruments.get(id)!,
+      settings = voice.settings
+    if (settings.foley === false) continue
+    const changed = (target: string) => {
+      let current = placements.get(target)
+      while (current) {
+        if (animated.has(current.id)) return true
+        current = current.parentId ? placements.get(current.parentId) : undefined
+      }
+      return !!doc.physics?.bake
+    }
+    const moving = changed(id)
+    const matrix = (t: number) =>
+      moving ? worldMatrices(doc, evaluate(doc, t)).get(id)! : (rest ??= worldMatrices(doc)).get(id)!
+    const transform = (t: number, p: Vec3) => new Vector3(...p).applyMatrix4(matrix(t)).toArray()
+    const gain = db((settings.gain ?? 0) + 10.5),
+      pitch = 2 ** ((settings.pitch ?? 0) / 12)
+    const seed = [...id].reduce((x, c) => Math.imul(x ^ c.charCodeAt(0), 16777619), sourceSeed)
+    const random = jitter(seed)
+    function trigger(kind: Cue, time: number, point: Vec3, level: number, marker: string = kind) {
+      if (time < 0 || time >= d || level <= 0) return
+      if (score.hits.length >= MAX_STRIKES) {
+        score.dropped++
+        return
+      }
+      const hz = voices[kind][1] * pitch * (1 + random() * 0.052)
+      const hit: Hit = {
+        time,
+        kind,
+        marker,
+        point: transform(time, point),
+        strikes: [
+          {
+            sourceId: id,
+            hz,
+            weight: 0.04,
+            hardness: 0.42,
+            pitched: false,
+            strength: gain * level * (1 + random() * 0.087),
+          },
+        ],
+      }
+      score.hits.push(hit)
+    }
+    function layer(
+      kind: Layer,
+      hz: number,
+      level: number,
+      sample: (t: number) => [Vec3, number, number],
+      perSec = 6,
+    ) {
+      if (d <= 0) return
+      const count = Math.ceil(d * perSec)
+      if (knots + count + 1 > MAX_CURVE_POINTS || score.streams.length >= MAX_SUSTAINS) {
+        score.dropped++
+        return
+      }
+      const points: SurfacePoint[] = []
+      let maximum = 0
+      for (let j = 0; j <= count; j++) {
+        const time = Math.min(d, j / perSec),
+          [p, speed, load] = sample(time)
+        maximum = Math.max(maximum, load)
+        points.push({ time, point: transform(time, p), speed, load, direction: 1, slip: 0 })
+      }
+      if (maximum < 1e-6) return
+      score.streams.push({
+        sourceId: id,
+        kind,
+        time: 0,
+        end: d,
+        points,
+        hz: hz * pitch,
+        gain: level * gain,
+        rough: 0.4,
+      })
+      knots += points.length
+    }
+    if (r.kind === 'person') {
+      const p = r.options,
+        linked = r.mechanismId ? placements.get(r.mechanismId)?.living : undefined
+      const machine = linked?.kind === 'mechanism' ? linked.options : undefined
+      const linkAt = (t: number) => {
+        if (!machine || !r.mechanismId) return
+        const frames =
+          moving || changed(r.mechanismId)
+            ? worldMatrices(doc, evaluate(doc, t))
+            : (rest ??= worldMatrices(doc))
+        return {
+          mechanism: machine,
+          matrix: frames.get(id)!.clone().invert().multiply(frames.get(r.mechanismId)!),
+        }
+      }
+      const feet = (t: number, side: number, steel = false) => {
+        if (t < 0 || t >= d) return
+        const joint = side > 0 ? 'RightFoot' : 'LeftFoot'
+        const pos = posture(p, t, linkAt(t)).contacts.find((c) => c.joint === joint)?.achieved
+        if (!pos) return
+        const surface = settings.ground ?? (steel ? 'steel' : p.ground ? 'grass' : 'gravel')
+        trigger(
+          surface === 'steel' ? 'steelStep' : surface === 'grass' ? 'grassStep' : 'gravelStep',
+          t,
+          pos,
+          0.66 * (p.height / 1780),
+          joint + ' · ' + surface,
+        )
+        trigger('scuff', t - 0.087, pos, 0.104, joint + ' · roll')
+      }
+      for (const window of actionWindows(p, d, machine)) {
+        for (const { name, time, sourceTime } of window.events) {
+          if (name === 'right-step' || name === 'left-step') {
+            const steel =
+              window.action === 'operator'
+                ? sourceTime >= 3
+                : window.action === 'carry' || window.action === 'receive'
+            feet(time, name === 'right-step' ? 1 : -1, steel)
+          } else if (/(^|-)(grip|release)$/.test(name)) {
+            const release = name.endsWith('release') !== window.speed < 0
+            const hand = name.startsWith('rail-') ? 'LeftHand' : 'RightHand'
+            const pose = posture(p, time, linkAt(time))
+            trigger(release ? 'release' : 'grasp', time, pose.frames[hand].point.toArray(), 0.4, name)
+          }
+        }
+      }
+      if (p.jacket) {
+        let before: Vector3 | undefined
+        layer(
+          'sleeve',
+          160,
+          0.079,
+          (t) => {
+            const position = posture(p, t, linkAt(t)).frames.RightHand.point
+            const movement = before ? clamp(position.distanceTo(before) / 82) : 0
+            before = position
+            return [position.toArray(), movement, 0.06 + 0.019 * windAt(climate, t) + movement * 0.84]
+          },
+          9,
+        )
+      }
+    } else if (r.kind === 'mechanism') {
+      const m = r.options
+      if (m.kind === 'valve') {
+        const center: Vec3 = [120, 615 + m.valveOffset, 1820]
+        layer(
+          'spindle',
+          145,
+          0.27,
+          (t) => {
+            const v = valve(t, m),
+              speed = Math.abs(valve(t + 0.035, m).angle - valve(t - 0.035, m).angle) / 2
+            return [v.rim.point.toArray(), speed, Math.sqrt(speed)]
+          },
+          16,
+        )
+        layer('flow', 48, 0.236, (t) => [center, 1, 0.05 + Math.abs(valve(t, m).pressure) * 0.9], 5)
+        layer('air', 50, 0.161, (t) => [[-4000, 0, 3200], windAt(climate, t), 0.86], 3)
+        for (const time of [14.08, 16.3, 16.78, 18.42, 20.98])
+          if (m.angle) trigger('ratchet', time, center, time > 20 ? 0.42 : 0.16)
+      } else {
+        const map = (t: number) => stationTime(t, m.hoistTime)
+        layer(
+          'hoist',
+          102,
+          0.235,
+          (t) => {
+            const a = hoist(t - 0.03125, m),
+              b = hoist(t + 0.03125, m)
+            const speed = Math.min(2, a.hook.point.distanceTo(b.hook.point) / 14)
+            return [a.hook.point.toArray(), speed, Math.sqrt(speed)]
+          },
+          16,
+        )
+        layer('air', 56, 0.135, (t) => [[1800, 2750, 2200], windAt(climate, t), 1], 4)
+        for (const time of [8.8, 11, 13, 14, 17, 21, 27, 31, 34, 36.3, 36.8, 37.8]) {
+          const t = map(time),
+            h = hoist(t, m)
+          trigger(
+            time >= 34 ? 'latch' : time === 13 || time === 31 ? 'hook' : 'ratchet',
+            t,
+            (time >= 34 ? h.lock : h.load).point.toArray(),
+            time === 36.3 ? 0.83 : time === 31 ? 0.68 : time === 13 ? 0.61 : 0.3,
+            h.owner + (time >= 34 ? ' · lock' : ' · transfer'),
+          )
+        }
+      }
+    } else if (r.kind === 'tree' || r.kind === 'terrain') {
+      const ground = r.kind === 'terrain'
+      const span = ground ? Math.min(r.options.width * 0.22, 27000) : 300
+      const leaves = ground ? r.options.trees > 0 : !['grass', 'rock'].includes(r.options.species)
+      const air = (t: number) => Math.min(1.38, windAt(climate, t) * r.options.windResponse * 0.142)
+      for (const side of [-1, 1])
+        layer(
+          leaves ? 'canopy' : 'meadow',
+          66,
+          ground ? 0.34 : 0.24,
+          (t) => [
+            [side * span, side * 6400, leaves ? 4850 : 160],
+            windAt(climate, t),
+            air(t) * (0.76 + 0.22 * Math.sin(t * 0.92 + side * 2.2)),
+          ],
+          8,
+        )
+      if (ground && r.options.groundCover > 0)
+        layer('meadow', 180, 0.175, (t) => [[1200, -6600, 178], windAt(climate, t), air(t)], 8)
+      if (ground)
+        for (let t = 2.3; t < d; t += 8.2 + random() * 5.6)
+          trigger(
+            'call',
+            t,
+            [random() * span, random() * span, 6150],
+            0.07 + random() * 0.032,
+            'Distant woodland',
+          )
+      if (ground && r.options.preset === 'industrial')
+        for (const t of [19.9, 37.3, 49.5, 65.2])
+          trigger('groan', t, [27500, 4750, 37000], 0.15 + 0.018 * windAt(climate, t), 'Wind load')
+    } else if (r.kind === 'animal' && r.options.species === 'raven') {
+      const a = r.options
+      if (a.motion === 'fly')
+        for (let t = a.takeoff; t < Math.min(d, a.takeoff + 5); t += 0.39 + random() * 0.04)
+          trigger(
+            'wing',
+            t,
+            animalView(a, t).position,
+            0.25 * Math.exp(-(t - a.takeoff) * 0.54),
+            'Wing downstroke',
+          )
+    } else {
+      const focus = r.kind === 'herd' ? 'member-' + r.options.hero : 'member-0'
+      let last = -1,
+        previous = -1
+      for (const event of hoofEvents(r.options, 16384)) {
+        const { time, position, id: member, intensity } = event
+        if (time >= d) break
+        const hero = member === focus
+        // Keep every hero contact and a sparse, deterministic perspective layer.
+        if (!hero && (time - last < 0.094 || random() < 0.63)) continue
+        if (hero && time - previous < 0.015) continue
+        if (hero) previous = time
+        else last = time
+        trigger('hoof', time, position, (hero ? 0.62 : 0.22) * intensity, member + ' · ' + event.foot)
+        if (hero && random() > 0.32)
+          trigger('grassStep', time + 0.014, position, 0.121 * intensity, member + ' · grass')
+      }
+    }
+  }
+}

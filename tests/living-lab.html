@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8" /><title>Living geometry review</title>
+<style>
+  body {
+    margin: 0;
+    background: #232932;
+    color: white;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+</style>
+<script type="module">
+  import * as T from 'three'
+  import { makeTerrain, makeTree, industrialWoodland } from '../src/living/nature/index'
+  const args = new URL(location.href).searchParams
+  const gl = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+  gl.setSize(innerWidth, innerHeight)
+  gl.toneMapping = T.ACESFilmicToneMapping
+  document.body.appendChild(gl.domElement)
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(36, innerWidth / innerHeight, 5, 700000)
+  camera.up.set(0, 0, 1)
+  scene.background = new T.Color('#b6c8cf')
+  const key = new T.DirectionalLight(0xffedcc, 2.4)
+  key.position.set(1, -2, 3)
+  const sky = new T.HemisphereLight(0xf4f9ff, 0xa0a092, 1.35)
+  sky.position.set(0, 0, 1)
+  scene.add(key, sky)
+  const shot = args.get('shot')
+  if (shot === 'trees') {
+    const rows = ['birch', 'pine', 'oak']
+    rows.forEach((species, i) => {
+      const tree = makeTree({ species, height: 12000, seed: i + 27, season: i === 2 ? 'autumn' : 'summer' })
+      tree.root.position.x = (i - 1) * 9400
+      tree.seek(2, 3)
+      scene.add(tree.root)
+    })
+    camera.position.set(0, -30000, 7400)
+    camera.lookAt(0, 0, 6200)
+  } else {
+    const woodland = makeTerrain(industrialWoodland)
+    scene.add(woodland.root)
+    scene.fog = new T.FogExp2(0xb6c8cf, 0.000004)
+    const wide = shot === 'wide'
+    camera.position.set(...(wide ? [165000, -206000, 68500] : [18500, -24700, 370]))
+    camera.lookAt(...(wide ? [17000, 0, 35700] : [23100, -22500, 800]))
+    woodland.seek(2, 3, camera.position.toArray(), 225)
+  }
+  gl.render(scene, camera)
+  document.title = 'Rendered ' + JSON.stringify(gl.info.render)
+</script>

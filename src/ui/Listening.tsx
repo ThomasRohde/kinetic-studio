@@ -69,7 +69,10 @@ export function hitTitle(s: Studio, event: Hit) {
     short(event.time, 4) + ' s',
     contact
       ? name(contact.a) + ' × ' + name(contact.b)
-      : humanize(event.kind) + ' · ' + name(event.strikes[0].sourceId),
+      : humanize(event.kind) +
+        (event.marker ? ' / ' + event.marker : '') +
+        ' · ' +
+        name(event.strikes[0].sourceId),
     ...event.strikes.map((v) => short(v.hz, 1) + ' Hz'),
   ].join(' · ')
 }

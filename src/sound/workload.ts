@@ -40,7 +40,16 @@ export function audioPlan(doc: SceneDocument, options: AudioRange = {}) {
     curves = 0,
     triggers = 0,
     travel = 0
+  const living = new Map(doc.nodes.filter((n) => n.living).map((n) => [n.id, n.living]))
   for (const s of active) {
+    const kind = living.get(s.targetId)?.kind
+    if (kind && kind !== 'model' && s.foley !== false) {
+      triggers++
+      const layers =
+        kind === 'terrain' || kind === 'mechanism' ? 3 : kind === 'tree' ? 2 : kind === 'person' ? 1 : 0
+      curves += layers
+      voices += layers * (s.clip?.layer ? 2 : 1)
+    }
     for (const b of s.bindings ?? []) {
       if (!isContinuous(b.kind)) {
         triggers++

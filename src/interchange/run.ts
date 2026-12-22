@@ -1,3 +1,4 @@
+import { deliveryReview, licensingMessages } from '../living/delivery'
 import type { SceneDocument } from '../core/schema'
 import { evaluate } from '../core/motion'
 import { motionScope } from '../render/glbSampling'
@@ -63,9 +64,12 @@ export async function runExport(
   const { doc, source, options, time, explode, legacy } = request
   const { profile, aspect, fps } = options
   const scope = motionScope(doc, fps, explode)
+  const use = legacy ? 'model' : profile === 'clip' ? 'animation' : 'game'
+  const rights = licensingMessages(doc, use)
+  if (rights.blockers.length) throw Error(rights.blockers[0])
   const pre = inspectPlan(doc, options, scope, source)
   if (!pre.feasible) throw Error(pre.issues[0])
-  const warnings = new Set(pre.warnings)
+  const warnings = new Set([...pre.warnings, ...rights.warnings])
   const at = pre.animated ? 0 : time
   const frame = evaluate(doc, at, explode)
   checkPose(frame, at, warnings)
@@ -73,13 +77,14 @@ export async function runExport(
   const sampled = pre.animated
     ? await sampleTake(doc, scope, options, { time, explode, progress, signal }, warnings, legacy)
     : undefined
-  const take = sampled?.channels.length ? sampled : undefined
+  const take = sampled?.channels.length || (source?.living?.length && sampled) ? sampled : undefined
   if (!take && (profile === 'clip' || (legacy && profile === 'articulated')))
     throw Error('No visible motion to bake. Add animation, check exploded view, or export the current pose.')
   if (!take && sampled) warnings.add('No changing channels were found. The GLB contains the evaluated pose.')
   progress?.(0.43, 'Recording rest pose and source IDs')
   const model = await metadata(doc, scope.visible, aspect, take, frame)
   signal.throwIfAborted()
+  let input: ExportScene | undefined
   const levels: LevelReport[] = []
   const result = (blob: Blob, ext: GameResult['ext']): GameResult => {
     const report: GameReport = {
@@ -93,8 +98,10 @@ export async function runExport(
       samples: sampled?.samples ?? 1,
       probes: sampled?.probes ?? 0,
       nodeSamples: (sampled?.samples ?? 0) * scope.targets.size,
-      channels: take?.channels.length ?? 0,
-      keys: take?.channels.reduce((sum, c) => sum + c.times.length, 0) ?? 0,
+      channels: (take?.channels.length ?? 0) + (take ? (input?.liveTracks ?? 0) : 0),
+      keys:
+        (take?.channels.reduce((sum, c) => sum + c.times.length, 0) ?? 0) +
+        (take ? (input?.liveKeys ?? 0) : 0),
     }
     progress?.(1, 'Ready')
     return { blob, ext, report }
@@ -102,7 +109,20 @@ export async function runExport(
   if (profile === 'clip' && take) return result(writeClip(model, take, signal), 'kinetic.clip.json')
   if (!source) throw Error('Missing solid snapshot. Refresh the scene and export again.')
   const all = profile === 'articulated' || !!legacy
-  const input: ExportScene = { doc, scope, options, frame, take, model, signal, all }
+  input = {
+    delivery: use,
+    living: source.living,
+    at,
+    explode,
+    doc,
+    scope,
+    options,
+    frame,
+    take,
+    model,
+    signal,
+    all,
+  }
   const files = new Map<EntryName, Blob>()
   const pack = profile === 'bundle'
   const { pieces, dispose } = await restorePieces(source, signal, profile !== 'collision')
@@ -122,8 +142,8 @@ export async function runExport(
       progress?.(0.46 + (pack ? 0.12 * i : 0), 'Preparing ' + level + ' geometry')
       const reduced = await detail(input, pieces, level)
       progress?.(pack ? 0.52 + 0.12 * i : 0.76, 'Writing ' + level + ' GLB')
-      const { blob, stats } = await encodeScene(input, reduced.pieces, level)
-      if (level === 'full' && stats.triangles !== pre.sourceTriangles)
+      const { blob, stats, livingTriangles } = await encodeScene(input, reduced.pieces, level)
+      if (level === 'full' && stats.triangles - livingTriangles !== pre.sourceTriangles)
         throw Error('Source and export triangle counts differ. Inspect material regions before exporting.')
       // Suggested 1 px projected error on a 1080 px short axis.
       const distanceM = (reduced.errorMm * 0.001 * 540) / Math.tan((frame.camera.fov * Math.PI) / 360)
@@ -132,7 +152,13 @@ export async function runExport(
       store(`${level}.glb`, blob)
     }
     progress?.(pack ? 0.83 : 0.55, 'Fitting collision shapes')
-    const proxies = await collisions(input, pieces, warnings)
+    const proxies = await collisions(
+      input,
+      source.living?.length
+        ? [...pieces, ...(await import('../living/bake')).proxyPieces(source.living)]
+        : pieces,
+      warnings,
+    )
     const collision = { ...input, model: { ...model, colliders: proxies.colliders } }
     const { blob, stats } = await encodeScene(collision, proxies.pieces, 'collision')
     levels.push({
@@ -144,7 +170,12 @@ export async function runExport(
     })
     if (!pack) return result(blob, 'glb')
     store('collision.glb', blob)
-    if (take) store('motion.kinetic.clip.json', writeClip(model, take, signal))
+    if (take && !source.living?.length) store('motion.kinetic.clip.json', writeClip(model, take, signal))
+    const permission = deliveryReview(doc, 'game')
+    if (permission.included) {
+      store('CREDITS.md', new Blob([permission.credits]))
+      store('provenance.json', new Blob([JSON.stringify(permission.manifest, null, 2)]))
+    }
     const manifest = {
       format: 'kinetic-runtime',
       version: 1,
@@ -154,12 +185,15 @@ export async function runExport(
       camera: model.camera,
       aspect,
       levels,
-      clip: take && {
-        file: 'motion.kinetic.clip.json',
-        name: take.timing.name,
-        duration: take.timing.duration,
-        fps,
-      },
+      clip:
+        !source.living?.length && take
+          ? {
+              file: 'motion.kinetic.clip.json',
+              name: take.timing.name,
+              duration: take.timing.duration,
+              fps,
+            }
+          : undefined,
       files: [...files].map(([file, data]) => ({ file, bytes: data.size })),
       warnings: [...warnings],
     }

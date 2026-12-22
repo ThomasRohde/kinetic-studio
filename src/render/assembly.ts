@@ -1,3 +1,5 @@
+import { buildOccurrence, sourceFor, disposeOccurrence, poseCast, type Cast } from '../living/runtime'
+import type { AssetPool } from '../assets/pool'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { reflectedAsset } from './mirror'
@@ -28,6 +30,7 @@ function sameBinding(a: SceneNode, b: SceneNode) {
     a.parentId === b.parentId &&
     a.visible === b.visible &&
     a.geometry === b.geometry &&
+    a.living === b.living &&
     a.sourceId === b.sourceId &&
     a.mirror === b.mirror &&
     a.material === b.material &&
@@ -125,6 +128,7 @@ function surface(part: Part, binding: SurfaceBinding | undefined) {
 }
 
 export class Assembly {
+  cast: Cast = new Map()
   readonly root = new T.Group()
   readonly parts = new Map<string, Part>()
   private readonly visible: T.Mesh[] = []
@@ -167,6 +171,14 @@ export class Assembly {
     this.root.traverseVisible((o) => {
       const id = o.userData.kineticId
       const part = typeof id === 'string' ? this.parts.get(id) : undefined
+      const actor = this.cast.get(id)
+      if (actor)
+        box.union(
+          new T.Box3(
+            new T.Vector3(...actor.diagnostic.min),
+            new T.Vector3(...actor.diagnostic.max),
+          ).applyMatrix4(matrices.get(id)!),
+        )
       if (!part?.solid) return
       localMeshes(part.solid, (mesh, local) => {
         const g = mesh.geometry
@@ -188,10 +200,11 @@ export class Assembly {
   constructor(
     readonly client: GeometryClient,
     private readImage?: ReadImage,
+    private pool?: AssetPool,
   ) {
     this.root.name = 'Kinetic Studio'
   }
-  diagnostics = (id: string) => this.parts.get(id)?.asset?.diagnostics
+  diagnostics = (id: string) => this.parts.get(id)?.asset?.diagnostics ?? this.cast.get(id)?.diagnostic
   mapping = (id: string) => this.parts.get(id)?.mapping
   surfaceStats = () => this.surfaces.stats()
   get assetCount() {
@@ -200,7 +213,10 @@ export class Assembly {
   get triangles() {
     let count = 0
     for (const o of this.visible)
-      count += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
+      count +=
+        ((o instanceof T.InstancedMesh ? o.count : 1) *
+          (o.geometry.index?.count ?? o.geometry.attributes.position.count)) /
+        3
     return count
   }
 
@@ -250,7 +266,11 @@ export class Assembly {
     const surfaces = new SurfacePool(doc.assets?.filter(isImage), this.readImage)
     const bindings = new Map<string, SurfaceBinding>()
     const byId = new Map<string, Asset>()
+    const cast: Cast = new Map(),
+      fresh: Cast = new Map()
     const cleanup = () => {
+      fresh.forEach(disposeOccurrence)
+      fresh.clear()
       if (surfaces !== this.surfaces) surfaces.dispose(this.surfaces)
       for (const asset of staged.values()) disposeAsset(asset)
       staged.clear()
@@ -268,6 +288,18 @@ export class Assembly {
           await new Promise<void>((resolve) => setTimeout(resolve, 0))
           signal.throwIfAborted()
           when = performance.now()
+        }
+        if (node.living) {
+          const src = sourceFor(doc, node.id, node.living, this.pool)
+          const old = this.cast.get(node.id)
+          if (old && old.source.recipe === node.living && old.source.asset === src.asset)
+            cast.set(node.id, old)
+          else {
+            const built = await buildOccurrence(src, signal)
+            fresh.set(node.id, built)
+            cast.set(node.id, built)
+          }
+          continue
         }
         const definition = effectiveGeometry(doc, node)
         if (!definition) continue
@@ -330,6 +362,9 @@ export class Assembly {
       commit: () => {
         for (const [key, asset] of staged) this.assets.set(key, asset)
         staged.clear()
+        fresh.clear()
+        for (const [id, o] of this.cast) if (cast.get(id) !== o) disposeOccurrence(o)
+        this.cast = cast
         this.reconcile(doc, byId, bindings)
         this.installed = { nodes: doc.nodes, materials: doc.materials, assets: doc.assets }
         this.generation++
@@ -369,6 +404,8 @@ export class Assembly {
       p.anchor.name = node.name
       p.asset = assets.get(node.id)
       surface(p, bindings.get(node.id))
+      const actor = this.cast.get(node.id)
+      if (actor && actor.frame.parent !== p.origin) p.origin.add(actor.frame)
     }
     for (const n of doc.nodes) {
       const p = this.parts.get(n.id)!
@@ -378,7 +415,7 @@ export class Assembly {
     this.root.traverseVisible((o) => {
       if (o instanceof T.Mesh) this.visible.push(o)
     })
-    if (doc.nodes.length >= 256) {
+    if (!this.cast.size && doc.nodes.length >= 256) {
       // Imported mesh-local transforms are fixed for the lifetime of a
       // binding. Keep a parent-first sequence including hidden branches.
       this.root.traverse((o) => {
@@ -404,6 +441,9 @@ export class Assembly {
       o.matrixWorldNeedsUpdate = false
     }
   }
+  seekLiving(doc: SceneDocument, t: number, eye?: SceneDocument['camera']['position']) {
+    if (this.cast.size && doc.climate) poseCast(this.cast, t, doc.climate, eye)
+  }
   objects(ids: string[]) {
     return ids.flatMap((id) => this.parts.get(id)?.anchor ?? [])
   }
@@ -412,12 +452,19 @@ export class Assembly {
     for (const group of ids.length ? this.objects(ids) : [this.root])
       group.traverseVisible((o) => {
         if (!(o instanceof T.Mesh)) return
+        if (o instanceof T.InstancedMesh || o instanceof T.SkinnedMesh) {
+          if (!o.boundingBox || o instanceof T.SkinnedMesh) o.computeBoundingBox()
+          if (o.boundingBox) bounds.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld))
+          return
+        }
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
         bounds.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld))
       })
     return bounds
   }
   dispose() {
+    this.cast.forEach(disposeOccurrence)
+    this.cast.clear()
     this.installed = undefined
     this.visible.length = this.order.length = 0
     this.surfaces.dispose()

@@ -83,6 +83,7 @@ function geometryOf(g: T.BufferGeometry) {
   return { attributes, index: g.index?.array, groups: g.groups }
 }
 export interface Snapshot {
+  living?: import('../living/runtime').Source[]
   textures: ReturnType<typeof imageOf>[]
   surfaces: ReturnType<typeof finish>[]
   geometries: ReturnType<typeof geometryOf>[]
@@ -158,6 +159,24 @@ export function snapshot(model: Assembly, include?: ReadonlySet<string>): Snapsh
       })
     })
   })
+  if (model.cast?.size) {
+    const visible = new Set<string>()
+    model.root.traverseVisible((o) => {
+      if (typeof o.userData.kineticId === 'string') visible.add(o.userData.kineticId)
+    })
+    const needed = new Set<string>()
+    for (const [id, o] of model.cast)
+      if (visible.has(id) && (!include || include.has(id))) {
+        needed.add(id)
+        const r = o.source.recipe
+        if (r.kind === 'person' && r.mechanismId) needed.add(r.mechanismId)
+      }
+    result.living = Array.from(needed, (id) => ({
+      ...model.cast.get(id)!.source,
+      bounds: model.cast.get(id)!.diagnostic,
+      hidden: !visible.has(id) || (!!include && !include.has(id)),
+    }))
+  }
   return result
 }
 

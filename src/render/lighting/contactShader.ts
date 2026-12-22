@@ -4,12 +4,20 @@
 // Discard outliers rather than interpreting them as nearby surfaces.
 export const geometryVertex = `
   #include <clipping_planes_pars_vertex>
+    #include <morphtarget_pars_vertex>
+    #include <skinning_pars_vertex>
   varying vec3 vSurfaceNormal;
   varying float vDistance;
   void main() {
+    #include <morphinstance_vertex>
+    #include <skinbase_vertex>
     #include <beginnormal_vertex>
+    #include <morphnormal_vertex>
+    #include <skinnormal_vertex>
     #include <defaultnormal_vertex>
     #include <begin_vertex>
+    #include <morphtarget_vertex>
+    #include <skinning_vertex>
     #include <project_vertex>
     #include <clipping_planes_vertex>
     vSurfaceNormal = normalize(transformedNormal);

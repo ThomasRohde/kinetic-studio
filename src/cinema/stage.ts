@@ -1,3 +1,4 @@
+import { restoreCast, poseCast, atmosphere, disposeOccurrence, type Cast } from '../living/runtime'
 import * as T from 'three'
 import { boxOf, type Bounds } from '../core/bounds'
 import { evaluate, worldMatrices } from '../core/motion'
@@ -37,9 +38,11 @@ export class FilmStage {
   private batches = new PreviewBatches()
   private canvas: OffscreenCanvas | HTMLCanvasElement
 
+  private cast?: Cast
   constructor(private film: Film) {
     const { width, height, quality, doc, model, background, stage, toneMapping } = film
-    if (!model.meshes.length) throw Error('Add or reveal a solid before rendering a movie.')
+    if (!model.meshes.length && !model.living?.length)
+      throw Error('Add or reveal a solid before rendering a movie.')
     this.canvas =
       typeof document === 'undefined' ? new OffscreenCanvas(width, height) : document.createElement('canvas')
     this.renderer = new T.WebGLRenderer({
@@ -55,6 +58,7 @@ export class FilmStage {
       this.renderer.toneMapping = toneMapping
       this.model = restoreSnapshot(model)
       this.scene.add(this.model.root)
+      atmosphere(this.scene, doc.climate, background ?? doc.lighting.background)
       this.lights = new LightStage(this.scene, this.renderer)
       this.lights.preview(quality === 'draft' ? 2 : quality === 'standard' ? 1 : 0)
       this.lights.update(
@@ -66,7 +70,7 @@ export class FilmStage {
       throw error
     }
   }
-  expose({ time, pts, end }: Exposure) {
+  async expose({ time, pts, end }: Exposure) {
     const { doc, explode, width, height } = this.film
     const frame = evaluate(doc, time, explode)
     requireMechanicalPose(frame, time)
@@ -78,6 +82,11 @@ export class FilmStage {
     const root = this.model.root
     root.updateMatrixWorld(true)
     const view = this.film.camera ?? frame.camera
+    if (doc.climate && this.film.model.living?.length) {
+      this.cast ??= await restoreCast(this.film.model.living, root)
+      this.lights.focus(view)
+      poseCast(this.cast, time, doc.climate, view.position, matrices)
+    }
     const camera = view.projection === 'perspective' ? this.perspective : this.ortho
     writeLens(camera, view, width / height)
     focusDepth(camera, root, camera.position.distanceTo(new T.Vector3(...view.target)))
@@ -91,6 +100,7 @@ export class FilmStage {
     })
   }
   dispose() {
+    this.cast?.forEach(disposeOccurrence)
     this.batches.dispose()
     this.model?.dispose()
     this.lights?.dispose()

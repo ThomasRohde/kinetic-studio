@@ -91,6 +91,8 @@ const clip = z.strictObject({
 const fields = {
   ...acoustic,
   profile: id,
+  foley: z.boolean(),
+  ground: z.enum(['steel', 'gravel', 'grass']),
   gain,
   mute: z.boolean(),
   solo: z.boolean(),

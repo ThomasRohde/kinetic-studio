@@ -141,7 +141,7 @@ export function inspected(doc: SceneDocument, options: Inspection, measure?: Mea
   for (const n of parentsFirst) {
     if (!n.visible || (n.parentId && !visible.has(n.parentId))) continue
     visible.add(n.id)
-    if (n.geometry || n.sourceId) solids.push(n.id)
+    if (n.geometry || n.sourceId || n.living) solids.push(n.id)
   }
   const edges = roots ? graph(doc, scope) : new Map<string, Set<string>>()
   const group = (list: string[] | undefined) => {
@@ -210,7 +210,7 @@ export function inspected(doc: SceneDocument, options: Inspection, measure?: Mea
       focus: portion(primary),
       peers: portion(secondary),
       surrounding: context === 'hide' ? 0 : solids.length - lit.size,
-      hidden: doc.nodes.filter((n) => (n.sourceId || n.geometry) && !visible.has(n.id)).length,
+      hidden: doc.nodes.filter((n) => (n.sourceId || n.geometry || n.living) && !visible.has(n.id)).length,
       materials: [...materials.values()].slice(0, 48),
       materialCount: materials.size,
       assignments,

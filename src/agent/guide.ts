@@ -8,6 +8,7 @@ import { profilesGuide } from '../geometry/profiles'
 import { surfacesGuide, shotGuide, runtimeGuide } from './productionGuide'
 import { mechanicsGuide } from '../mechanics/guide'
 export const topics = [
+  'living',
   'production',
   'profiles',
   'surfaces',
@@ -49,6 +50,46 @@ const operations = ['bevel', 'shell', 'linear', 'radial', 'union', 'subtract', '
 /** Static trusted guidance only. Project strings are never inserted into descriptions. */
 export function guide(topic: (typeof topics)[number], d: SceneDocument) {
   switch (topic) {
+    case 'living':
+      return {
+        units: 'Z up mm, +Y forward. Wind from degrees clockwise from north (+Y), speed m/s.',
+        assets:
+          'scene_inspect detail catalog with query, license, maxBytes, optional live true. Add candidate key and time for image + measurements. asset_import action catalog with candidate or media model with choose, inline, or begin/append/finish GLB. Inspect assets for ID. scene_inspect detail rights with delivery render/project/model/animation/game/app.',
+        controls:
+          'scene_inspect detail living with recipe person, mechanism, tree, terrain, herd, animal or model for exact fields. scene_apply create with node.living={kind,options}. Update patch.living replaces the entire recipe. Read nodes first. Use selectionRevision with select. Dry run then commit using stamps.',
+        examples: [
+          {
+            op: 'create',
+            node: {
+              id: 'wheel',
+              name: 'Service deck',
+              living: { kind: 'mechanism', options: { kind: 'valve' } },
+            },
+          },
+          {
+            op: 'create',
+            node: {
+              id: 'lin',
+              name: 'Lin',
+              living: {
+                kind: 'person',
+                mechanismId: 'wheel',
+                options: { height: 1780, action: 'operator', tool: true },
+              },
+            },
+          },
+          { op: 'timeline', patch: { duration: 32, fps: 24 } },
+          { op: 'climate', climate: { direction: 225, speed: 2, keys: [{ time: 8, speed: 4 }] } },
+        ],
+        nature: [
+          { kind: 'tree', options: { species: 'birch', seed: 42 } },
+          { kind: 'terrain', options: { preset: 'industrial', trees: 1000, groundCover: 50000 } },
+          { kind: 'herd', options: { count: 24, seed: 42 } },
+          { kind: 'animal', options: { species: 'raven', motion: 'fly' } },
+        ],
+        placement:
+          'For imported assets use kind model with options assetId, scene, clip (indices), speed, offset, loop, ground, scale. Use scene_inspect detail living with ids, time, bones, optional end and hz to check contacts. scene_capture inline for witnesses.',
+      }
     case 'runtime':
       return runtimeGuide(d)
     case 'shots':
@@ -290,7 +331,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           },
         ],
         patch:
-          'preset, note (24–9500 Hz or C1–B8), pitch (±36 semitones), gain (-80 to +12 dB), decay (0.014–7 s), damping, hardness, brightness, roughness, harmonicity, strike and velocity (0–1), threshold (mm/s), impact, roll, slip (0–4), mute, solo, profile, clip and up to 8 bindings. scale major, minor or pentatonic follows ID order. taper shortens high notes. copyFrom clones a source.',
+          'foley (living contacts and wind, defaults true), ground (steel, gravel or grass), preset, note (24–9500 Hz or C1–B8), pitch (±36 semitones), gain (-80 to +12 dB), decay (0.014–7 s), damping, hardness, brightness, roughness, harmonicity, strike and velocity (0–1), threshold (mm/s), impact, roll, slip (0–4), mute, solo, profile, clip and up to 8 bindings. scale major, minor or pentatonic follows ID order. taper shortens high notes. copyFrom clones a source.',
         bindings:
           'gear teeth, motor angular velocity, tick interval in degrees, cross phase in mm, distance phase to otherId, turn at reversal, pulse interval in seconds, collision accent with otherId, travel linear speed, bed continuous. Optional driveId, property position or rotation, axis x/y/z, reference speed, phase, direction up/down/both, note and gain. Physical sounds need Run or a recent bake.',
         frictionMaterials,
@@ -451,7 +492,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
     case 'overview':
       return {
         studio: 'Kinetic Studio',
-        version: '2.3.0',
+        version: '2.4.0',
         format: d.version,
         topics,
         name: d.name,

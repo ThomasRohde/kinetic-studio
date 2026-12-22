@@ -1,3 +1,4 @@
+import { DeliveryRights } from './DeliveryRights'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   FileJson,
@@ -373,6 +374,7 @@ export function ExportDialog() {
                   </fieldset>
                 </div>
                 <div className="workReport">
+                  <DeliveryRights format={format} profile={options.profile} />
                   {estimate.data && <Preflight format={format} data={estimate.data} />}
                   {s.simulation.previewing && format !== 'png' && (
                     <button

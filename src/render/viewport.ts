@@ -1,3 +1,4 @@
+import { atmosphere } from '../living/runtime'
 import * as T from 'three'
 import { cameraAt, cameraTracksChanged, evaluate, type SceneStore, type SceneDocument } from '../core'
 import type { TimelineState } from '../agent'
@@ -231,7 +232,8 @@ export class Viewport {
     if (doc.timeline.duration < this.time.time) this.control({ time: doc.timeline.duration })
     const timeChanged = this.lastTime !== this.time.time
     const changed =
-      (timeChanged && movingParts(doc, this.time.explode)) ||
+      (timeChanged && (this.model.cast.size > 0 || movingParts(doc, this.time.explode))) ||
+      this.lastDoc?.climate !== doc.climate ||
       this.lastGeneration !== this.model.generation ||
       this.lastDoc?.nodes !== doc.nodes ||
       this.lastDoc?.motions !== doc.motions ||
@@ -247,6 +249,10 @@ export class Viewport {
       this.lastFrame.camera = cameraAt(doc, this.time.time)
     const frame = this.lastFrame
     if (dirty) this.model.pose(frame.transforms, this.edit.dragging)
+    if (this.model.cast.size && (dirty || this.lastDoc?.camera !== doc.camera || this.rig.interacting))
+      this.model.seekLiving(doc, this.time.time, (this.cameraPreview ? frame.camera : doc.camera).position)
+    if (this.lastDoc?.climate !== doc.climate || this.lastDoc?.lighting !== doc.lighting)
+      atmosphere(this.scene, doc.climate, doc.lighting.background)
     this.lastTime = this.time.time
     this.wasEditing = this.edit.manipulating
     this.lastGeneration = this.model.generation
@@ -268,6 +274,10 @@ export class Viewport {
     }
     if (cameraTracksChanged(this.lastDoc, doc)) this.cameraPreview = true
     this.rig.write(this.cameraPreview ? frame.camera : doc.camera, this.width / this.height)
+    if (this.model.cast.size)
+      this.lights.focus(
+        this.rig.interacting ? this.rig.read() : this.cameraPreview ? frame.camera : doc.camera,
+      )
     this.lastDoc = doc
     this.edit.render()
     this.dirty = false

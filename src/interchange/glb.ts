@@ -3,6 +3,8 @@
 // only after checking every byte. Keep all channel, sampler and accessor IDs.
 type View = { byteOffset?: number; byteLength: number; target?: number; byteStride?: number }
 type Binary = {
+  nodes?: { children?: number[] }[]
+  skins?: { skeleton?: number; joints: number[] }[]
   accessors: { bufferView?: number; sparse?: unknown }[]
   bufferViews: View[]
   buffers: { byteLength: number }[]
@@ -12,11 +14,41 @@ type Binary = {
 const mime = { type: 'model/gltf-binary' }
 export function packGlb(bytes: ArrayBuffer, animated: boolean) {
   const ordinary = () => new Blob([bytes], mime)
-  if (!animated) return ordinary()
   const header = new DataView(bytes)
   const length = header.getUint32(12, true)
   const dataOffset = 28 + length
   const gltf: Binary = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, length)))
+  // Three uses the first palette entry as skeleton. A cape, cable or
+  // imported rig can have several root joints. The optional glTF skeleton
+  // index is only valid if it is an ancestor of *all* entries.
+  if (gltf.skins?.length && gltf.nodes) {
+    const parents = new Int32Array(gltf.nodes.length).fill(-1)
+    gltf.nodes.forEach((node, i) =>
+      node.children?.forEach((child) => {
+        parents[child] = i
+      }),
+    )
+    let changed = false
+    for (const skin of gltf.skins) {
+      if (skin.skeleton === undefined) continue
+      const root = skin.skeleton
+      if (
+        skin.joints.every((joint) => {
+          for (let i = joint; i >= 0; i = parents[i]) if (i === root) return true
+          return false
+        })
+      )
+        continue
+      delete skin.skeleton
+      changed = true
+    }
+    if (changed) {
+      const repaired = new TextEncoder().encode(JSON.stringify(gltf))
+      if (repaired.byteLength > length) throw Error('Failed to validate GLB skeleton indices.')
+      new Uint8Array(bytes, 20, length).fill(0x20).set(repaired)
+    }
+  }
+  if (!animated) return ordinary()
   if (!gltf.animations?.length || gltf.buffers.length !== 1 || gltf.accessors.some((a) => a.sparse))
     return ordinary()
   const candidates = new Set<number>()

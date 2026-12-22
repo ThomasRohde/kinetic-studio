@@ -1,3 +1,4 @@
+import { restoreCast, poseCast, atmosphere, disposeOccurrence, type Cast } from '../living/runtime'
 import * as T from 'three'
 import { boxOf, type Bounds } from '../core/bounds'
 import type { Lighting } from '../core/schema'
@@ -9,6 +10,7 @@ import { drawInspection, inspectionLighting } from './inspection/draw'
 import { accents } from './inspection/group'
 
 export interface Exposure {
+  climate?: import('../living/schema').Climate
   plan: ShotPlan
   model?: Snapshot
   stage?: Bounds
@@ -101,17 +103,22 @@ export class PhotoStudio {
     this.renderer.toneMappingExposure = 1.02
     this.renderer.shadowMap.autoUpdate = false
   }
-  async expose({ plan, model, lighting, stage, quality }: Exposure, signal?: AbortSignal) {
+  private cast?: Cast
+  async expose({ plan, climate, model, lighting, stage, quality }: Exposure, signal?: AbortSignal) {
     const { cellWidth: w, cellHeight: h } = plan
     if (model) {
       this.model?.dispose()
+      this.cast?.forEach(disposeOccurrence)
+      this.cast = undefined
       this.model = restoreSnapshot(model)
+      if (model.living?.length) this.cast = await restoreCast(model.living, this.model.root, signal)
       this.scene.add(this.model.root)
     }
     if (!this.model) throw Error('Missing capture model. Retry the picture.')
     if (this.canvas.width !== w || this.canvas.height !== h) this.renderer.setSize(w, h, false)
     this.lights.preview(quality === 'draft' ? 2 : quality === 'standard' ? 1 : 0)
     lighting = inspectionLighting(plan.drawing, lighting)
+    atmosphere(this.scene, climate, lighting.background)
     this.lights.update(lighting, stage ? boxOf(stage) : new T.Box3())
     // Keep GPU readback separate from PNG compression. Blink's direct
     // WebGL OffscreenCanvas.convertToBlob can wait several extra frames.
@@ -136,6 +143,11 @@ export class PhotoStudio {
           this.renderer.shadowMap.needsUpdate = true
           last = cell.time
         }
+        if (this.cast && climate) {
+          this.lights.focus(cell.camera)
+          poseCast(this.cast, cell.time, climate, cell.camera.position, plan.poses.get(cell.time)!)
+          this.renderer.shadowMap.needsUpdate = true
+        }
         const camera = cell.camera.projection === 'perspective' ? this.perspective : this.ortho
         writeLens(camera, cell.camera, w / h)
         focusDepth(camera, this.model.root, camera.position.distanceTo(new T.Vector3(...cell.camera.target)))
@@ -154,6 +166,7 @@ export class PhotoStudio {
     }
   }
   dispose() {
+    this.cast?.forEach(disposeOccurrence)
     this.model?.dispose()
     this.lights.dispose()
     this.renderer.dispose()

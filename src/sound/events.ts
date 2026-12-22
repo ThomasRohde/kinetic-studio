@@ -1,3 +1,4 @@
+import { livingScore, type Cue, type Layer } from './foley'
 import { Euler, Quaternion } from 'three'
 import { acousticFrames, type AcousticFrame } from '../physics/acoustic'
 import { resolveVoice } from './author'
@@ -34,7 +35,8 @@ export interface Strike {
 }
 export interface Hit {
   time: number
-  kind: Binding['kind'] | 'impact' | 'audition'
+  kind: Binding['kind'] | 'impact' | 'audition' | Cue
+  marker?: string
   point: Vec3
   strikes: Strike[]
   contact?: AcousticFrame
@@ -49,7 +51,7 @@ export interface SurfacePoint {
   direction?: number
 }
 export interface Stream {
-  kind: 'surface' | 'motor' | 'travel' | 'bed' | 'friction'
+  kind: 'surface' | 'motor' | 'travel' | 'bed' | 'friction' | Layer
   sourceId: string
   otherId?: string
   time: number
@@ -568,6 +570,7 @@ export function planSound(doc: SceneDocument, measures: Measures = {}, options: 
   }
   impulses(score, doc, active)
   mechanisms(score, doc, active, options)
+  livingScore(score, doc, active)
   score.hits = score.hits.filter((h) => h.time < duration).sort((a, b) => a.time - b.time)
   score.streams = score.streams.filter((s) => controls(s).length > 0 && s.end > s.time)
   if (score.dropped)

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   idSchema,
+  isModel,
   isAudio,
   isImage,
   materialSchema,
@@ -22,9 +23,10 @@ import { assertAssetBudget, MAX_ASSET_BYTES, MAX_ASSETS, type AssetPool } from '
 import { recipes, resolveRecipe, walnut, walnutHash, type Channel } from './recipes'
 
 export const importFields = {
-  action: z.enum(['choose', 'walnut', 'inline', 'begin', 'append', 'finish', 'cancel', 'rename']),
+  action: z.enum(['catalog', 'choose', 'walnut', 'inline', 'begin', 'append', 'finish', 'cancel', 'rename']),
+  candidate: idSchema.optional(),
   media: z
-    .enum(['image', 'audio'])
+    .enum(['image', 'audio', 'model'])
     .optional()
     .describe('Set audio on choose, inline or begin for WAV or MP3. Defaults to image.'),
   name: z.string().trim().min(1).max(128).optional(),
@@ -60,7 +62,7 @@ type LocalFile = { blob: Blob; name: string }
 export type FinishInput = z.output<typeof finishInput>
 type Transfer = {
   transferId: string
-  media: 'image' | 'audio'
+  media: 'image' | 'audio' | 'model'
   projectId: string
   revision: number
   offset: number
@@ -111,6 +113,7 @@ export class Workshop {
     private notify: () => void,
     private choose: () => void,
     readonly chooseAudio?: (assetId?: string) => void,
+    readonly chooseModel?: () => void,
   ) {}
   get upload() {
     if (!this.transfer) return
@@ -195,7 +198,7 @@ export class Workshop {
   private importMedia<A extends ProjectAsset>(
     files: LocalFile[],
     options: EditOptions,
-    kind: 'image' | 'recording',
+    kind: 'image' | 'recording' | 'model',
     matches: (asset: ProjectAsset) => asset is A,
     register: (input: Blob, name: string, opts: { id?: string; signal: AbortSignal }) => Promise<A>,
     replaceId?: string,
@@ -244,7 +247,40 @@ export class Workshop {
     const { action, name, replaceId, media = 'image' } = args
     const signal = options.signal ?? new AbortController().signal
     signal.throwIfAborted()
+    if (action === 'catalog') {
+      const key = args.candidate
+      if (!key || replaceId) invalid('Select a catalog key. Use the model browser for replacement.')
+      return this.task('Retrieving model', options, async (opts) => {
+        const { fetchModel } = await import('../living/assets/catalog')
+        const asset = await fetchModel(this.pool, key, opts.signal)
+        const existing = doc.assets?.filter(isModel).find((a) => a.hash === asset.hash)
+        const merged = existing
+          ? (await import('../living/assets/rights')).combineSources(existing, asset)
+          : asset
+        if (!existing || merged.sources.length > existing.sources.length)
+          await this.store.apply([{ op: 'asset', asset: merged }], {
+            ...opts,
+            label: 'Acquire ' + asset.name,
+          })
+        return {
+          id: existing?.id ?? asset.id,
+          name: asset.name,
+          hash: asset.hash,
+          dimensions: asset.model.dimensions,
+          clips: asset.model.clips.map((c) => c.name),
+          reused: !!existing,
+        }
+      })
+    }
     if (action === 'choose') {
+      if (media === 'model') {
+        if (!this.chooseModel) invalid('Model browser unavailable.')
+        this.chooseModel()
+        return {
+          pending: true,
+          message: 'Choose a model, review it and click Place. Inspect assets for the ID.',
+        }
+      }
       if (media === 'audio') {
         if (replaceId) invalid('Use Replace in Sound to select a replacement.')
         if (!this.chooseAudio) invalid('The audio picker is unavailable.')
@@ -278,6 +314,15 @@ export class Workshop {
         replaceId,
         undefined,
         true,
+      )
+    if (action === 'inline' && media === 'model')
+      return this.importMedia(
+        [{ blob: unpack(args.data, 192 * 1024), name: name ?? 'Imported GLB' }],
+        options,
+        'model',
+        isModel,
+        this.pool.registerModel.bind(this.pool),
+        replaceId,
       )
     if (action === 'inline' && media === 'audio')
       return this.importAudio(
@@ -334,6 +379,15 @@ export class Workshop {
     this.transfer = undefined
     this.expire()
     const files = [{ blob: new Blob(t.parts), name: t.name }]
+    if (t.media === 'model')
+      return this.importMedia(
+        files,
+        options,
+        'model',
+        isModel,
+        this.pool.registerModel.bind(this.pool),
+        t.replaceId,
+      )
     return t.media === 'audio'
       ? this.importAudio(files, options, t.replaceId)
       : this.importImages(files, options, t.replaceId)

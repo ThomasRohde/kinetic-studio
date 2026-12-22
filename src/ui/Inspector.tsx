@@ -19,6 +19,7 @@ import { humanize, useStudio, usePlayback } from './state'
 import { SoundPanel } from './Sound'
 import { authored, changePose, type Channel } from '../core/author'
 import { Group, IconButton, Menu, NumberField, Slider, TextField, Vector } from './controls'
+import { LivingFields } from './LivingFields'
 import { GeometryPanel } from './Geometry'
 import { MotionPanel } from './Motion'
 import { Mechanics } from './Mechanics'
@@ -136,7 +137,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
         {s.doc.selection.length > 1 && (
           <small>Editing the last of {s.doc.selection.length} selected objects.</small>
         )}
-        {group && !linked && (
+        {group && !linked && !n.living && (
           <button
             className="secondary"
             onClick={() => {
@@ -148,7 +149,7 @@ function ObjectPanel({ node: n }: { node: SceneNode }) {
           </button>
         )}
       </div>
-      <AssemblyPanel node={n} />
+      {n.living ? <LivingFields key={n.id} node={n} recipe={n.living} /> : <AssemblyPanel node={n} />}
       <Group
         title="Transform"
         aside={

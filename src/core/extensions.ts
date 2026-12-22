@@ -11,6 +11,50 @@ export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode
   const { loopRange, duration } = doc.timeline
   if (loopRange && (loopRange[1] - loopRange[0] < 0.02 || loopRange[1] > duration))
     invalid('Choose a loop of at least 20 ms within the timeline.')
+  let prior = -1
+  for (const key of doc.climate?.keys ?? []) {
+    if (key.time <= prior) invalid('Wind keys must have strictly increasing times.')
+    prior = key.time
+  }
+  let actors = 0,
+    plants = 0,
+    people = 0,
+    triangles = 0,
+    animals = 0
+  for (const n of nodes.values()) {
+    const l = n.living
+    if (!l) continue
+    if (n.geometry || n.sourceId || n.mirror || n.material || n.materialId)
+      invalid(n.id + ' has both a living recipe and a solid binding. Put the solid on a separate node.')
+    actors++
+    if (l.kind === 'person') {
+      people++
+      if (l.mechanismId) {
+        const m = nodes.get(l.mechanismId)?.living
+        if (m?.kind !== 'mechanism')
+          invalid(n.id + ' → ' + l.mechanismId + ': missing mechanism. Relink or release the contact.')
+        if (l.options.action === 'operator' && m.options.kind !== 'valve')
+          invalid(n.id + ' needs a valve mechanism.')
+        if (['carry', 'receive', 'hoist'].includes(l.options.action) && m.options.kind !== 'hoist')
+          invalid(n.id + ' needs a hoist mechanism.')
+      }
+    }
+    if (l.kind === 'herd') animals += l.options.count
+    if (l.kind === 'animal') animals++
+    if (l.kind === 'terrain') plants += l.options.trees + l.options.groundCover + l.options.rocks
+    if (l.kind === 'model') {
+      const a = doc.assets?.find((a) => a.id === l.options.assetId)
+      if (!a || !('model' in a))
+        invalid(n.id + ' → ' + l.options.assetId + ': missing model. Relink before removing it.')
+      if ((l.options.clip ?? -1) >= a.model.clips.length || (l.options.scene ?? 0) >= a.model.scenes.length)
+        invalid(n.id + ': unavailable scene or clip. Select another before replacing.')
+      triangles += a.model.triangles
+    }
+  }
+  if (actors > 256 || people > 24 || animals > 256 || plants > 200000 || triangles > 6000000)
+    invalid(
+      'Living scene exceeds the interactive budget (256 occurrences, 24 people, 256 animals, 200k plants, 6M imported triangles). Split into shots.',
+    )
   checkSound(doc, nodes)
   if ((doc.pins?.length ?? 0) > MAX_PINS) invalid('Keep at most ' + MAX_PINS + ' pins in a project.')
   if ((doc.selectionSets?.length ?? 0) > MAX_SELECTION_SETS)
@@ -63,6 +107,9 @@ function world(doc: SceneDocument) {
 }
 export function editExtension(doc: SceneDocument, cmd: ParsedCommand) {
   switch (cmd.op) {
+    case 'climate':
+      doc.climate = cmd.climate
+      break
     case 'shot':
       doc.shots = upsert(doc.shots, cmd.shot).sort((a, b) => a.start - b.start)
       break

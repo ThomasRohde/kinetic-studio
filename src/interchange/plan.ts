@@ -128,7 +128,31 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   const bundle = profile === 'bundle'
   const collision = profile === 'collision'
   const batched = profile === 'runtime' || profile === 'static' || bundle
-  const animated = profile !== 'static' && scope.targets.size > 0
+  const living = doc.nodes.filter((n) => n.living && scope.visible.has(n.id))
+  const animate = living.some(
+    (n) =>
+      n.living?.kind !== 'terrain' &&
+      n.living?.kind !== 'tree' &&
+      (n.living?.kind !== 'model' || n.living.options.clip !== -1),
+  )
+  if (living.length) {
+    if (clip)
+      issues.push(
+        'Rigid motion files cannot store a skeleton. Export an animated GLB and use the embedded animation on a matching rig.',
+      )
+    warnings.push(
+      'Living surfaces use sampled joint transforms and morph weights. Wind uses the Studio runtime. Other viewers show still foliage. Instanced plants require EXT_mesh_gpu_instancing.',
+    )
+    if (bundle || collision)
+      warnings.push(
+        'Living collisions are initial-pose envelopes. Joint motion does not drive collision proxies.',
+      )
+    if (living.some((n) => n.living?.kind === 'terrain'))
+      warnings.push(
+        'Plant detail is fixed at the starting camera for the full GLB. Medium and distant files use coarser vegetation.',
+      )
+  }
+  const animated = profile !== 'static' && (scope.targets.size > 0 || (animate && !collision))
   const rate = samplingRate(scope.sparse)
   const { geometry, expanded, images, tangents, expandedTangents, tangentScratch } = source
     ? geometryCost(source)
@@ -139,6 +163,7 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   const inheritedNodes = animated ? scope.moving.size - scope.writers : 0
   const staticNodes = visible - animatedNodes - inheritedNodes
   const solidIds = new Set(source?.meshes.map((m) => m.owner))
+  for (const n of living) solidIds.add(n.id)
   const solids = solidIds.size
   const sourceTriangles = source?.triangles ?? 0
   const sourceDraws =
@@ -154,7 +179,7 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
     }
   } else if (clip)
     issues.push('No visible motion to bake. Add animation, enable a constraint or record physics.')
-  if (!clip && !collision && !source?.meshes.length)
+  if (!clip && !collision && !source?.meshes.length && !living.length)
     issues.push('Add or reveal a solid before exporting a GLB.')
   if (geometry > geometryLimit)
     issues.push('GLB exceeds 160 MiB of geometry. Hide some solids or reduce their detail.')

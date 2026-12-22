@@ -9,6 +9,8 @@ export const names = [
   'collision.glb',
   'motion.kinetic.clip.json',
   'README.txt',
+  'CREDITS.md',
+  'provenance.json',
 ] as const
 export type EntryName = (typeof names)[number]
 export const archiveLimit = 512 * 1024 * 1024

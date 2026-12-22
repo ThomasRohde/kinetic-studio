@@ -47,7 +47,7 @@ export function bindMotion(rig: Rig, file: MotionFile): Playable {
     throw Error('Incompatible motion format or coordinates. Choose a Kinetic clip for this model.')
   // Shading, sound or a shot list can promote an unchanged rig. Both
   // companions still use the same frame and version-1 motion contract.
-  if (![file.source.version, rig.model.source.version].every((v) => [2, 3, 4].includes(v)))
+  if (![file.source.version, rig.model.source.version].every((v) => [2, 3, 4, 5].includes(v)))
     throw Error('Unsupported source document version. Re-export the model and clip in Kinetic Studio 2.3.')
   if (!file.fingerprint || file.fingerprint !== rig.model.fingerprint || file.parts.length !== rig.parts.size)
     throw Error(

@@ -10,6 +10,7 @@ import type { Piece } from './geometry'
 import type { Take } from './animation'
 
 export type ExportScene = {
+  delivery?: import('../living/assets/schema').Delivery
   doc: SceneDocument
   scope: MotionScope
   options: Settings
@@ -17,6 +18,11 @@ export type ExportScene = {
   take?: Take
   model: Model
   signal: AbortSignal
+  living?: import('../living/runtime').Source[]
+  at?: number
+  explode?: number
+  liveTracks?: number
+  liveKeys?: number
   all: boolean
 }
 
@@ -28,21 +34,34 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
     ? await (await import('./tangents')).normalCharts(pieces, signal)
     : pieces
   const stats = assemble(h, mapped, options.batchVertices, all)
-  if (!stats.draws)
-    throw Error('This export has no geometry. Review visibility, suppression and collision filters.')
-  uniqueNames(h.scene)
-  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
-  signal.throwIfAborted()
-  const bytes = await new GLTFExporter().parseAsync(h.scene, {
-    binary: true,
-    onlyVisible: true,
-    animations: h.animations,
-    trs: true,
-  })
-  signal.throwIfAborted()
-  if (!(bytes instanceof ArrayBuffer)) throw Error('GLB exporter returned an unexpected format.')
-  if (bytes.byteLength > outputLimit)
-    throw Error('GLB exceeds 256 MiB. Reduce image resolution or choose a smaller set of solids.')
-  const blob = packGlb(bytes, h.animations.length > 0)
-  return { blob, stats: { ...stats, level, bytes: blob.size } }
+  const actor =
+    level !== 'collision' && input.living?.length
+      ? await (await import('../living/bake')).bakeLiving(input, h, level)
+      : undefined
+  try {
+    if (actor) {
+      stats.draws += actor.draws
+      stats.vertices += actor.vertices
+      stats.triangles += actor.triangles
+    }
+    if (!stats.draws)
+      throw Error('This export has no geometry. Review visibility, suppression and collision filters.')
+    uniqueNames(h.scene)
+    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
+    signal.throwIfAborted()
+    const bytes = await new GLTFExporter().parseAsync(h.scene, {
+      binary: true,
+      onlyVisible: true,
+      animations: h.animations,
+      trs: true,
+    })
+    signal.throwIfAborted()
+    if (!(bytes instanceof ArrayBuffer)) throw Error('GLB exporter returned an unexpected format.')
+    if (bytes.byteLength > outputLimit)
+      throw Error('GLB exceeds 256 MiB. Reduce image resolution or choose a smaller set of solids.')
+    const blob = packGlb(bytes, h.animations.length > 0)
+    return { blob, stats: { ...stats, level, bytes: blob.size }, livingTriangles: actor?.triangles ?? 0 }
+  } finally {
+    actor?.dispose()
+  }
 }

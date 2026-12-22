@@ -1,3 +1,4 @@
+import { foleyHit, foleyLayer, type Cue } from './foley'
 import type { Hit, Score, Stream } from './events'
 import type { Mix } from './schema'
 import type { Vec3 } from '../core/schema'
@@ -88,7 +89,9 @@ export function generate(
           )
         // A single, finite SDT strike measures its own peak before playback.
         // Its ringing tail is released when the voice ends.
-        if (!clip || clip.layer)
+        if ((!clip || clip.layer) && hit.marker)
+          put(id, hit.point, () => foleyHit(hit.kind as Cue, v.hz, v.strength, seed))
+        else if (!clip || clip.layer)
           put(id, hit.point, () => buffered((strikes ??= new Pickup(module)).strike(hit, v, inst, seed)))
       }
       continue
@@ -113,6 +116,7 @@ export function generate(
     if (!clip || clip.layer || s.kind === 'surface') {
       if (s.kind === 'motor' || s.kind === 'bed') add(() => motor(s, seed))
       else if (s.kind === 'friction') add(() => friction(s, seed))
+      else if (s.kind !== 'surface' && s.kind !== 'travel') add(() => foleyLayer(s, seed))
       else
         add(() => {
           const pickup = free.pop() ?? new Pickup(module)

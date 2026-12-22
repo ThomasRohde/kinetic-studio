@@ -36,7 +36,7 @@ export function assemblyBounds(
   for (const n of parentsFirst) {
     if (visibleOnly && (!n.visible || (n.parentId && !visible.has(n.parentId)))) continue
     visible.add(n.id)
-    if (!n.geometry && !n.sourceId) continue
+    if (!n.geometry && !n.sourceId && !n.living) continue
     const info = measure?.(n.id) ?? (n.sourceId ? measure?.(n.sourceId) : undefined)
     if (!info) {
       unavailable++

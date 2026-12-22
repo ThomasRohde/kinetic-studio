@@ -29,6 +29,20 @@ export function contactVariant(m: T.Material) {
   return active.has(m)
 }
 
+// Living meshes can use their own material plugin (skin, imported PBR).
+// Keep that program and add the same local shading as solid finishes.
+const prepared = new WeakSet<T.Material>()
+export function livingContact(m: T.Material) {
+  if (!(m instanceof T.MeshStandardMaterial) || prepared.has(m)) return
+  prepared.add(m)
+  const original = m.onBeforeCompile,
+    prior = m.customProgramCacheKey()
+  m.onBeforeCompile = function (shader, renderer) {
+    original.call(this, shader, renderer)
+    if (contactVariant(m)) applyContact(shader, renderer)
+  }
+  m.customProgramCacheKey = () => prior + (contactVariant(m) ? '.body-contact' : '.body')
+}
 export function enableContact(m: T.Material) {
   if (!active.has(m)) {
     active.add(m)

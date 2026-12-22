@@ -461,7 +461,7 @@ function About({ studio: s }: { studio: Studio }) {
     <>
       <div className="about">
         <img src={import.meta.env.BASE_URL + 'kinetic.svg'} alt="" />
-        Kinetic Studio <small>2.3.0</small>
+        Kinetic Studio <small>2.4.0</small>
       </div>
       <p>
         Local 3D modeling with Sculta 0.4.7, Three.js r187, Rapier 0.21.0 and SDT. Projects stay in this
@@ -519,6 +519,7 @@ function About({ studio: s }: { studio: Studio }) {
     </>
   )
 }
+const LivingWorlds = lazy(() => import('./LivingWorlds'))
 const SurfaceBrowser = lazy(() => import('./SurfaceBrowser'))
 const ShotEditor = lazy(() => import('./Shots'))
 const FinishLab = lazy(() => import('./FinishLab'))
@@ -574,6 +575,9 @@ export function Dialogs() {
       return <SelectionSets />
     case 'inspection':
       return tool('Inspect model', <Inspection />)
+    case 'world':
+    case 'models':
+      return tool('Living Worlds', <LivingWorlds />)
     case 'surfaces':
       return tool('Materials & images', <SurfaceBrowser />)
     case 'lab':

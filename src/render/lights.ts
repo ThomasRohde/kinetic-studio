@@ -6,7 +6,7 @@ import { SurfaceContacts } from './lighting/contacts'
 import { SectionShadows } from './lighting/sections'
 import { Transparency } from './lighting/transparency'
 import { defaults, planContacts, previewQuality, type Rendering } from './lighting/settings'
-import type { Lighting } from '../core'
+import type { Lighting, Camera } from '../core'
 
 /** One shared reflection map, one shadow map. Background and floor are editor
  * infrastructure and never leak into an exported GLB. */
@@ -16,6 +16,9 @@ export class LightStage {
   private report = previewQuality(undefined, 0)
   private detail = 0
   private radius = 45
+  private context = new T.Vector3()
+  private direction = new T.Vector3()
+  private focusWidth = 0
   private field?: SurfaceContacts
   private failedGate = ''
   private size = new T.Vector2()
@@ -155,7 +158,7 @@ export class LightStage {
     if (this.contactOn.value) {
       this.matte ??= new ContactMatte()
       this.matte.locate(
-        this.key.target.position,
+        this.context,
         this.floor.position.z + this.radius * 0.003,
         this.radius,
         Boolean(this.settings),
@@ -177,8 +180,11 @@ export class LightStage {
     const angle = T.MathUtils.degToRad(light.azimuth)
     const environment = light.environment ?? 'studio'
     this.radius = r
+    this.context.copy(center)
+    this.focusWidth = 0
     if (this.settings?.quality !== light.rendering?.quality) this.failedGate = ''
     this.settings = light.rendering
+    this.key.shadow.bias = -0.00015
     const detail = this.settings ? (this.settings.reflection ?? defaults.reflection) : 0
     if (this.fallback) {
       this.fallback.intensity = (light.envIntensity ?? light.intensity * 0.94) * 1.65
@@ -215,6 +221,7 @@ export class LightStage {
       )
       .setLength(r * 3.5)
       .add(center)
+    this.direction.subVectors(this.key.position, center)
     this.key.target.position.copy(center)
     this.key.castShadow = light.shadows
     this.key.shadow.normalBias = r * 0.001
@@ -247,6 +254,39 @@ export class LightStage {
     ctx.fillRect(0, 0, 768, 768)
     this.sky.needsUpdate = true
   }
+  /** Focus the depth map on the shot, keeping full caster depth. The light
+   * direction is fixed in world coordinates. Snap both axes so translations
+   * do not swim across grass, sleeves or mechanical edges. */
+  focus(view: Camera) {
+    if (!this.key.castShadow) return
+    const target = new T.Vector3(...view.target)
+    const range = target.distanceTo(new T.Vector3(...view.position))
+    const span = 2 * range * Math.tan((view.fov * Math.PI) / 360)
+    const r = this.radius,
+      shadow = this.key.shadow,
+      cam = shadow.camera
+    const width = Math.min(r * 2.8, Math.max(6200, Math.ceil((span * 4.25) / 2000) * 2000))
+    const pitch = width / shadow.mapSize.x
+    const z = this.direction.clone().normalize()
+    const x = new T.Vector3().crossVectors(cam.up, z).normalize()
+    const y = new T.Vector3().crossVectors(z, x)
+    for (const basis of [x, y]) {
+      const n = target.dot(basis)
+      target.addScaledVector(basis, Math.round(n / pitch) * pitch - n)
+    }
+    target.addScaledVector(z, this.context.dot(z) - target.dot(z))
+    if (this.focusWidth !== width || !target.equals(this.key.target.position))
+      this.renderer.shadowMap.needsUpdate = true
+    this.focusWidth = width
+    this.key.target.position.copy(target)
+    this.key.position.copy(this.direction).add(target)
+    shadow.normalBias = pitch * 0.36
+    shadow.bias = (-0.27 * pitch) / (cam.far - cam.near)
+    shadow.radius = shadow.mapSize.x >= 2048 ? 1.55 : 1.15
+    cam.right = cam.top = width / 2
+    cam.left = cam.bottom = -width / 2
+    cam.updateProjectionMatrix()
+  }
   render(camera: T.Camera) {
     // Auxiliary passes and the beauty pass use one immutable pose. Avoid
     // recomputing the full hierarchy once per depth buffer.
@@ -277,7 +317,8 @@ export class LightStage {
     if (settings && report.effective !== 'draft') {
       const occlusion = settings.occlusion ?? defaults.occlusion
       const contact = this.key.castShadow ? (settings.contactShadows ?? defaults.contactShadows) : 0
-      const radius = settings.radiusMm ?? this.radius * 0.105
+      const radius =
+        settings.radiusMm ?? (this.focusWidth ? Math.min(780, this.focusWidth * 0.023) : this.radius * 0.105)
       if (occlusion > 0 || contact > 0) {
         planContacts(report, dim.x, dim.y, this.renderer.capabilities.maxTextureSize)
         const gate = report.fieldWidth + 'x' + report.fieldHeight

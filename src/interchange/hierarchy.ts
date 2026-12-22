@@ -23,7 +23,7 @@ function retained(doc: SceneDocument, scope: MotionScope, model: Model, options:
   const { nodes } = plan(doc)
   for (const n of doc.nodes) {
     const s = n.semantic
-    if (!n.parentId || s?.independent || s?.interactionId || s?.point || s?.jointAxis || s?.role)
+    if (n.living || !n.parentId || s?.independent || s?.interactionId || s?.point || s?.jointAxis || s?.role)
       keep.add(n.id)
   }
   for (const s of model.sockets) keep.add(s.targetId)

@@ -1,3 +1,4 @@
+import { intendedUse, licensingMessages } from '../living/delivery'
 import { z } from 'zod'
 import type { Studio } from '../studio'
 import { exportProject } from '../assets'
@@ -202,6 +203,16 @@ export function prepareWork(studio: Studio, format: Product, raw: unknown = {}):
       }
       break
     }
+  }
+  const use = intendedUse(format, options.profile)
+  if (use && doc.assets?.some((a) => 'model' in a)) {
+    const { blockers, warnings } = licensingMessages(doc, use)
+    if (blockers.length) {
+      estimate.feasible = false
+      estimate.blockers = [...(estimate.blockers ?? []), ...blockers]
+      if (Array.isArray(estimate.issues)) estimate.issues = [...estimate.issues, ...blockers]
+    }
+    estimate.warnings = [...estimate.warnings, ...warnings]
   }
   if (studio.simulation.previewing && format !== 'png') {
     estimate.feasible = false
