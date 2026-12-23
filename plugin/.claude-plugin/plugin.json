@@ -1,0 +1,11 @@
+{
+  "name": "kinetic-studio",
+  "displayName": "Kinetic Studio",
+  "version": "0.1.4",
+  "description": "Build, animate, inspect and export 3D kinetic models with Claude in a Kinetic Studio window that you can watch and edit.",
+  "author": { "name": "Thomas Rohde", "url": "https://github.com/ThomasRohde" },
+  "homepage": "https://thomasrohde.github.io/kinetic-studio/",
+  "repository": "https://github.com/ThomasRohde/kinetic-studio",
+  "license": "GPL-3.0-or-later",
+  "keywords": ["3d", "cad", "animation", "kinetic", "webmcp", "game-assets"]
+}

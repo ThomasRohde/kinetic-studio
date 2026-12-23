@@ -4,7 +4,7 @@ For a game request, use the [Gantry walkthrough](game-ready.md) and [native tool
 
 For “I need this crane in my game”, find travel, lift and the operator point. Layer the two poses and report the contact in game metres. Show any conflicts and cost warnings. Download remains an owner action. A trusted collector may receive the exact result under a separate, bounded grant. Never ask for a key or payload in chat. Report the source stamp, digest, measured outcome and whether a consumer verified the file.
 
-Open Kinetic Studio in a WebMCP-capable browser. Give your agent access to the studio tab. The editor and the agent share one live project. You can orbit, select a part or adjust a finish as the agent works. Watch the activity panel for the current batch, its outcome and any modeling errors.
+Open Kinetic Studio in a WebMCP-capable browser, or use the [Claude plugin](../plugin/README.md), which opens a Studio window for Claude. Give your agent access to the studio tab. The editor and the agent share one live project. You can orbit, select a part or adjust a finish as the agent works. Watch the activity panel for the current batch, its outcome and any modeling errors.
 
 The [WebMCP reference](webmcp.md) lists all 19 tools. To model several assets with no person present, start an [unattended session](unattended.md). Pick a [starter prompt](migration-2.2.md#prompts-to-paste), try the [vehicle door](articulation.md) or follow [FIELD UNIT](field-unit.md) from an empty scene to a working robot.
 
@@ -280,7 +280,7 @@ Finish with `scene_validate({})` and `scene_inspect({"detail":"motion"})`. If th
 | Multiple solids from one source | Use `{"kind":"source","source":"a = pipe(9,4,2)\nb = cyl(1,4)","scene":true}`. Use separate nodes when parts need independent motion.                                                                                                  |
 | Planetary gears                 | Read `studio_describe({"topic":"planetary"})`. Parent the planets to the rotating carrier. Set `carrierId` on their gear tracks. With a fixed 72T ring and 24T sun, the carrier rotates at one quarter of the sun speed.               |
 | An exploded assembly            | Add `explode` tracks to the parts or parent assemblies. Give each a local `offset`. Omit both `start` and `end` for manual preview. Use `timeline_control` with `explode: 1` to separate or `explode: null` to return to the timeline. |
-| Slider crank                    | Drive a `crank` track from a rotating node. Choose `sourceAxis` for the shaft and `axis` for the travel direction. Keep `rodLength` at least as large as `radius`.                                                                     |
+| Slider crank                    | Drive a `crank` track from a rotating node. Choose `sourceAxis` for the shaft and `axis` for the travel direction. Keep `rodLength` at least as large as `radius`. Place the slider at the crank centre plus `rodLength`, or minus `rodLength` with `reverse`. Do not add the radius.                                                                     |
 | A moving shot                   | Use `keys` targeting `$camera` with `cameraPosition` or `cameraTarget`. Omit axis for XYZ vectors. Scalar channels override their vector component. The left key controls interpolation into the next key.                             |
 
 ## Manual host check

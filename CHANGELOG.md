@@ -5,6 +5,11 @@
 - In an unattended session, `project_export` action `save` can export and write a file in one call. Supply `format`, `options` and a name.
 - An animated export now warns when the project has named actions and none is selected.
 - The material library and the agent guide show the GPL-3.0-or-later licence of the walnut texture before use.
+- Claude plugin 0.1.4 has the new description of `project_export`.
+
+## Claude plugin 0.1.2 · after 2.6.0
+
+- The [Claude plugin](plugin/README.md) opens Studio in its own browser window and gives Claude Code and local Cowork sessions the live site tools, with a modeling skill. The web app does not change.
 
 ## [2.6.0 · Unattended Sessions](docs/release-notes-2.6.md) · 2026-12-23
 
