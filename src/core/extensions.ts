@@ -3,7 +3,7 @@ import { assertAssetBudget } from '../assets/limits'
 import { validatePhysics, physicsChanged } from '../physics/authority'
 import { physicsSchema } from '../physics/schema'
 import type { Material, ParsedCommand, SceneDocument, SceneNode } from './schema'
-import { isImage, MAX_PINS, MAX_SELECTION_SETS } from './schema'
+import { isImage, MAX_FITS, MAX_PINS, MAX_SELECTION_SETS } from './schema'
 import { invalid } from './errors'
 import { checkMaterials, localFinish } from './materials'
 import { editSound, checkSound, removeSounds } from '../sound/author'
@@ -115,12 +115,18 @@ export function checkExtensions(doc: SceneDocument, nodes: Map<string, SceneNode
   assertAssetBudget(doc.assets)
   const ids = new Set(doc.assets?.filter(isImage).map((a) => a.id))
   checkMaterials(doc, ids)
-  for (const rows of [doc.pins, doc.selectionSets])
+  for (const rows of [doc.pins, doc.selectionSets, doc.fits])
     if (rows && new Set(rows.map((r) => r.id)).size !== rows.length)
-      invalid('Duplicate pin or selection set ID.')
+      invalid('Duplicate pin, selection set or fit ID.')
   for (const set of doc.selectionSets ?? []) {
     if (new Set(set.ids).size !== set.ids.length || set.ids.some((id) => !nodes.has(id)))
       invalid('Set “' + set.name + '” needs unique, existing parts.')
+  }
+  if ((doc.fits?.length ?? 0) > MAX_FITS) invalid('Keep at most ' + MAX_FITS + ' fits in a project.')
+  for (const fit of doc.fits ?? []) {
+    for (const id of [fit.a, fit.b])
+      if (!nodes.has(id)) invalid('Fit “' + fit.id + '” names a missing part “' + id + '”.')
+    if (fit.a === fit.b) invalid('Fit “' + fit.id + '” needs two different parts.')
   }
   for (const pin of doc.pins ?? []) {
     if (!nodes.has(pin.targetId)) invalid('Pin target “' + pin.targetId + '” is missing.')
@@ -198,6 +204,12 @@ export function editExtension(doc: SceneDocument, cmd: ParsedCommand) {
     case 'removePin':
       doc.pins = without(doc.pins, cmd.id)
       break
+    case 'fit':
+      doc.fits = upsert(doc.fits, cmd.fit)
+      break
+    case 'removeFit':
+      doc.fits = without(doc.fits, cmd.id)
+      break
     case 'physics':
       doc.physics = { ...world(doc), ...cmd.patch }
       break
@@ -254,6 +266,7 @@ export function removeReferences(doc: SceneDocument, removed: Set<string>) {
       return { ...s, follow: ids.length ? { ...s.follow, ids } : undefined }
     })
   if (doc.pins) doc.pins = doc.pins.filter((p) => !removed.has(p.targetId))
+  if (doc.fits) doc.fits = doc.fits.filter((f) => !removed.has(f.a) && !removed.has(f.b))
   if (doc.selectionSets)
     doc.selectionSets = doc.selectionSets
       .map((s) => ({ ...s, ids: s.ids.filter((id) => !removed.has(id)) }))

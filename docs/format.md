@@ -167,6 +167,7 @@ The left key chooses how the normalized interval progresses. Vectors use the sam
 | `backIn`, `backOut`              | Anticipate with `u²(2.35u − 1.35)`, or reflect that curve about the midpoint for overshoot.                                                           |
 | `settle`                         | Smooth segments reaching 105.5% at 68%, 98.8% at 87%, then 100%.                                                                                      |
 | `bezier`                         | Supply `bezier: [x1,y1,x2,y2]` on the key. X controls are 0–1 and Y controls −2–3. Time is inverted by bisection. The controls alone imply this mode. |
+| `spline`                         | One smooth curve through consecutive `spline` keys. Speed and acceleration are continuous. It meets a `linear` neighbour at the same speed.           |
 
 Scale including interior extrema must remain in [0.00001, 10000]. The reader rejects mixing scalar and vector keys in one lane.
 
@@ -188,6 +189,7 @@ For this track, set the timeline to at least 10 seconds and replace any Z key if
 
 ## Optional authoring sections
 
+- `fits` holds up to 256 records with `id`, two different parts `a` and `b`, `kind` (`pin`, `slide`, `press` or `mesh`) and the permitted `overlap` in mm. It needs version 4. See [intended fits](articulation.md#intended-fits).
 - `selectionSets` holds up to 128 records with `id`, `name` and ordered, nonempty `ids`. The current `selection` remains distinct from saved sets. The editor keeps a separate selection revision in memory. A new session establishes a fresh precondition.
 - `pins` holds up to 256 records. Each has `id`, `name`, `targetId`, local `point` in mm, local `normal` and the placement `camera`. The viewer computes world point and inverse-transpose normal from the sampled pose. A regenerated shape may set `invalidated: true`. Replace that pin before using the location again.
 - `assets` is a manifest for verified images and recordings within the [shared budgets](assets.md#limits). Durable references use IDs. Each entry has a SHA-256 digest. The binary data lives in IndexedDB or the [portable package](assets.md). JSON with a nonempty manifest alone cannot restore a project in a new profile.

@@ -1,7 +1,7 @@
 import type { SceneDocument } from '../core/schema'
 import { invalid, SceneError } from '../core/errors'
-import { scopeFor, studySchema, type SpatialQuery, type Study } from './query'
-import { rank, type Finding, type verify } from './verify'
+import { pairKey, scopeFor, studySchema, type SpatialQuery, type Study } from './query'
+import { worse, type Finding, type verify } from './verify'
 import type { Request } from './model'
 
 export const studyLimits = {
@@ -59,6 +59,8 @@ export type Measurement = {
   state: string
   severity: string
   method: string
+  overlap?: number
+  fit?: Finding['fit']
   witness?: Finding['witness']
 }
 const limits = studyLimits
@@ -67,7 +69,7 @@ const batchSize = 64
 const blockSize = 352
 const rowLimit = 8192
 export const studyNotice =
-  'Sampled poses only. AABB separation is a conservative lower bound. Overlap needs review. Mesh tests use triangle crossings and interior probes, which may miss containment. A zero gap is not a penetration depth. No certification between samples.'
+  'Sampled poses only. AABB separation is a conservative lower bound. Overlap needs review. Mesh tests use triangle crossings and interior probes, which may miss containment. An overlap is an estimate at its deepest point. No certification between samples.'
 function requireBudget(ok: boolean, message: string) {
   if (!ok) throw new SceneError('resource_limit', message)
 }
@@ -342,6 +344,7 @@ export function subset({ ctx, time, lane }: Chunk) {
     crossAt,
     selected: [...selected],
     comparisons,
+    fits: scope.fits,
   }
   return {
     scope: part,
@@ -428,7 +431,7 @@ function merge(out: Segment, c: Chunk, child: Chunk, part: Segment) {
     if (
       !best ||
       f.gap < best.gap ||
-      (best.gap === f.gap && (rank(f) > rank(best) || (rank(f) === rank(best) && before(f, best))))
+      (best.gap === f.gap && (worse(f, best) || (!worse(best, f) && before(f, best))))
     )
       out.findings[0] = f
   }
@@ -476,7 +479,6 @@ export async function sampleChunk(c: Chunk, run: Runner, signal: AbortSignal) {
   return visit(c)
 }
 
-const pairId = (a: string, b: string) => (a < b ? a + '/' + b : b + '/' + a)
 export function readings(c: Chunk, segment: Segment) {
   const { lane, ctx, sample, time } = c
   const list: Measurement[] = []
@@ -484,7 +486,7 @@ export function readings(c: Chunk, segment: Segment) {
   const prefix = ctx.key + '/' + sample + '/' + lane.type + '/'
   for (const f of segment.findings) {
     const pair = lane.type === 'pair' ? ctx.spec.interference!.pairs![lane.first + f.index!] : [f.a, f.b]
-    const key = pairId(pair[0], pair[1])
+    const key = pairKey(pair[0], pair[1])
     list.push({
       ...row,
       a: f.a,
@@ -492,6 +494,8 @@ export function readings(c: Chunk, segment: Segment) {
       gap: f.gap,
       state: f.state,
       method: f.method,
+      ...(f.overlap === undefined ? {} : { overlap: f.overlap }),
+      ...(f.fit ? { fit: f.fit } : {}),
       ...(f.witness ? { witness: f.witness } : {}),
       severity: f.severity,
       targets: f.targets,

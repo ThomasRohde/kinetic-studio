@@ -139,6 +139,7 @@ function requiresV4(d: SceneDocument) {
     d.attachments ||
     d.shots ||
     d.bookmarks ||
+    d.fits ||
     d.assemblies ||
     d.occurrences ||
     d.nodes.length > 4000 ||

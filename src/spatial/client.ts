@@ -5,7 +5,7 @@ import type { Assembly } from '../render/assembly'
 import { localMeshes } from '../render/snapshot'
 import { scopeFor, type SpatialQuery } from './query'
 import type { Request, MeshData } from './model'
-import type { verify } from './verify'
+import { brief, type verify } from './verify'
 
 type Report = ReturnType<typeof verify>
 type Buffer = Omit<MeshData, 'local'>
@@ -54,10 +54,10 @@ export function prepare(
           ++meshes > 20000 ||
           triangles > 700000 ||
           vertices > 2100000 ||
-          triangles * scope.times.length > 6000000
+          triangles * scope.times.length > 24000000
         )
           invalid(
-            'Use smaller groups or fewer samples. Limit each pose to 700,000 triangles, 20,000 meshes and the request to 6 million sampled triangles.',
+            'Use smaller groups or fewer samples. Limit each pose to 700,000 triangles, 20,000 meshes and the request to 24 million sampled triangles.',
           )
         let arrays = known.get(g)
         if (!arrays) {
@@ -155,14 +155,14 @@ export class SpatialInspector {
       name: 'Kinetic clearances',
     })
     this.pending = new AbortController()
-    const signal = AbortSignal.any([external, this.pending.signal, AbortSignal.timeout(20000)])
+    const signal = AbortSignal.any([external, this.pending.signal, AbortSignal.timeout(45000)])
     let cancel = () => {}
     try {
-      return await new Promise<Report>((resolve, reject) => {
+      const report = await new Promise<Report>((resolve, reject) => {
         cancel = () =>
           reject(
             signal.reason?.name === 'TimeoutError'
-              ? Error('Validation timed out after 20 s. Narrow the scope or reduce samples.')
+              ? Error('Validation timed out after 45 s. Narrow the scope or reduce samples.')
               : signal.reason,
           )
         signal.addEventListener('abort', cancel, { once: true })
@@ -172,6 +172,7 @@ export class SpatialInspector {
           reject(Error('Could not run the spatial worker. Retry after reloading the studio.'))
         worker.postMessage(request)
       })
+      return brief(report)
     } finally {
       signal.removeEventListener('abort', cancel)
       worker.terminate()

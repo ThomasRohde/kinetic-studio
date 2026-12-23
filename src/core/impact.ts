@@ -15,6 +15,7 @@ export type RefKind =
   | 'asset'
   | 'sound'
   | 'pin'
+  | 'fit'
   | 'set'
   | 'body'
   | 'joint'
@@ -93,6 +94,8 @@ export function references(d: SceneDocument) {
     }
   }
   for (const p of d.pins ?? []) add({ kind: 'pin', id: p.id }, node(p.targetId), 'surface pin')
+  for (const f of d.fits ?? [])
+    for (const id of [f.a, f.b]) add({ kind: 'fit', id: f.id }, node(id), 'intended fit')
   for (const s of d.selectionSets ?? [])
     for (const id of s.ids) add({ kind: 'set', id: s.id }, node(id), 'selection member')
   for (const b of d.physics?.bodies ?? [])

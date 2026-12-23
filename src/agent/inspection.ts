@@ -21,7 +21,7 @@ import { idSchema, MAX_TIME, type SceneDocument } from '../core/schema'
 import { geometrySource } from '../geometry/source'
 import { sourceIndex } from '../geometry/patches'
 import { impact, type Reference } from '../core/impact'
-import { inspectMechanics } from '../mechanics/guide'
+import { inspectMechanics, linkageFaults } from '../mechanics/guide'
 import type { GeometryDiagnostics } from '../geometry/protocol'
 import type { AgentPorts, Result } from './ports'
 
@@ -84,6 +84,7 @@ export const inspection = z.strictObject({
         'asset',
         'sound',
         'pin',
+        'fit',
         'set',
         'body',
         'joint',
@@ -851,7 +852,7 @@ export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnos
 }
 
 /** Reports local mesh health separately from assembly and timeline checks. */
-export function validate(ports: AgentPorts, requested?: string[]): Result {
+export function validate(ports: AgentPorts, requested?: string[], times?: number[]): Result {
   const d = ports.preview?.() ?? ports.store.getSnapshot()
   const missing = checkIds(d, requested)
   if (missing) return missing
@@ -939,7 +940,18 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
       warnings++
       report(pin.targetId, 'Replace invalidated pin ' + pin.id + ' after geometry changes.')
     }
+  const linkages = linkageFaults(
+    d,
+    times ?? [timeline?.time ?? 0],
+    timeline?.explode,
+    ids && ((id) => ids.has(id)),
+  )
+  for (const l of linkages) {
+    warnings++
+    report(l.id, `Linkage at ${+l.time.toFixed(4)} s: ${l.message}`)
+  }
   return {
+    ...(linkages.length ? { linkages: linkages.slice(0, 24), linkageCount: linkages.length } : {}),
     ...(livingSurfaces
       ? {
           livingSurfaces,
@@ -960,6 +972,6 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
     warnings,
     issues,
     scope:
-      'Per-solid topology, image references, pins and finite transforms at the current frame. No interference, loading, or fabrication analysis.',
+      'Per-solid topology, image references, pins and finite transforms at the current frame. Linkages are checked at each sample time. No interference, loading, or fabrication analysis.',
   }
 }

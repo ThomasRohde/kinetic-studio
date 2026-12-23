@@ -377,6 +377,8 @@
                   "removeSet",
                   "pin",
                   "removePin",
+                  "fit",
+                  "removeFit",
                   "physics",
                   "body",
                   "removeBody",
@@ -471,6 +473,7 @@
               },
               "set": { "type": "object" },
               "pin": { "type": "object" },
+              "fit": { "description": "See spatial.", "type": "object" },
               "materialId": {
                 "anyOf": [
                   { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$" },
@@ -696,6 +699,7 @@
                 "asset",
                 "sound",
                 "pin",
+                "fit",
                 "set",
                 "body",
                 "joint"
@@ -750,7 +754,7 @@
         "time": { "type": "number", "minimum": 0, "maximum": 86400 },
         "times": {
           "minItems": 1,
-          "maxItems": 24,
+          "maxItems": 96,
           "type": "array",
           "items": { "type": "number", "minimum": 0, "maximum": 86400 }
         },
@@ -807,7 +811,13 @@
                 "maxItems": 2
               }
             },
-            "maxGap": { "type": "number", "minimum": 0, "maximum": 10000000 }
+            "maxGap": { "type": "number", "minimum": 0, "maximum": 10000000 },
+            "detail": {
+              "description": "One line per pair, or one row per pair and time. Default pairs for an open search.",
+              "type": "string",
+              "enum": ["pairs", "positions"]
+            },
+            "closer": { "description": "false skips the extra samples between times.", "type": "boolean" }
           },
           "additionalProperties": false
         },

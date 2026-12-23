@@ -245,15 +245,20 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           'pose defaults to current. Use setup for the time-zero local rig under the sampled parent transform. For example surfaces:{lin:"leather",service:"wheel",moor:"@land"}. Per placement use a component name fragment, @bones or @bones:Hand for capsule proxies, @land for terrain only or @plant:ID for one specimen. For open living surfaces mesh mode measures sampled triangles, without volume containment or alpha cutouts. A large tile requires a filter. The analysis LOD is independent of viewport zoom. Living mesh findings include witness.a and witness.b with world XYZ, zero-based face and component where available. To mark a current sample in scene_capture use inspection.witness:[a.point,b.point] at the same time and revision.',
         large:
           'Use project_export action estimate then start with format validation and options.cases. See studio_describe production.',
-        use: 'Call scene_validate with time or up to 24 times in seconds. Use scene_inspect world for world matrices and conservative bounds of a group, selection or assembly. All dimensions in mm. Includes hidden parts. Solid IDs mean that solid, group IDs include descendants. Top-level ids scope the checks.',
+        use: 'Call scene_validate with time or up to 96 times in seconds. Use scene_inspect world for world matrices and conservative bounds of a group, selection or assembly. All dimensions in mm. Includes hidden parts. Solid IDs mean that solid, group IDs include descendants. Top-level ids scope the checks.',
         ground:
           'The plane is dot(world vertex, normalized normal) = height. Default normal +Z, height 0, tolerance 0.05 mm. Gap is signed. Check separate ground.ids for each wheel or foot. Otherwise the lowest part of the assembly can hide a floating foot.',
         pairs:
-          'Start with mode bounds to shortlist. Box overlap is only a candidate. Mode mesh reports triangle crossings, solid interior probes and measured surface separation. A touch can be coplanar. Set clearance for a minimum gap. For connections, set pairs and maxGap to detect separation. Explicit pairs return the nearest solid pair at each time. Exclusions apply to matching solids in either order.',
+          'Start with mode bounds to shortlist. Box overlap is only a candidate. Mode mesh reports triangle crossings, solid interior probes and measured surface separation. A touch can be coplanar. Set clearance for a minimum gap. For connections, set pairs and maxGap to detect separation. Explicit pairs return the nearest solid pair at each time. Exclusions apply to matching solids in either order. Prefer a fit to an exclusion, because a fit is still measured.',
+        report:
+          'An open search gives interference.pairs, one line per pair: the worst state, overlap (estimated depth in mm at its deepest point) or gap, at (world XYZ), time of the worst sample, from and to, and positions (samples with a finding). overlapMeasuredAt appears if the depth budget covered only some of them. Set detail:"positions" for one row per pair and time in findings, which is the default with explicit pairs. In mesh mode, the check also looks between the samples near the smallest gap of each pair. betweenSamples:true marks a finding from there. closerLook counts this work. closer:false turns it off. These are still samples.',
+        fits: 'Store parts that touch by design with scene_apply {op:"fit",fit:{id,a,b,kind,overlap}}. kind is pin, slide, press or mesh (gear teeth). overlap is the permitted depth in mm, default 0.05. A group ID covers its solids. Checks list a held fit under fits with its measured overlap, and report it as an intersection when the overlap is too large. Remove one with {op:"removeFit",id}. A fit does not follow into linked assembly occurrences.',
+        linkages:
+          'scene_validate also reports each constraint that does not reach its target at the sample times, in linkages with miss in mm. Include the travel limits in times.',
         movingOnly:
           'Set interference.movingOnly:true in a broad search to skip fixed trim and other pairs with the same nearest animated ancestor (including self). This includes recorded body tracks. Static pairs are skipped even if they overlap. Leave it off to test fit within an assembly or use explicit pairs.',
         limits:
-          'Discrete poses can miss fast crossings and containment. Subdivide around a warning. A missing result is not proof of clearance. limit 1–240 prioritizes warnings. Read counts and truncated. Limit meshes to 700,000 triangles per pose, 6 million across samples. Use small scopes.',
+          'Discrete poses can miss fast crossings and containment. Subdivide around a warning. A missing result is not proof of clearance. limit 1–240 prioritizes warnings. Read pairCount and truncated. Limit meshes to 700,000 triangles per pose, 24 million across samples. Use small scopes.',
         examples: [
           { times: [0, 1, 2], ground: { ids: ['wheel-L', 'wheel-R'], height: 0, tolerance: 0.1 } },
           {
@@ -809,7 +814,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         ],
         keys: 'Absolute local position, rotation (XYZ degrees, unwrapped for full turns), scale or $camera cameraPosition / cameraTarget. Omit axis for [x,y,z] on every key. An x, y or z number track overrides that vector axis before mechanical motion. One track per channel. Read scene_inspect motionSummary, then keys with motionId.',
         easing:
-          'Time strictly increases. The left key sets interpolation to linear (default), step, smooth, easeIn, easeOut, easeInOut, backIn, backOut or settle. For cubic Bézier provide bezier:[0.3,0,0.65,1.08] instead. X controls 0..1, Y -2..3. Keep scale positive through any overshoot.',
+          'Time strictly increases. The left key sets interpolation to linear (default), step, smooth, easeIn, easeOut, easeInOut, backIn, backOut or settle. spline on consecutive keys draws one smooth curve through them, with continuous speed. Use it for sampled cams and followers, because linear keys give false contacts. It can pass a key value slightly between keys. Use linear for a dwell. For cubic Bézier provide bezier:[0.3,0,0.65,1.08] instead. X controls 0..1, Y -2..3. Keep scale positive through any overshoot.',
         reversible: {
           kind: 'keys',
           id: 'raise',
