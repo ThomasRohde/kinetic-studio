@@ -315,7 +315,7 @@
   },
   {
     "name": "project_session",
-    "description": "Unattended session status. next checkpoints this project and opens a new one. Only the owner can start a session.",
+    "description": "Unattended session status. next checkpoints this project and opens a new one. Only the owner or a host with a hidden window can start a session.",
     "inputSchema": {
       "type": "object",
       "properties": {

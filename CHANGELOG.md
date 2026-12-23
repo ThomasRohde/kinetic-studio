@@ -1,5 +1,11 @@
 # Kinetic Studio changelog
 
+## Unreleased
+
+- The [Claude plugin](plugin/README.md) can save models and projects with no person present. In a hidden window, it gives Studio one output folder, `~/.kinetic-studio/output`. A visible window keeps the present rule: you start the session.
+- The save response gives the folder.
+- The plugin explains at once why Studio cannot start: Chrome runs as root, or the page address does not agree with the base path of the build. `KINETIC_NO_SANDBOX=1` starts Chrome without its sandbox, for containers that you trust.
+
 ## [2.7.0 · Claude Plugin](docs/release-notes-2.7.md) · 2026-12-23
 
 - The [Claude plugin](plugin/README.md) opens Studio in its own browser window and gives Claude Code and local Cowork sessions the live site tools, with a modeling skill.

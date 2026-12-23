@@ -12,6 +12,13 @@ type FolderHost = Window & {
 }
 type Permission = { queryPermission?: (options: { mode: 'readwrite' }) => Promise<PermissionState> }
 export const supportsFolder = () => typeof (window as FolderHost).showDirectoryPicker === 'function'
+/** A host with a hidden window has nobody to choose a folder. It can supply one
+ * with its tool registrar, before the page loads. No tool can reach this. */
+export function hostFolder() {
+  const host = (document as Document & { modelContext?: { outputFolder?: FileSystemDirectoryHandle } })
+    .modelContext
+  return typeof host?.outputFolder?.getFileHandle === 'function' ? host.outputFolder : undefined
+}
 /** Needs the click that opened it. No tool can reach this function. */
 export const chooseFolder = () =>
   (window as FolderHost).showDirectoryPicker!({ id: 'kinetic-output', mode: 'readwrite' })
@@ -42,6 +49,7 @@ type Run = {
   abort: AbortController
   log: SessionEntry[]
   receipt?: FileSystemFileHandle
+  host: boolean
   ended?: { time: number; reason: string }
 }
 
@@ -119,9 +127,13 @@ async function create(
     signal?.throwIfAborted()
     const name = stem + (n > 1 ? ' ' + n : '') + ext
     if (await occupied(folder, name)) continue
-    const handle = await folder.getFileHandle(name, { create: true })
-    // Another program can take the name between these two calls.
-    if ((await handle.getFile()).size) continue
+    // Another program can take the name between these two calls. The folder of
+    // a hidden window reports it. In another folder, the file is not empty.
+    const handle = await folder.getFileHandle(name, { create: true }).catch((error) => {
+      if (error instanceof Error && error.name === 'NoModificationAllowedError') return
+      throw error
+    })
+    if (!handle || (await handle.getFile()).size) continue
     try {
       await put(handle, blob, signal)
     } catch (error) {
@@ -151,16 +163,31 @@ export class Unattended {
   get folderName() {
     return this.run?.folder.name
   }
+  /** A window that a host opened only to look at a model needs no log file. */
+  startFromHost(folder: FileSystemDirectoryHandle) {
+    this.run = { folder, hosts: [], started: Date.now(), abort: new AbortController(), log: [], host: true }
+    this.notify()
+  }
   async start(folder: FileSystemDirectoryHandle, hosts: string[]) {
     if (this.active) throw new SceneError('conflict', 'An unattended session is active. Stop it first.')
-    const run: Run = { folder, hosts, started: Date.now(), abort: new AbortController(), log: [] }
+    const run: Run = {
+      folder,
+      hosts,
+      started: Date.now(),
+      abort: new AbortController(),
+      log: [],
+      host: false,
+    }
     this.warning = ''
     // Writing the first receipt proves access while the owner is still here.
-    const stamp = new Date(run.started).toISOString().slice(0, 19).replaceAll(':', '-')
-    run.receipt = await create(folder, { stem: 'kinetic-session-' + stamp, ext: '.json' }, this.report(run))
+    run.receipt = await this.firstReceipt(run)
     if (this.active) throw new SceneError('conflict', 'An unattended session is active. Stop it first.')
     this.run = run
     this.notify()
+  }
+  private firstReceipt(run: Run) {
+    const stamp = new Date(run.started).toISOString().slice(0, 19).replaceAll(':', '-')
+    return create(run.folder, { stem: 'kinetic-session-' + stamp, ext: '.json' }, this.report(run))
   }
   stop(reason = 'Stopped by the owner.') {
     const run = this.run
@@ -177,6 +204,7 @@ export class Unattended {
     const count = (kind: SessionEntry['kind']) => run.log.filter((e) => e.kind === kind).length
     return {
       active: this.active,
+      startedBy: run.host ? 'host' : 'owner',
       folder: run.folder.name,
       sites: run.hosts,
       formats: savable,
@@ -244,6 +272,7 @@ export class Unattended {
   private async record(run: Run) {
     try {
       if (run.receipt) await put(run.receipt, this.report(run))
+      else if (run.log.length) run.receipt = await this.firstReceipt(run)
       this.warning = ''
     } catch (error) {
       this.warning = 'The log file is not up to date. ' + (error instanceof Error ? error.message : '')

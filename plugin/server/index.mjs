@@ -97,6 +97,7 @@ async function manageWindow({ action, example } = {}) {
     ok: true,
     open: true,
     visible: !studio.headless,
+    ...(studio.output && { output: studio.output.folder }),
     next: 'Call studio_describe for the current project and revision.',
   }
 }
