@@ -33,12 +33,16 @@ export class Studio {
     return !!this.page && !this.chrome.closed
   }
 
-  /** Resolve with true if this call opened a window. */
+  /** Resolve with true if this call opened a window with its own query. A call
+   * that joins another call's opening gets false. */
   async open(query = '') {
     // The page exists before Studio is ready, so an opening in progress comes first.
-    if (!this.#opening && this.isOpen) return false
-    this.#opening ??= this.#start(query).finally(() => (this.#opening = undefined))
-    await this.#opening
+    if (this.#opening) {
+      await this.#opening
+      return false
+    }
+    if (this.isOpen) return false
+    await (this.#opening = this.#start(query).finally(() => (this.#opening = undefined)))
     return true
   }
 

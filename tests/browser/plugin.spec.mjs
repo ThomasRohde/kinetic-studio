@@ -65,7 +65,17 @@ test('Claude plugin serves the live tools and keeps the project', async ({ baseU
     expect(await call('studio_window', { action: 'new' })).toMatchObject({ ok: true })
     expect((await call('studio_describe')).projectId).not.toBe(start.projectId)
     expect((await call('studio_window', { action: 'close' })).open).toBe(false)
-    expect((await call('studio_describe')).ok).toBe(true)
+    const restored = await call('studio_describe')
+    expect(restored.ok).toBe(true)
+
+    // A new project asked for while another call opens the window is not lost.
+    await call('studio_window', { action: 'close' })
+    const [, joined] = await Promise.all([
+      call('studio_window', { action: 'open' }),
+      call('studio_window', { action: 'new' }),
+    ])
+    expect(joined.ok).toBe(true)
+    expect((await call('studio_describe')).projectId).not.toBe(restored.projectId)
   } finally {
     const exit = new Promise((resolve) => child.on('exit', resolve))
     child.stdin.end()
