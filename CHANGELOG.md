@@ -1,5 +1,11 @@
 # Kinetic Studio changelog
 
+## Unreleased
+
+- In an unattended session, `project_export` action `save` can export and write a file in one call. Supply `format`, `options` and a name.
+- An animated export now warns when the project has named actions and none is selected.
+- The material library and the agent guide show the GPL-3.0-or-later licence of the walnut texture before use.
+
 ## [2.6.0 · Unattended Sessions](docs/release-notes-2.6.md) · 2026-12-23
 
 - [Unattended sessions](docs/unattended.md) let a connected agent model several assets with no person present. The owner chooses one output folder and the permitted import sites. Without a session, the rules do not change.

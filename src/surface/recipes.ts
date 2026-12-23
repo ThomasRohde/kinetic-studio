@@ -19,6 +19,8 @@ export type Recipe = {
   family: 'Metal' | 'Natural' | 'Coating' | 'Optical'
   material: Material
   pattern?: Pattern
+  /** Only for a recipe that adds a packaged image to the project. */
+  license?: string
 }
 const tile = (size: number, mirror = false): Material['mapping'] => ({
   mode: 'box',
@@ -67,6 +69,7 @@ export const recipes: Recipe[] = [
     family: 'Natural',
     material: { ...solid('#ffffff', 0.43, 0.2), mapping: tile(240, true) },
     pattern: 'walnut',
+    license: 'GPL-3.0-or-later',
   },
   {
     id: 'oak',

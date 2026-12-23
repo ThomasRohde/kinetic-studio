@@ -179,7 +179,7 @@ Every `asset_import` action needs the project stamp. There is no network upload.
 | Action                      | Contract                                                                                                                                                                  |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `choose`                    | Opens **Images** and returns `pending: true`. A person or a host-authorized file chooser supplies the file. Re-inspect assets and selection afterwards.                   |
-| `walnut`                    | Fetches only the pinned original release sample and verifies its hash. This can run entirely through the site tools.                                                      |
+| `walnut`                    | Fetches only the pinned original release sample (GPL-3.0-or-later) and verifies its hash. This can run entirely through the site tools.                                                      |
 | `url`                       | [Unattended session](unattended.md) only. Give `url`, `media` and `source`. The site must be on the owner's list. |
 | `inline`                    | Small files only. Give `name` and `data` as raw padded base64, up to 192 KiB decoded.                                                                                     |
 | `begin`                     | For a byte-capable adapter. Give `name` and total byte `size`. Keep the returned `transferId`, `offset` and `maxBytes`.                                                   |

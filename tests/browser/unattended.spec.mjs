@@ -122,8 +122,8 @@ test('An agent saves, imports and starts the next asset with no dialog until the
   const second = await write('project_export', { action: 'save', jobId: await finish('glb'), name: 'crate' })
   expect(second.saved).toBe('crate 2.glb')
   const first = stamp
-  const project = await finish('project')
-  await write('project_export', { action: 'save', jobId: project, name: 'crate' })
+  const project = await write('project_export', { action: 'save', format: 'project', name: 'crate' })
+  expect(project).toMatchObject({ ok: true, saved: 'crate.kinetic.json' })
   const next = await write('project_session', { action: 'next', name: 'Barrel' })
   expect(next).toMatchObject({ ok: true, opened: 'Barrel', previous: { projectId: first.projectId } })
   expect(next.projectId).not.toBe(first.projectId)
@@ -207,4 +207,29 @@ test('An agent saves, imports and starts the next asset with no dialog until the
   )
   expect(JSON.stringify(log)).not.toContain('secret')
   expect(errors).toEqual([])
+})
+
+test('Missing named actions and the walnut licence are visible before delivery', async ({ page }) => {
+  await go(page)
+  await button(page.locator('footer'), 'Examples').click()
+  await button(page, 'Game Ready · Gantry').click()
+  await expect(page.getByRole('dialog', { name: 'Examples' })).toHaveCount(0)
+  const { projectId, revision } = await page.webmcp.callTool('studio_describe')
+  const warnings = async (options) => {
+    const args = { projectId, revision, action: 'estimate', format: 'game' }
+    const { estimate } = await page.webmcp.callTool('project_export', {
+      ...args,
+      options: { profile: 'bundle', ...options },
+    })
+    return estimate.warnings.join(' ')
+  }
+  expect(await warnings()).toMatch(/leaves out .*crane\.travel.*actionIds/)
+  expect(await warnings({ actionIds: ['crane.travel'] })).not.toMatch(/leaves out/)
+  const guide = JSON.stringify(await page.webmcp.callTool('studio_describe', { topic: 'materials' }))
+  expect(guide).toMatch(/"walnut":"GPL-3\.0-or-later"/)
+  await button(page, 'Materials & images (M)').click()
+  const library = page.getByRole('dialog', { name: 'Materials & images' })
+  await library.getByRole('button', { name: /walnut/i }).click()
+  await expect(library.getByText('Black walnut adds an image under GPL-3.0-or-later')).toBeVisible()
+  if (process.env.UNATTENDED_IMAGES) await page.screenshot({ path: '.test/library.png' })
 })
