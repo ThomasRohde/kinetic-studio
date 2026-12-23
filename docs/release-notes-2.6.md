@@ -19,7 +19,7 @@ Existing projects open without migration, and the project format is the same. Wi
 
 ## Verification
 
-A complete session ran in Ternlet with a real folder on Windows: two assets, four saved files, one import and the refusal checks. The host asked for no approvals in that run. The run used the first version of this feature. Later review fixes for source records, session changes and revision checks have automated tests only.
+A complete session ran in Ternlet with a real folder on Windows: two project changes, four saved files, two imports and the refusal checks. The host asked for no approvals in that run. The run used the first version of this feature. Later review fixes for source records, session changes and revision checks have automated tests only.
 
 ## Remaining limitations
 
