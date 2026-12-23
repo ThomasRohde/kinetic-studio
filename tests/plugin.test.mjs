@@ -1,9 +1,12 @@
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { unzipSync } from 'three/addons/libs/fflate.module.js'
+import { packPlugin, site } from '../scripts/plugin/pack.ts'
 import { candidates } from '../plugin/server/chrome.mjs'
 import { savePictures } from '../plugin/server/pictures.mjs'
 import { claimProfile } from '../plugin/server/profile.mjs'
@@ -117,4 +120,18 @@ it('lists the tools without opening a browser', async () => {
   const exit = new Promise((resolve) => child.on('exit', resolve))
   child.stdin.end()
   expect(await exit).toBe(0)
+})
+
+it('packs the same zip each time and pins it in the catalog', () => {
+  const { zip, catalog } = packPlugin(path.resolve('plugin'))
+  expect(packPlugin(path.resolve('plugin')).catalog).toBe(catalog)
+  const files = unzipSync(zip)
+  expect(Object.keys(files).every((name) => name.startsWith('kinetic-studio/'))).toBe(true)
+  for (const name of ['.claude-plugin/plugin.json', '.mcp.json', 'server/index.mjs', 'LICENSE'])
+    expect(Buffer.from(files['kinetic-studio/' + name])).toEqual(readFileSync('plugin/' + name))
+  const [entry] = JSON.parse(catalog).plugins
+  expect(site).toBe(publicSite)
+  expect(entry.source.url.startsWith(site + 'plugin/kinetic-studio-plugin.zip')).toBe(true)
+  expect(entry.source.sha256).toBe(createHash('sha256').update(zip).digest('hex'))
+  expect(entry.version).toBeUndefined()
 })

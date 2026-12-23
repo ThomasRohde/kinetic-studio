@@ -14,6 +14,7 @@ import {
   Film,
   Box,
   Workflow,
+  Plug,
   SquareDashed,
 } from 'lucide-react'
 import { createDocument } from '../core'
@@ -27,6 +28,7 @@ import { humanize, useStudio } from './state'
 import { SourceEditor } from './Geometry'
 import { ExportDialog } from './Export'
 import { UnattendedSession } from './Unattended'
+import { ClaudePlugin } from './ClaudePlugin'
 
 const repo = 'https://github.com/ThomasRohde/kinetic-studio'
 const localTime = (time: number) =>
@@ -480,6 +482,10 @@ function Tools() {
       <a href={repo + '/blob/main/docs/agent-guide.md'} target="_blank" rel="noreferrer">
         Agent guide and prompts <ExternalLink />
       </a>
+      <button onClick={() => s.show('plugin')}>
+        <Plug />
+        Use with Claude…
+      </button>
       <div className="actions">
         <button
           onClick={() => {
@@ -685,6 +691,8 @@ export function Dialogs() {
       return <ConfirmDelete />
     case 'tools':
       return <Tools />
+    case 'plugin':
+      return <ClaudePlugin />
     case 'unattended':
       return <UnattendedSession />
     case 'export':

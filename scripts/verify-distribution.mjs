@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { unzipSync } from 'three/addons/libs/fflate.module.js'
 import { archives } from './sdt/sources.mjs'
 import { decoders } from './decoder-source.mjs'
 
@@ -111,6 +112,23 @@ for (const extension of ['.wasm', '.js', '.css', '.woff2', '.zip'])
     files.some((path) => path.startsWith('assets/') && path.endsWith(extension)),
     extension,
   )
+// The downloadable plugin must hold the committed plugin files, and the catalog
+// must name that exact zip.
+const plugin = readFileSync(join(root, 'plugin/kinetic-studio-plugin.zip'))
+const packed = unzipSync(plugin)
+const pluginFiles = command('git', 'ls-tree', '-r', '--name-only', head, 'plugin/').split('\n')
+assert.deepEqual(
+  Object.keys(packed).sort(),
+  pluginFiles.map((file) => file.replace('plugin/', 'kinetic-studio/')).sort(),
+)
+for (const file of pluginFiles)
+  assert.equal(
+    Buffer.from(packed[file.replace('plugin/', 'kinetic-studio/')]).toString('utf8'),
+    execFileSync('git', ['show', head + ':' + file], { encoding: 'utf8', maxBuffer: 8 << 20 }),
+    file,
+  )
+const [listing] = JSON.parse(read('plugin/marketplace.json')).plugins
+assert.equal(listing.source.sha256, createHash('sha256').update(plugin).digest('hex'))
 const browserCheck = process.argv.includes('--browser')
 const site =
   process.argv.includes('--served') || browserCheck

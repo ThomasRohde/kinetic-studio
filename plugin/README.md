@@ -10,10 +10,18 @@ This plugin lets Claude build, animate, inspect and export 3D models in [Kinetic
 
 ## Install
 
-Get a copy of the `plugin` folder from the repository. Then use one of these methods.
+**Claude Code.** Run these commands in a terminal, then start a new session.
 
-- **Claude Code, for one session:** `claude --plugin-dir path/to/plugin`
-- **Your Claude account:** make a zip file of the folder. In Claude, select **Customize → Plugins → Add → Upload plugin**.
+```sh
+claude plugin marketplace add https://thomasrohde.github.io/kinetic-studio/plugin/marketplace.json
+claude plugin install kinetic-studio@kinetic-studio
+```
+
+To get a new version, run `claude plugin marketplace update kinetic-studio`, then `claude plugin update kinetic-studio@kinetic-studio`.
+
+**Your Claude account.** Download [the zip file](https://thomasrohde.github.io/kinetic-studio/plugin/kinetic-studio-plugin.zip). In Claude, select **Customize → Plugins → Add → Upload plugin**. Upload the new file again to get a new version.
+
+Use one method only, or Claude can load the plugin twice.
 
 Then ask for a model:
 
@@ -47,6 +55,8 @@ Set these environment variables before you start Claude.
 | `KINETIC_HEADLESS`   | `1` runs with no visible window. This is automatic on Linux with no display |
 
 ## Development
+
+To try local changes, run `claude --plugin-dir path/to/plugin`. The [site build](../scripts/plugin/pack.ts) packs this folder into the zip file and the catalog. Increase `version` in `.claude-plugin/plugin.json` with each change, because Claude Code updates only when the version changes.
 
 Run `npm run plugin:tools` after a change to Studio's tools. It builds Studio and refreshes the saved tool list, which Claude reads before the window opens. `tests/browser/plugin.spec.mjs` fails if the list is out of date.
 
