@@ -19,6 +19,7 @@ export function siteUrl(env = process.env) {
 
 export class Studio {
   #opening
+  #loading
   #calls = 0
   /** How many windows this session has opened. */
   windows = 0
@@ -34,7 +35,8 @@ export class Studio {
 
   /** Resolve with true if this call opened a window. */
   async open(query = '') {
-    if (this.isOpen) return false
+    // The page exists before Studio is ready, so an opening in progress comes first.
+    if (!this.#opening && this.isOpen) return false
     this.#opening ??= this.#start(query).finally(() => (this.#opening = undefined))
     await this.#opening
     return true
@@ -105,8 +107,15 @@ export class Studio {
     return result.value
   }
 
-  /** Load Studio and wait until it has registered its tools. */
-  async navigate(query = '') {
+  /** Load Studio and wait until it has registered its tools. Other calls wait too. */
+  navigate(query = '') {
+    const loading = this.#load(query).finally(() => {
+      if (this.#loading === loading) this.#loading = undefined
+    })
+    return (this.#loading = loading)
+  }
+
+  async #load(query) {
     const { errorText } = await this.#send('Page.navigate', { url: this.site.href + query })
     if (errorText) throw Error('Could not load ' + this.site.href + ' (' + errorText + ').')
     await this.#settle()
@@ -140,6 +149,7 @@ export class Studio {
 
   async call(name, input, signal) {
     const opened = await this.open()
+    await this.#loading
     // The user may have followed a link or reloaded the page.
     if (!opened && !(await this.#evaluate('!!globalThis.__kineticPlugin?.list().length'))) {
       const here = await this.#evaluate('location.href')
