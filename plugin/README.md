@@ -42,6 +42,7 @@ If two Claude sessions use Studio at the same time, the second one gets a separa
 - Projects stay on your computer in `~/.kinetic-studio`. Uninstalling the plugin does not delete them. Delete that folder to remove them.
 - The window loads Studio from GitHub Pages. Catalogue searches and imports can contact other sites, as in the normal app.
 - Studio pictures that Claude takes are also saved in `~/.kinetic-studio/pictures`, so that Claude can show them to you. The plugin keeps the newest 100.
+- Claude can import a WAV, MP3, PNG, JPEG, WebP or GLB file from your computer into the open project with `studio_import`. It names one file by its full path. The file goes to the Studio window only.
 - In a hidden window, Claude can save models and projects in `~/.kinetic-studio/output` without asking. It cannot replace or delete a file that was there before, choose another folder or import from a web address. In a visible window, Claude can save files only after you start an [unattended session](../docs/unattended.md).
 - Claude receives the project details and pictures that it asks for.
 - The server opens no network port. It controls the browser through a private pipe.
