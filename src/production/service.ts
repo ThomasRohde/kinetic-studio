@@ -62,7 +62,14 @@ export function batchStatus(job: Job, studio: Studio) {
   }
 }
 
-type Receipt = { jobId: string; saved: string; bytes: number; sha256: string; sourceRevision: number }
+type Receipt = {
+  jobId: string
+  saved: string
+  bytes: number
+  sha256: string
+  sourceRevision: number
+  warnings?: string[]
+}
 // Shorter than common host limits for one tool call.
 const saveWaitMs = 25_000
 export class Production {
@@ -365,7 +372,17 @@ export class Production {
         projectId: job.projectId,
         revision: job.revision,
       })
-      receipt = { jobId: job.id, saved: file.name, bytes: file.bytes, sha256, sourceRevision: job.revision }
+      // The encoder adds pose and budget warnings that the estimate cannot know.
+      const encoded = (job.summary?.warnings as string[] | undefined) ?? []
+      const warnings = [...new Set([...job.estimate.warnings, ...encoded])]
+      receipt = {
+        jobId: job.id,
+        saved: file.name,
+        bytes: file.bytes,
+        sha256,
+        sourceRevision: job.revision,
+        ...(warnings.length ? { warnings } : {}),
+      }
       this.saves.set(job, { request: name, started, receipt })
       return {
         time: Date.now(),
@@ -374,8 +391,7 @@ export class Production {
         message: 'Saved ' + file.name + ' · ' + file.bytes.toLocaleString() + ' bytes verified',
       }
     })
-    const { warnings } = job.estimate
-    return { ...receipt!, ...(warnings.length ? { warnings } : {}) }
+    return { ...receipt! }
   }
   /** Finished results from this session that the agent can still save. */
   unsaved(since: number) {

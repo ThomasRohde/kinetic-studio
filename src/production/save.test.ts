@@ -26,6 +26,7 @@ function fixture() {
     format: 'glb',
     status: 'complete',
     estimate: { warnings: ['Check this'] },
+    summary: { warnings: ['Check this', 'Over budget'] },
     updated: Date.now(),
     artifact: { blob, name: 'Crate.glb' },
   } as never)
@@ -57,11 +58,12 @@ it('writes one file when a repeated save overlaps the first one', async () => {
   const f = fixture()
   f.save.mockResolvedValue({ name: 'Crate.glb', bytes: 1 })
   const again = () => f.production.request({ action: 'save', jobId: 'job' }, new AbortController().signal)
+  const warnings = ['Check this', 'Over budget']
   const repeat = expect(again()).rejects.toMatchObject({ code: 'conflict' })
   f.hash()
-  await expect(f.pending).resolves.toMatchObject({ saved: 'Crate.glb', warnings: ['Check this'] })
+  await expect(f.pending).resolves.toMatchObject({ saved: 'Crate.glb', warnings })
   await repeat
-  await expect(again()).resolves.toMatchObject({ saved: 'Crate.glb', repeated: true })
+  await expect(again()).resolves.toMatchObject({ saved: 'Crate.glb', repeated: true, warnings })
   expect(f.save).toHaveBeenCalledOnce()
   f.production.dispose()
 })
