@@ -274,7 +274,18 @@
         },
         "format": {
           "type": "string",
-          "enum": ["project", "glb", "animated", "png", "video", "wav", "sculta", "game", "validation"]
+          "enum": [
+            "project",
+            "glb",
+            "animated",
+            "png",
+            "video",
+            "wav",
+            "cues",
+            "sculta",
+            "game",
+            "validation"
+          ]
         },
         "options": { "type": "object" },
         "jobId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$" },
@@ -385,6 +396,7 @@
                   "removeAsset",
                   "sound",
                   "mix",
+                  "soundtrack",
                   "acousticProfile",
                   "defineAssembly",
                   "undefineAssembly",
@@ -916,7 +928,9 @@
             "streams",
             "levels",
             "profiles",
-            "workload"
+            "workload",
+            "check",
+            "cues"
           ]
         },
         "ids": {
@@ -934,7 +948,16 @@
           "type": "number",
           "minimum": 0
         },
-        "duration": { "type": "number", "exclusiveMinimum": 0 }
+        "duration": { "type": "number", "exclusiveMinimum": 0 },
+        "assetId": {
+          "description": "With check, an imported recording in place of the mix.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$"
+        },
+        "picture": {
+          "description": "With check, add a PNG of pitch, triggers, faults and loudness.",
+          "type": "boolean"
+        }
       },
       "additionalProperties": false
     },

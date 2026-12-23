@@ -22,7 +22,8 @@ Use the tools of the `studio` server in this plugin, such as `studio_describe` a
 5. **Move it.** Use `motion_define`. Drive one part and derive the others from gear, crank or constraint relations. Do not key each part by hand.
    - For a `crank` motion, put the slider at the crank centre plus `rodLength` along the travel axis. With `reverse: true`, use minus `rodLength`. Do not add the radius, because the motion already includes it. Top dead centre is then the crank centre plus `rodLength` plus `radius`.
 6. **Check by eye and by number.** Call `scene_capture` with `inline: true` from two or more views and at several times. Use `scene_validate` for solids, clearances and contact. Correct what you see, then capture again.
-7. **Finish and deliver.** Apply materials, light and a camera. Then see Deliver below.
+7. **Give it sound, if the film needs it.** Read `studio_describe` topic `sound`. Give each trigger a contact `voice`, so that a ratchet sounds like metal and not like a xylophone. Read `sound_inspect` detail `cues`, write music on those times with your own tools, and place the WAV with the `soundtrack` command. You cannot hear the result, so run `sound_inspect` detail `check` and correct the faults. Say that you measured the sound and did not hear it.
+8. **Finish and deliver.** Apply materials, light and a camera. Then see Deliver below.
 
 ## Show the user
 

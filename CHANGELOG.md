@@ -1,5 +1,14 @@
 # Kinetic Studio changelog
 
+## Unreleased
+
+- `sound_inspect` detail `check` measures [what an agent cannot hear](docs/sound.md#check-a-sound-that-you-cannot-hear): piercing, hollow and repeated sounds, clipping, silence, loudness and stereo faults, each with its time. It can draw one picture of the whole take, and it can check an imported recording.
+- [Contact voices](docs/sound.md#make-a-mechanism-sound-real) make a ratchet, gear, clock, latch, tap, spring or wing sound like real metal parts. A spring can get tighter while a key turns.
+- A mix can stand in a [cabinet, room, workshop or hall](docs/sound.md#place-it-in-a-room). The microphone can follow the camera.
+- Put up to eight stereo recordings on the timeline. They can make way for the machine.
+- Export the [time of every sound event](docs/sound.md#compose-with-the-mechanism), or one layer of the mix.
+- Projects that use none of these keep their sound.
+
 ## [2.7.0 · Claude Plugin](docs/release-notes-2.7.md) · 2026-12-23
 
 - The [Claude plugin](plugin/README.md) opens Studio in its own browser window and gives Claude Code and local Cowork sessions the live site tools, with a modeling skill.
