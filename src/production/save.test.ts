@@ -2,18 +2,19 @@ import { expect, it, vi } from 'vitest'
 import { createDocument } from '../core'
 import { Production } from './service'
 
-it('never moves a pending save to a later session', async () => {
+function fixture() {
   const doc = createDocument('Crate', 'p')
-  let abort = new AbortController()
+  const state = { abort: new AbortController() }
   const save = vi.fn()
   const unattended = {
     get signal() {
-      return abort.signal
+      return state.abort.signal
     },
     started: 1,
     save,
   }
-  const production = new Production({ doc, unattended, notify() {} } as never)
+  const studio = { doc, unattended, notify() {} }
+  const production = new Production(studio as never)
   const blob = new Blob(['x'])
   let hashed = (_: ArrayBuffer) => {}
   blob.arrayBuffer = () => new Promise((resolve) => (hashed = resolve))
@@ -27,12 +28,26 @@ it('never moves a pending save to a later session', async () => {
     artifact: { blob, name: 'Crate.glb' },
   } as never)
   const pending = production.request({ action: 'save', jobId: 'job' }, new AbortController().signal)
-  const result = expect(pending).rejects.toThrow('stopped')
-  abort.abort(Error('stopped'))
-  abort = new AbortController()
-  unattended.started = 2
-  hashed(new ArrayBuffer(1))
+  return { studio, state, unattended, save, production, pending, hash: () => hashed(new ArrayBuffer(1)) }
+}
+
+it('never moves a pending save to a later session', async () => {
+  const f = fixture()
+  const result = expect(f.pending).rejects.toThrow('stopped')
+  f.state.abort.abort(Error('stopped'))
+  f.state.abort = new AbortController()
+  f.unattended.started = 2
+  f.hash()
   await result
-  expect(save).not.toHaveBeenCalled()
-  production.dispose()
+  expect(f.save).not.toHaveBeenCalled()
+  f.production.dispose()
+})
+it('refuses a result when the project changes during hashing', async () => {
+  const f = fixture()
+  const result = expect(f.pending).rejects.toMatchObject({ code: 'stale' })
+  f.studio.doc = { ...f.studio.doc, revision: f.studio.doc.revision + 1 }
+  f.hash()
+  await result
+  expect(f.save).not.toHaveBeenCalled()
+  f.production.dispose()
 })

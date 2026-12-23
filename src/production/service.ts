@@ -284,8 +284,14 @@ export class Production {
       invalid('An unattended session saves glb, animated, game and project results only.')
     if (job.status !== 'complete' || !job.artifact)
       invalid('Only a complete result can be saved. Check the job status.')
-    if (!bound(job, doc))
-      throw new SceneError('stale', 'This result is from an earlier revision. Start a new job, then save it.')
+    const recheck = () => {
+      if (!bound(job, this.studio.doc))
+        throw new SceneError(
+          'stale',
+          'This result is from an earlier revision. Start a new job, then save it.',
+        )
+    }
+    recheck()
     if (job.format !== 'project' && job.rights?.issues.some((i) => i.severity === 'block'))
       invalid('Resolve rights for the included assets before saving this result.')
     const { blob, name: filename } = job.artifact
@@ -296,6 +302,8 @@ export class Production {
     const sha256 = await digest(blob)
     // A later session is a separate approval, possibly for another folder.
     approval.throwIfAborted()
+    // An edit can land while a large file is hashed.
+    recheck()
     let receipt: Receipt | undefined
     await this.jobs.deliver(job, async () => {
       const file = await session.save({
