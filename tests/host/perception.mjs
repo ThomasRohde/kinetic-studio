@@ -10,7 +10,7 @@ export async function run(host) {
   const { call, inspect, button, shot } = driver(host)
   const inventory = async () => {
     const list = await tools()
-    assert.equal(list.length, 18)
+    assert.equal(list.length, 19)
     const properties = list.find((t) => t.name === 'camera_control').inputSchema.properties.patch.properties
     for (const key of ['position', 'target']) {
       assert.equal(properties[key].items.type, 'number')

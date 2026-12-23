@@ -1,5 +1,12 @@
 # Kinetic Studio changelog
 
+## [2.6.0 · Unattended Sessions](docs/release-notes-2.6.md) · 2026-12-23
+
+- [Unattended sessions](docs/unattended.md) let a connected agent model several assets with no person present. The owner chooses one output folder and the permitted import sites. Without a session, the rules do not change.
+- `project_export` can save a finished GLB, game or project file to that folder. It never replaces an existing file.
+- `asset_import` can import a model, image or sound from a permitted site. The agent declares the licence, and Studio records it in the session log.
+- The new `project_session` tool reports the session status and opens the next empty project. There are now 19 site tools.
+
 ## [2.5.0 · Game Ready](docs/release-notes-2.5.md) · 2026-12-23
 
 - Game exports can instance repeated rigid geometry, protect individual owners and enforce per-level budgets. The report explains each sampled decision and the delivered cost.

@@ -9,7 +9,7 @@ export async function run(host) {
   const { tools, page, callTool, out } = host
   const { button, inspect, call, stamp, shot } = driver(host)
   const names = (await tools()).map((t) => t.name).sort()
-  assert.equal(new Set(names).size, 18)
+  assert.equal(new Set(names).size, 19)
   await page.locator('.saveState.saved').waitFor({ timeout: 60000 })
   const start = await inspect('summary')
   assert.equal(start.name, 'FIELD UNIT 12 · Sounding ice', 'Open ?example=field-unit')

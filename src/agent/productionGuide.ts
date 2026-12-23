@@ -159,7 +159,7 @@ export function runtimeGuide(doc: SceneDocument) {
     inspect:
       'After result, project_export action inspect uses jobId, level, section owners, surfaces, actions, colliders or diagnostics, optional owner or search query, poses:[{id,phase}], offset and limit (24 max). Owner-local Z-up mm. World Y-up metres. Review source stamp and digest. Use scene_capture for the editor and Inspect result in Studio for delivered images.',
     delivery:
-      'review for manual download. Trusted collector only for action read with explicit per-result approval. See topic production. Never put host grants or file paths into project data.',
+      'review for manual download. In an unattended session use action save. Trusted collector only for action read with explicit per-result approval. See topic production. Never put host grants or file paths into project data.',
     examples: [
       {
         ...request,

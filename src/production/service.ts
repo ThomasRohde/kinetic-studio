@@ -7,7 +7,8 @@ import { StudyCheckpoints, geometryStamp } from './checkpoints'
 import { makeOutput, outputName, prepareWork } from './outputs'
 
 import type { ProductionRequest } from './contract'
-import { identity, Transfer } from './transfer'
+import { digest, identity, Transfer } from './transfer'
+import { canSave } from '../unattended/session'
 const warnings = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const page = <T>(items: T[], offset = 0, limit = 24) => ({
   items: items.slice(offset, offset + limit),
@@ -61,10 +62,12 @@ export function batchStatus(job: Job, studio: Studio) {
   }
 }
 
+type Receipt = { jobId: string; saved: string; bytes: number; sha256: string; sourceRevision: number }
 export class Production {
   readonly transfer = new Transfer(() => this.studio.doc)
   readonly jobs: ProductionJobs
   readonly saved = new StudyCheckpoints()
+  private saves = new WeakMap<Job, { request?: string; started: number; receipt: Receipt }>()
   private recovering?: Promise<void>
   private disposed = false
   private inspection?: import('../interchange/inspection').InspectionCache
@@ -187,6 +190,7 @@ export class Production {
     const { action, format, options, jobId, offset, limit } = args
     const s = this.studio
     const doc = s.doc
+    if (args.name !== undefined && action !== 'save') invalid('Use name only with the save action.')
     if (action === 'list') {
       await this.recover()
       signal.throwIfAborted()
@@ -232,6 +236,8 @@ export class Production {
         if (offset !== undefined || limit !== undefined)
           invalid('Use byteOffset and byteLength for artifact reads.')
         return this.transfer.read(job, args, signal)
+      case 'save':
+        return this.save(job, args.name, signal)
       case 'review':
         this.show(job)
         break
@@ -265,6 +271,73 @@ export class Production {
         invalid('Start and estimate use a format without a jobId.')
     }
     return batchStatus(job, s)
+  }
+  /** Write one finished result to the folder of the unattended session. The
+   * bytes never pass through the tool response. */
+  private async save(job: Job, name: string | undefined, signal: AbortSignal) {
+    const { unattended: session, doc } = this.studio
+    // This also gives the reason when the owner has not started a session.
+    const approval = session.signal
+    approval.throwIfAborted()
+    const { started } = session
+    if (!canSave(job.format))
+      invalid('An unattended session saves glb, animated, game and project results only.')
+    if (job.status !== 'complete' || !job.artifact)
+      invalid('Only a complete result can be saved. Check the job status.')
+    const recheck = () => {
+      if (!bound(job, this.studio.doc))
+        throw new SceneError(
+          'stale',
+          'This result is from an earlier revision. Start a new job, then save it.',
+        )
+    }
+    recheck()
+    if (job.format !== 'project' && job.rights?.issues.some((i) => i.severity === 'block'))
+      invalid('Resolve rights for the included assets before saving this result.')
+    const { blob, name: filename } = job.artifact
+    // A lost response must not leave a second copy when the call is repeated.
+    const previous = this.saves.get(job)
+    if (previous && previous.request === name && previous.started === started)
+      return { ...previous.receipt, repeated: true, message: 'This result is already in the folder.' }
+    const sha256 = await digest(blob)
+    // A later session is a separate approval, possibly for another folder.
+    approval.throwIfAborted()
+    // An edit can land while a large file is hashed.
+    recheck()
+    let receipt: Receipt | undefined
+    await this.jobs.deliver(job, async () => {
+      const file = await session.save({
+        blob,
+        filename,
+        name,
+        signal: AbortSignal.any([signal, approval]),
+        sha256,
+        format: job.format,
+        project: job.projectName ?? doc.name,
+        projectId: job.projectId,
+        revision: job.revision,
+      })
+      receipt = { jobId: job.id, saved: file.name, bytes: file.bytes, sha256, sourceRevision: job.revision }
+      this.saves.set(job, { request: name, started, receipt })
+      return {
+        time: Date.now(),
+        attempts: (job.delivery?.attempts ?? 0) + 1,
+        state: 'saved',
+        message: 'Saved ' + file.name + ' · ' + file.bytes.toLocaleString() + ' bytes verified',
+      }
+    })
+    return { ...receipt! }
+  }
+  /** Finished results from this session that the agent can still save. */
+  unsaved(since: number) {
+    return this.jobs.list.filter(
+      (j) =>
+        j.projectId === this.studio.doc.id &&
+        j.created >= since &&
+        !!j.artifact &&
+        canSave(j.format) &&
+        j.delivery?.state !== 'saved',
+    )
   }
   file(job: Job) {
     if (job.artifact) return job.artifact

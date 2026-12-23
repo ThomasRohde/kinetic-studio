@@ -15,7 +15,7 @@ export async function run(host) {
   const inventory = await tools()
   const camera = inventory.find((t) => t.name === 'camera_control')
   assert(camera)
-  assert.equal(inventory.length, 18)
+  assert.equal(inventory.length, 19)
   console.log('Camera schema', JSON.stringify(camera.inputSchema).slice(0, 1200))
   const canvas = page.locator('canvas').first()
   const info = await canvas.evaluate((canvas) => ({
