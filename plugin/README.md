@@ -5,7 +5,7 @@ This plugin lets Claude build, animate, inspect and export 3D models in [Kinetic
 ## What you need
 
 - Claude Code, or a Cowork session that runs on your computer. A cloud project thread that is linked to your computer can also use the tools. Chat does not start local tools.
-- Google Chrome or Microsoft Edge.
+- Google Chrome, Microsoft Edge or Brave. Windows includes Edge. On macOS, Safari cannot run the plugin's window.
 - Node.js 20 or later.
 
 ## Install
@@ -33,6 +33,8 @@ A small local server opens Studio in its own browser window on the first tool ca
 
 The window has its own browser profile, so it does not show projects from your usual browser. Move a project with a `.kinetic` file. The window closes when the Claude session ends, and your last project returns the next time.
 
+On Windows and macOS, Studio opens in your default browser if that is Chrome, Edge or Brave. If not, the plugin uses Chrome, then Edge. Your projects then stay with that browser, also if you change the default later. To start again with another browser, export your projects, close Studio and rename the folder `~/.kinetic-studio/profile`.
+
 If two Claude sessions use Studio at the same time, the second one gets a separate window with separate projects.
 
 ## Data
@@ -49,7 +51,7 @@ Set these environment variables before you start Claude.
 
 | Variable             | Purpose                                                                     |
 | -------------------- | --------------------------------------------------------------------------- |
-| `KINETIC_CHROME`     | Full path of the browser file, if it is not in the usual place              |
+| `KINETIC_CHROME`     | Full path of the browser file, to use a different Chromium browser          |
 | `KINETIC_STUDIO_URL` | Another Studio address, such as a local build                               |
 | `KINETIC_HOME`       | Another folder for projects and the saved tool list                         |
 | `KINETIC_HEADLESS`   | `1` runs with no visible window. This is automatic on Linux with no display |

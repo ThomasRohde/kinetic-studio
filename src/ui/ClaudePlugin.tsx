@@ -12,7 +12,7 @@ export function ClaudePlugin() {
     <Modal title="Claude plugin" onClose={() => s.show()}>
       <p>
         With this plugin, Claude opens Studio in its own window on your computer. You see each change as
-        Claude models. You need Chrome or Edge, and Node.js 20 or later.
+        Claude models. You need Chrome, Edge or Brave, and Node.js 20 or later.
       </p>
       <b>Claude Code</b>
       <p>Run these two commands in a terminal, then start a new session.</p>

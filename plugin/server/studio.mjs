@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One Studio window, opened on the first call and reopened if the user closes it.
 import { setTimeout as wait } from 'node:timers/promises'
-import { Chrome, findChrome } from './chrome.mjs'
+import { findBrowser, rememberBrowser } from './browser.mjs'
+import { Chrome } from './chrome.mjs'
 import { claimProfile, home } from './profile.mjs'
 import { registrar } from './registrar.mjs'
 
@@ -49,15 +50,16 @@ export class Studio {
   async #start(query) {
     // A closed tab can leave the browser process behind on some systems.
     await this.close()
-    const file = findChrome(this.env)
     this.profile = claimProfile(home(this.env))
     try {
+      const file = findBrowser(this.profile.folder, this.env)
       const noDisplay = process.platform === 'linux' && !this.env.DISPLAY && !this.env.WAYLAND_DISPLAY
       this.headless = this.env.KINETIC_HEADLESS === '1' || noDisplay
       this.chrome = Chrome.launch(file, this.profile.folder, { headless: this.headless })
       // Let the next session use these projects as soon as the browser stops.
       this.chrome.onEnd = this.profile.release
       await this.chrome.send('Target.setDiscoverTargets', { discover: true })
+      rememberBrowser(this.profile.folder, file)
       let target
       for (let i = 0; i < 100 && !target; i++) {
         const { targetInfos } = await this.chrome.send('Target.getTargets')
