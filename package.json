@@ -12,6 +12,7 @@
     "collect": "node scripts/game-ready/collect.mjs",
     "test:collector": "node scripts/game-ready/native.mjs",
     "test:game-host": "node scripts/game-ready/public-native.mjs",
+    "test:game-legacy": "node scripts/game-ready/legacy.mjs",
     "adapter:pack": "node scripts/game-ready/adapter.mjs",
     "adapter:verify": "node scripts/game-ready/consumer.mjs",
     "adapter:measure": "node scripts/game-ready/measure.mjs",

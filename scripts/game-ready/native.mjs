@@ -26,7 +26,7 @@ async function run(label, config, fn) {
       revision: s.doc.revision,
       inputSHA256: s.inputHash,
       events,
-      permit: config.authorize !== false,
+      permit: config.authorize === true,
     }
     for (const name of ['studio_describe', 'project_export']) {
       const tool = s.tools.find((t) => t.name === name)
@@ -67,7 +67,7 @@ async function receive(s, result, name, events) {
   })
   return file
 }
-await run('No grant or refusal', { authorize: false }, async (s, events) => {
+await run('No grant or refusal', {}, async (s, events) => {
   const { result: r } = await s.build(bundle)
   assert(!('data' in r) && r.artifact.resultId)
   await assert.rejects(s.request(r.jobId, chunk(r)), /denied/i)
@@ -77,7 +77,7 @@ await run('No grant or refusal', { authorize: false }, async (s, events) => {
   assert(!page.inspection.items.some((p) => next.inspection.items.some((n) => p.id === n.id)))
   events.push('metadata only', 'read denied', 'stable pages')
 })
-await run('Scoped rebuild and cabinet dimensions', {}, async (s, events) => {
+await run('Scoped rebuild and cabinet dimensions', { authorize: true }, async (s, events) => {
   const { result: r } = await s.build(bundle)
   const before = await s.exp('inspect', {
     jobId: r.jobId,
@@ -173,45 +173,49 @@ await run('Scoped rebuild and cabinet dimensions', {}, async (s, events) => {
   await assert.rejects(s.request(r.jobId, chunk(r)))
   events.push('released denied')
 })
-await run('Pinned and separately authorized clip', { allowPinned: true }, async (s, events) => {
-  const { result: r } = await s.build({ profile: 'clip', actionIds: ['crane.lift'] })
-  const { timeline } = await s.call('timeline_control', s.stamp)
-  const edited = await s.call('scene_apply', {
-    ...s.stamp,
-    commands: [
-      {
-        op: 'timeline',
-        patch: { actions: timeline.actions.map((a, i) => (i ? a : { ...a, name: 'Travel revised' })) },
-      },
-    ],
-  })
-  s.stamp.revision = edited.revision
-  await assert.rejects(s.request(r.jobId, chunk(r)), /stale/i)
-  const rec = await collect(s, r, path.join(out, 'lift.json'), { pinned: true })
-  const approved = JSON.parse(await readFile(gantry, 'utf8'))
-  assert.equal(rec.source.projectId, approved.id)
-  assert.equal(rec.source.revision, approved.revision)
-  const file = JSON.parse(await readFile(path.join(out, 'lift.json'), 'utf8'))
-  assert.equal(file.actions[0].id, 'crane.lift')
-  events.push('public timeline edit', 'stale denied', 'explicitly pinned', rec)
-})
-await run('Quota', { quota: 32 }, async (s, events) => {
+await run(
+  'Pinned and separately authorized clip',
+  { authorize: true, allowPinned: true },
+  async (s, events) => {
+    const { result: r } = await s.build({ profile: 'clip', actionIds: ['crane.lift'] })
+    const { timeline } = await s.call('timeline_control', s.stamp)
+    const edited = await s.call('scene_apply', {
+      ...s.stamp,
+      commands: [
+        {
+          op: 'timeline',
+          patch: { actions: timeline.actions.map((a, i) => (i ? a : { ...a, name: 'Travel revised' })) },
+        },
+      ],
+    })
+    s.stamp.revision = edited.revision
+    await assert.rejects(s.request(r.jobId, chunk(r)), /stale/i)
+    const rec = await collect(s, r, path.join(out, 'lift.json'), { pinned: true })
+    const approved = JSON.parse(await readFile(gantry, 'utf8'))
+    assert.equal(rec.source.projectId, approved.id)
+    assert.equal(rec.source.revision, approved.revision)
+    const file = JSON.parse(await readFile(path.join(out, 'lift.json'), 'utf8'))
+    assert.equal(file.actions[0].id, 'crane.lift')
+    events.push('public timeline edit', 'stale denied', 'explicitly pinned', rec)
+  },
+)
+await run('Quota', { authorize: true, quota: 32 }, async (s, events) => {
   const { result: r } = await s.build({ profile: 'runtime' })
   await assert.rejects(s.request(r.jobId, chunk(r)), /quota/i)
   events.push('read refused above grant')
 })
-await run('Editable project', { format: 'project' }, async (s, events) => {
+await run('Editable project', { authorize: true, format: 'project' }, async (s, events) => {
   const { result: r } = await s.build()
   const bytes = await receive(s, r, 'editable.kinetic.json', events)
   assert.equal(JSON.parse(bytes).timeline.actions.length, 3)
 })
-await run('WAV', { format: 'wav', input: field }, async (s, events) => {
+await run('WAV', { authorize: true, format: 'wav', input: field }, async (s, events) => {
   const { result: r } = await s.build({ start: 0, duration: 0.5, rate: 48000, bits: 16 })
   const file = await receive(s, r, 'sound.wav', events)
   assert.equal(file.toString('ascii', 0, 4), 'RIFF')
   assert.equal(file.toString('ascii', 8, 12), 'WAVE')
 })
-await run('Loss of tab', {}, async (s, events) => {
+await run('Loss of tab', { authorize: true }, async (s, events) => {
   const { result } = await s.build(bundle)
   const file = path.join(out, 'lost.zip')
   let audit

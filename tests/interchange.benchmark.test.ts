@@ -18,7 +18,9 @@ import { makeAssembly, signal } from './interchange-fixture'
 // Opt in with an isolated reference directory. The checked-in suite contains
 // no customer project, mesh, animation or screenshot. Results stay ignored.
 const root = process.env.KINETIC_REFERENCE
-const out = path.resolve('.test/p23/interchange/benchmark')
+const runName = process.env.KINETIC_BENCH_RUN
+if (runName && !/^[a-z][a-z0-9-]{0,40}$/.test(runName)) throw Error('Use a short benchmark run name.')
+const out = path.resolve('.test', runName || 'p23', 'interchange/benchmark')
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const basis = new T.Matrix4().makeRotationX(-Math.PI / 2).scale(new T.Vector3().setScalar(0.001))
 const xyz = new T.Vector3()

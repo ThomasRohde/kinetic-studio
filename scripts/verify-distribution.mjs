@@ -122,6 +122,8 @@ if (site) {
 }
 let total = 0
 for (const path of files.sort()) {
+  if (path.startsWith('assets/') && path.endsWith('.js'))
+    assert(!read(path).includes('_collector/'), 'Private collector bootstrap in public bundle: ' + path)
   const local = await digest(createReadStream(join(root, path)))
   assert(local.bytes > 0, path)
   total += local.bytes
@@ -153,6 +155,23 @@ for (const path of files.sort()) {
       for (const src of ['scripts/sdt/wrapper.c', 'src/sound/sdt.wasm']) assert(contents.includes(src), src)
     if (name === 'kinetic-studio.tar.gz') {
       const tracked = command('git', 'ls-tree', '-r', '--name-only', head).split('\n')
+      for (const file of [
+        'runtime/game.ts',
+        'adapter/package.json',
+        'adapter/NOTICE.md',
+        'adapter/consumer/main.ts',
+        'scripts/game-ready/collect.mjs',
+        'src/examples/gantry.ts',
+      ])
+        assert(contents.includes(file), 'Missing game source: ' + file)
+      assert(
+        !contents.some((file) =>
+          /(^|\/)\.(?:env(?:\.|$)|here-now(?:\/|$))|(?:^|\/)(?:grove|sentinel|flight|works|kit|plant|grid)\.(?:glb|kinetic(?:\.json)?)$/i.test(
+            file,
+          ),
+        ),
+        'Unexpected private material in source archive',
+      )
       assert.deepEqual(contents.filter((file) => !file.endsWith('/')).sort(), tracked.sort())
       assert(
         !contents.some((file) =>

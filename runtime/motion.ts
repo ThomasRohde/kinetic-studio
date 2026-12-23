@@ -159,7 +159,9 @@ export class Player {
   current?: Playable
   constructor(readonly rig: Rig) {
     this.mixer = new T.AnimationMixer(rig.asset.scene)
-    const clip = rig.asset.animations[0],
+    // The source animations are shared across instances. Rebinding their
+    // names in place would leave other players pointing at this rig's UUIDs.
+    const clip = rig.asset.animations[0]?.clone(),
       timing = rig.model.timing
     if (clip && timing) {
       // Imported tracks use names and added clips use UUIDs. Normalize

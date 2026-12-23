@@ -9,7 +9,9 @@ import { build, preview } from 'vite'
 const reference = process.env.KINETIC_REFERENCE
 if (!reference)
   throw Error('Set KINETIC_REFERENCE to the private copy and first run tests/interchange.benchmark.test.ts.')
-const scratch = path.resolve('.test/p23/interchange')
+const runName = process.env.KINETIC_BENCH_RUN
+if (runName && !/^[a-z][a-z0-9-]{0,40}$/.test(runName)) throw Error('Use a short benchmark run name.')
+const scratch = path.resolve('.test', runName || 'p23', 'interchange')
 const out = path.join(scratch, 'benchmark')
 const site = path.join(scratch, 'benchmark-site')
 const port = Number(process.env.KINETIC_BENCH_PORT || 5297)

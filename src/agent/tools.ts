@@ -49,8 +49,8 @@ const target = { projectId: idSchema, revision }
 const viewRevision = revision.optional()
 const commit = {
   ...target,
-  selectionRevision: revision.optional().describe('Required for selection edits. Read scene_inspect.'),
-  label: z.string().trim().min(1).max(100).optional().describe('Activity and undo label.'),
+  selectionRevision: revision.optional().describe('Required for selection edits.'),
+  label: z.string().trim().min(1).max(100).optional(),
 }
 // Keep discovery compact. The complete discriminated schemas validate every
 // operation again before dispatch. Examples for each kind are discoverable.
@@ -229,6 +229,16 @@ export function tools(ports: AgentPorts): Tool[] {
       // Some providers only accept a single schema under "items". Publish
       // homogeneous tuples as fixed-length arrays. Runtime Zod stays strict.
       override: ({ jsonSchema: s }) => {
+        // Draft-7 defaults to allowing additional properties. Omit only the
+        // empty passthrough schema. Keep every false and typed constraint.
+        if (
+          s.additionalProperties &&
+          typeof s.additionalProperties === 'object' &&
+          !Object.keys(s.additionalProperties).length
+        )
+          delete s.additionalProperties
+        if (s.properties && !Object.keys(s.properties).length && s.additionalProperties === undefined)
+          delete s.properties
         if (
           !Array.isArray(s.items) ||
           !s.items.length ||
@@ -682,7 +692,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'motion_define',
-    'Add or replace motion tracks by stable ID in one revision. See studio_describe topic motion. Use scene_apply removeMotion to delete.',
+    'Add or replace tracks by ID. See motion. Delete via scene_apply removeMotion.',
     false,
     z.strictObject({ ...commit, viewRevision, motions: z.array(motion).min(1).max(1000) }),
     (args, signal) => {
@@ -701,7 +711,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'timeline_control',
-    'Play, pause, seek or change speed. Set explode to a 0..1 fraction or null to restore timed explosion tracks. This changes live playback, not saved tracks.',
+    'Live play, pause, seek or speed. Set explode to 0..1 or null to restore timed tracks.',
     false,
     z.strictObject({
       ...target,
@@ -739,7 +749,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'camera_control',
-    'Explicitly frame ids (omit for all) or persist a camera patch. Use when requested. A patch is undoable, framing is a view change.',
+    'On request, frame IDs (omit for all) in the view or save an undoable camera patch.',
     false,
     z.strictObject({
       ...target,
@@ -811,7 +821,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'scene_history',
-    'List recent edits and redo entries. Undo or redo only the most recent eligible agent edit. Never crosses a human change. Supply projectId and revision for changes.',
+    'List history. With a stamp, undo or redo the latest eligible agent edit. Stops at human edits.',
     false,
     z.strictObject({
       projectId: idSchema.optional(),
@@ -849,7 +859,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'project_export',
-    'Estimate, queue and review game GLBs, named actions and runtime bundles. Inspect actual owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata only. Read a bounded chunk only with owner authorization through a trusted host. See studio_describe production. The user completes downloads.',
+    'Estimate, queue or review game GLBs, actions and bundles. Inspect exported owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata. Only a trusted host with owner approval may read chunks. See production.',
     false,
     z.strictObject({
       ...target,

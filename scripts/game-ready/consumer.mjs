@@ -90,6 +90,18 @@ try {
   } finally {
     await b.close()
   }
+  if (process.argv.includes('--physics')) {
+    run(
+      'install',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      process.env.KINETIC_INSTALL_ONLINE ? '--prefer-offline' : '--offline',
+      '@dimforge/rapier3d-compat@0.21.0',
+    )
+    await copyFile('scripts/game-ready/physics.mjs', path.join(dest, 'physics.mjs'))
+    execFileSync(process.execPath, ['physics.mjs'], { cwd: dest, stdio: 'inherit' })
+  }
 } finally {
   if (
     path.dirname(dest) === root &&

@@ -23,7 +23,7 @@ export async function session({
   allowPinned = false,
   quota = maxBytes,
   minutes = 15,
-  authorize = true,
+  authorize = false,
 }) {
   check(['game', 'project', 'wav'].includes(format), 'Choose one authorized format.')
   check(Number.isSafeInteger(quota) && quota >= 1 && quota <= maxBytes, 'Invalid byte allowance.')
@@ -64,7 +64,7 @@ export async function session({
       if (name === '_collector/input')
         return route.fulfill({ body: bytes, contentType: 'application/octet-stream' })
       if (name === '_collector/grant')
-        return route.fulfill({ json: { scope: authorize ? scope : null, sha256 } })
+        return route.fulfill({ json: { scope: authorize === true ? scope : null, sha256 } })
       if (!/^[a-zA-Z0-9._/-]+$/.test(name) || name.includes('..')) return route.abort()
       const file = path.resolve(dist, name)
       if (!file.startsWith(dist + path.sep)) return route.abort()

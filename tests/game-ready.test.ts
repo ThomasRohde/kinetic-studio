@@ -21,6 +21,7 @@ import {
   disposeGlb,
   indexAsset,
   pairActor,
+  Player,
   type Rig,
   readMotion,
   type ProxyShape,
@@ -55,6 +56,27 @@ async function produce(doc: SceneDocument, options: GameOptions) {
     model.dispose()
   }
 }
+it('keeps source track names and binds a legacy player to each fresh instance', async () => {
+  const { blob } = await produce(fixture(), plan)
+  const source = await loadGameAsset(blob)
+  for (const phase of [0.25, 0.75]) {
+    const instance = source.instantiate()
+    const shared = instance.rig.asset.animations[0]
+    const names = shared.tracks.map((t) => t.name)
+    const player = new Player(instance.rig)
+    try {
+      expect(shared.tracks.map((t) => t.name)).toEqual(names)
+      const truck = instance.frame('truck')
+      expect(player.base()!.clip.tracks.some((t) => t.name === truck.uuid + '.position')).toBe(true)
+      player.seek(shared.duration * phase)
+      expect(truck.position.x).not.toBe(-1090)
+    } finally {
+      player.dispose()
+      instance.dispose()
+    }
+  }
+  source.dispose()
+})
 it('round trips a working gantry with independent control across every delivered level', async () => {
   const doc = fixture()
   expect(parseDocument(serializeDocument(doc))).toEqual(doc)
