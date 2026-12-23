@@ -123,6 +123,7 @@ export function prepareWork(studio: Studio, format: Product, raw: unknown = {}):
       const movie = moviePlan(doc, width, { ...input, includeSound })
       const { blockers } = movie
       if (includeSound && !hasSound(doc)) blockers.push('Add a source in Sound or export a silent movie.')
+      if (!hasSound(doc)) movie.warnings.push('This project has no sound. The movie will be silent.')
       if (typeof VideoEncoder === 'undefined')
         blockers.push('WebCodecs is unavailable. Try animated GLB and WAV.')
       if (includeSound && typeof AudioEncoder === 'undefined')

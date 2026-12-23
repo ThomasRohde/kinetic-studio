@@ -2,8 +2,15 @@ import { useState } from 'react'
 import { VolumeX, Volume2, ChevronLeft, ChevronRight, AudioLines, X, Repeat2, ListMusic } from 'lucide-react'
 import { usePlayback, useStudio, short, humanize } from './state'
 import { Group, IconButton, NumberField, Slider } from './controls'
-import { Meter, peakDb, jump, lineLevel, hitTitle } from './Listening'
-import { DEFAULT_REFERENCE, spaces, type AcousticSource, type Mix, type SoundTrack } from '../sound/schema'
+import { Meter, enableSound, peakDb, jump, lineLevel, hitTitle } from './Listening'
+import {
+  DEFAULT_REFERENCE,
+  hasSound,
+  spaces,
+  type AcousticSource,
+  type Mix,
+  type SoundTrack,
+} from '../sound/schema'
 import { isAudio } from '../core/schema'
 
 export function SoundStatus() {
@@ -20,7 +27,7 @@ export function SoundStatus() {
         </div>
         <button
           className={enabled ? 'secondary' : 'primary'}
-          onClick={() => (enabled ? a.disable() : void s.run(a.enable))}
+          onClick={() => (enabled ? a.disable() : void enableSound(s))}
         >
           {enabled ? <Volume2 /> : <VolumeX />}
           {enabled ? 'Mute sound' : 'Enable sound'}
@@ -43,6 +50,11 @@ export function SoundStatus() {
       {a.error && (
         <small className="warn" role="status">
           {a.error}
+        </small>
+      )}
+      {!hasSound(s.doc) && (
+        <small className="warn">
+          This project has no sound. Playback and movies are silent until a part has a voice.
         </small>
       )}
       {a.summary?.warnings.map((w) => (

@@ -24,6 +24,19 @@ test('metering uses actual channel analysis in a simulated browser without Audio
   await expect(transport.locator('.stereo')).toHaveAttribute('title', 'L −∞ dB · R −∞ dB')
 })
 
+test('a project without sound says so before and during a silent export', async ({ page }) => {
+  await go(page)
+  const notice = /^This project has no sound\./
+  await button(page.locator('.transport'), 'Enable sound').click()
+  await expect(page.getByText(notice).first()).toBeVisible()
+  await button(page, 'Open sound mixer').click()
+  await expect(page.locator('.acousticHead').getByText(notice)).toBeVisible()
+  await button(page, 'Export').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /Animation MP4/ }).click()
+  await expect(dialog.getByText('This project has no sound. The movie will be silent.')).toBeVisible()
+})
+
 test('Atlas by hand · trace a hit, share a voice, loop and save without WebMCP', async ({ page }) => {
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
