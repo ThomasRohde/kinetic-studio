@@ -217,7 +217,11 @@ it('lists the tools without opening a browser', async () => {
   expect(hello.result.protocolVersion).toBe('2025-06-18')
   const { result } = await ask({ id: 2, method: 'tools/list' })
   const saved = JSON.parse(readFileSync('plugin/server/tools.json', 'utf8'))
-  expect(result.tools.map((t) => t.name)).toEqual(['studio_window', 'studio_import', ...saved.map((t) => t.name)])
+  expect(result.tools.map((t) => t.name)).toEqual([
+    'studio_window',
+    'studio_import',
+    ...saved.map((t) => t.name),
+  ])
   expect((await ask('{')).error.code).toBe(-32700)
   expect((await ask({ id: 3, method: 'constructor' })).error.code).toBe(-32601)
   const failed = await ask({ id: 4, method: 'tools/call', params: { name: 'studio_describe' } })
