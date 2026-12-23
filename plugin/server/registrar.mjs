@@ -48,14 +48,19 @@ export function registrar(origin, base) {
         }
       },
       cancel: (id) => running.get(id)?.abort(),
-      // Autosave shows its state on one toolbar button.
+      // Autosave shows its state on one toolbar button. Presentation mode has no
+      // toolbar, so leave that mode and let the caller ask again.
       storage() {
         const mark = document.querySelector('.saveState')
-        return mark?.classList.contains('saving')
-          ? 'saving'
-          : mark?.classList.contains('issue')
-            ? 'issue'
-            : 'settled'
+        if (mark)
+          return mark.classList.contains('saving')
+            ? 'saving'
+            : mark.classList.contains('issue')
+              ? 'issue'
+              : 'settled'
+        document.querySelector('.presentTools [aria-label^="Exit presentation"]')?.click()
+        // With no tools, Studio did not start and has nothing to save.
+        return tools.size ? 'saving' : 'settled'
       },
     },
   })

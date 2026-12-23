@@ -47,6 +47,40 @@ it('keeps the main profile for the next session after a crash', () => {
   other.release()
 })
 
+it('gives two sessions different profiles when both find an old lock', async () => {
+  const module = JSON.stringify(new URL('../plugin/server/profile.mjs', import.meta.url).href)
+  const code = `import { claimProfile } from ${module}
+    let mine
+    process.on('message', (root) => {
+      if (root) process.send((mine = claimProfile(root)).slot)
+      else process.send(mine.release() ?? 0)
+    })
+    process.send('ready')`
+  const sessions = [0, 1].map(() =>
+    spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: [0, 1, 2, 'ipc'] }),
+  )
+  const reply = (child) => new Promise((resolve) => child.once('message', resolve))
+  const ask = (message) =>
+    Promise.all(
+      sessions.map((child) => {
+        const answer = reply(child)
+        child.send(message)
+        return answer
+      }),
+    )
+  try {
+    await Promise.all(sessions.map(reply))
+    for (let round = 0; round < 400; round++) {
+      writeFileSync(path.join(home, 'profile.lock'), '99999999')
+      const slots = await ask(home)
+      expect(new Set(slots).size, 'round ' + round).toBe(2)
+      await ask('')
+    }
+  } finally {
+    for (const child of sessions) child.kill()
+  }
+})
+
 it('saves each picture as a file and names it', () => {
   expect(savePictures([{ type: 'text', text: 'a' }], home)).toEqual([])
   const [note] = savePictures([{ type: 'image', mimeType: 'image/png', data: 'AAEC' }], home)

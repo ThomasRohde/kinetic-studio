@@ -5,6 +5,8 @@ import { createInterface } from 'node:readline'
 import { existsSync } from 'node:fs'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { registrar } from '../../plugin/server/registrar.mjs'
+import { go } from './ui.mjs'
 
 test('Claude plugin serves the live tools and keeps the project', async ({ baseURL, playwright }, info) => {
   test.skip(process.platform === 'win32', 'The browser wrapper is a shell script.')
@@ -92,4 +94,17 @@ test('Claude plugin serves the live tools and keeps the project', async ({ baseU
     child.stdin.end()
     expect(await exit).toBe(0)
   }
+})
+
+test('The plugin still sees unsaved work in presentation mode', async ({ page, baseURL }) => {
+  const { origin, pathname } = new URL(baseURL)
+  await page.addInitScript(`(${registrar})(${JSON.stringify(origin)},${JSON.stringify(pathname)})`)
+  await go(page)
+  await expect.poll(() => page.evaluate(() => window.__kineticPlugin.list().length)).toBeGreaterThan(0)
+  await page.keyboard.press('p')
+  await expect(page.locator('.saveState')).toHaveCount(0)
+  const storage = () => page.evaluate(() => window.__kineticPlugin.storage())
+  expect(await storage()).toBe('saving')
+  await expect(page.locator('.saveState')).toBeVisible()
+  expect(await storage()).toBe('settled')
 })
