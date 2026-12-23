@@ -248,7 +248,7 @@
   },
   {
     "name": "project_export",
-    "description": "Estimate, queue or review game GLBs, actions and bundles. Inspect exported owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata. Only a trusted host with owner approval may read chunks. save needs an unattended session. See production.",
+    "description": "Estimate, queue or review game GLBs, actions and bundles. Inspect exported owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata. Only a trusted host with owner approval may read chunks. save exports and writes in one call, in an unattended session. See production.",
     "inputSchema": {
       "type": "object",
       "properties": {

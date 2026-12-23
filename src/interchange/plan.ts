@@ -170,6 +170,16 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
   const animated = profile !== 'static' && (scope.targets.size > 0 || (animate && !collision))
   const actions = new Map(doc.timeline.actions?.map((a) => [a.id, a]))
   const selected = options.actionIds ?? []
+  // The delivered file can still look correct, so say which controls are absent.
+  if (animated && actions.size && !selected.length) {
+    const ids = [...actions.keys()]
+    warnings.push(
+      'No named actions selected. This export has one take and leaves out ' +
+        ids.slice(0, 6).join(', ') +
+        (ids.length > 6 ? ' and ' + (ids.length - 6) + ' more' : '') +
+        '. To include them, select them in a game export (actionIds).',
+    )
+  }
   let bindings = 0
   if (new Set(selected).size !== selected.length) issues.push('Choose each action ID only once.')
   if (selected.length && !animated) issues.push('Named actions need an animated profile and visible motion.')

@@ -894,7 +894,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'project_export',
-    'Estimate, queue or review game GLBs, actions and bundles. Inspect exported owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata. Only a trusted host with owner approval may read chunks. save needs an unattended session. See production.',
+    'Estimate, queue or review game GLBs, actions and bundles. Inspect exported owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata. Only a trusted host with owner approval may read chunks. save exports and writes in one call, in an unattended session. See production.',
     false,
     z.strictObject({
       ...target,

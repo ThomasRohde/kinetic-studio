@@ -62,7 +62,16 @@ export function batchStatus(job: Job, studio: Studio) {
   }
 }
 
-type Receipt = { jobId: string; saved: string; bytes: number; sha256: string; sourceRevision: number }
+type Receipt = {
+  jobId: string
+  saved: string
+  bytes: number
+  sha256: string
+  sourceRevision: number
+  warnings?: string[]
+}
+// Shorter than common host limits for one tool call.
+const saveWaitMs = 25_000
 export class Production {
   readonly transfer = new Transfer(() => this.studio.doc)
   readonly jobs: ProductionJobs
@@ -201,6 +210,11 @@ export class Production {
         storage: this.jobs.totals(),
       }
     }
+    if (action === 'save' && !jobId) {
+      if (!format || !canSave(format))
+        invalid('Save needs a jobId, or a format: glb, animated, game or project.')
+      return this.save(this.saveJob(format, options), args.name, signal)
+    }
     if (!jobId) {
       if (!format || !['estimate', 'start', 'review'].includes(action))
         invalid('Use format with estimate, start or review. Supply jobId to manage a job.')
@@ -272,6 +286,39 @@ export class Production {
     }
     return batchStatus(job, s)
   }
+  /** Export and save in one call. A repeated call finds the job of the first
+   * one, so a lost response cannot produce a second file. */
+  private saveJob(format: Product, options: unknown) {
+    const { started } = this.studio.unattended
+    const work = this.estimate(format, options)
+    const { doc, view } = this.studio
+    // A moving playhead is not a chosen time, so it must not start a second job.
+    const { playing } = view.timeline()
+    const same = this.jobs.list.find(
+      (j) =>
+        j.format === format &&
+        j.created >= started &&
+        bound(j, doc) &&
+        (active(j) ? j.status !== 'cancelling' : j.status === 'complete' && !!j.artifact) &&
+        j.camera === doc.camera &&
+        (playing || j.time === work.time) &&
+        j.explode === work.explode &&
+        JSON.stringify(j.options) === JSON.stringify(work.options),
+    )
+    if (same) return same
+    const job = this.jobs.start(work)
+    this.transfer.claim(job)
+    return job
+  }
+  private async settle(job: Job, signal: AbortSignal) {
+    const deadline = Date.now() + saveWaitMs
+    while (active(job) && Date.now() < deadline) {
+      signal.throwIfAborted()
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    signal.throwIfAborted()
+    return !active(job)
+  }
   /** Write one finished result to the folder of the unattended session. The
    * bytes never pass through the tool response. */
   private async save(job: Job, name: string | undefined, signal: AbortSignal) {
@@ -282,6 +329,14 @@ export class Production {
     const { started } = session
     if (!canSave(job.format))
       invalid('An unattended session saves glb, animated, game and project results only.')
+    // Leave the job running on a timeout. A later save can collect it.
+    if (active(job) && !(await this.settle(job, AbortSignal.any([signal, approval]))))
+      return {
+        ...batchStatus(job, this.studio),
+        saved: false,
+        message: 'The job is still running. Call save with this jobId and name to finish.',
+      }
+    if (job.error) throw new SceneError('conflict', 'The export did not finish. ' + job.error.message)
     if (job.status !== 'complete' || !job.artifact)
       invalid('Only a complete result can be saved. Check the job status.')
     const recheck = () => {
@@ -317,7 +372,17 @@ export class Production {
         projectId: job.projectId,
         revision: job.revision,
       })
-      receipt = { jobId: job.id, saved: file.name, bytes: file.bytes, sha256, sourceRevision: job.revision }
+      // The encoder adds pose and budget warnings that the estimate cannot know.
+      const encoded = (job.summary?.warnings as string[] | undefined) ?? []
+      const warnings = [...new Set([...job.estimate.warnings, ...encoded])]
+      receipt = {
+        jobId: job.id,
+        saved: file.name,
+        bytes: file.bytes,
+        sha256,
+        sourceRevision: job.revision,
+        ...(warnings.length ? { warnings } : {}),
+      }
       this.saves.set(job, { request: name, started, receipt })
       return {
         time: Date.now(),

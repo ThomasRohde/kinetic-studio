@@ -337,6 +337,13 @@ export default function SurfaceBrowser() {
           ) : (
             <small>{isLibrary ? recipe?.name : 'Drop or paste images here'}</small>
           )}
+          {isLibrary && recipe?.license && (
+            <div>
+              <small>
+                {recipe.name} adds an image under {recipe.license}
+              </small>
+            </div>
+          )}
         </div>
         <button className="secondary" onClick={close}>
           {busy ? 'Cancel' : 'Close library'}

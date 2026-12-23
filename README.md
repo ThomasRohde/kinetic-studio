@@ -1,8 +1,8 @@
 # Kinetic Studio
 
-**Kinetic Studio 2.6.0 · Unattended Sessions**
+**Kinetic Studio 2.7.0 · Claude Plugin**
 
-[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.6.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.6.0) · [Release notes and known limitations](docs/release-notes-2.6.md) · [Changelog](CHANGELOG.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/game-ready-evidence.md)
+[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.7.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.7.0) · [Release notes and known limitations](docs/release-notes-2.7.md) · [Changelog](CHANGELOG.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/game-ready-evidence.md)
 
 Try [Gantry](https://thomasrohde.github.io/kinetic-studio/?example=gantry). Move the trolley and raise the hook independently. Inspect the exported cabinet, compare collision and detail, then run the same file in a clean Three.js application. Follow the [Game Ready walkthrough](docs/game-ready.md) for action masks, budgets and approved unattended collection. Get the [typed Three.js adapter](adapter/README.md) or review the [production measurements](docs/game-ready-evidence.md).
 
