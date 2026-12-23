@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { savePictures } from './pictures.mjs'
 import { home } from './profile.mjs'
 import { toolResult } from './result.mjs'
 import { Studio } from './studio.mjs'
@@ -62,10 +63,8 @@ const studio = new Studio({
   },
 })
 
-const note = () =>
-  studio.profile?.slot > 1
-    ? 'Another Claude session uses the main Studio window. This window has its own separate projects.'
-    : undefined
+const separate =
+  'Another Claude session uses the main Studio window. This session has its own window with separate projects. Tell the user which window is yours, and that a .kinetic file moves a project between them.'
 
 async function manageWindow({ action, example } = {}) {
   if (action === 'close') {
@@ -98,7 +97,6 @@ async function manageWindow({ action, example } = {}) {
     ok: true,
     open: true,
     visible: !studio.headless,
-    note: note(),
     next: 'Call studio_describe for the current project and revision.',
   }
 }
@@ -107,9 +105,15 @@ const running = new Map()
 async function callTool(id, { name, arguments: input }) {
   const control = new AbortController()
   running.set(id, control)
+  const windows = studio.windows
   try {
-    if (name === windowTool.name) return toolResult(await manageWindow(input))
-    return toolResult(await studio.call(name, input, control.signal))
+    const value =
+      name === windowTool.name ? await manageWindow(input) : await studio.call(name, input, control.signal)
+    const result = toolResult(value)
+    result.content.push(...savePictures(result.content, home()))
+    if (studio.windows > windows && studio.profile?.slot > 1)
+      result.content.push({ type: 'text', text: separate })
+    return result
   } catch (error) {
     return toolResult({
       ok: false,

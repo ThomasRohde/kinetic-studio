@@ -45,7 +45,11 @@ export function claimProfile(root) {
             // The lock is gone. The browser still guards its own profile.
           }
         }, beat).unref()
+        let released = false
         const release = () => {
+          // Another session can own the lock after the first release.
+          if (released) return
+          released = true
           clearInterval(timer)
           rmSync(lock, { force: true })
         }

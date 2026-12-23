@@ -20,6 +20,8 @@ export function siteUrl(env = process.env) {
 export class Studio {
   #opening
   #calls = 0
+  /** How many windows this session has opened. */
+  windows = 0
   constructor({ env = process.env, onTools = () => {} } = {}) {
     this.env = env
     this.site = siteUrl(env)
@@ -47,6 +49,8 @@ export class Studio {
       const noDisplay = process.platform === 'linux' && !this.env.DISPLAY && !this.env.WAYLAND_DISPLAY
       this.headless = this.env.KINETIC_HEADLESS === '1' || noDisplay
       this.chrome = Chrome.launch(file, this.profile.folder, { headless: this.headless })
+      // Let the next session use these projects as soon as the browser stops.
+      this.chrome.onEnd = this.profile.release
       await this.chrome.send('Target.setDiscoverTargets', { discover: true })
       let target
       for (let i = 0; i < 100 && !target; i++) {
@@ -60,7 +64,10 @@ export class Studio {
         flatten: true,
       })
       this.chrome.on(({ method, params }) => {
-        if (method === 'Target.targetDestroyed' && params.targetId === target.targetId) this.page = undefined
+        if (method !== 'Target.targetDestroyed' || params.targetId !== target.targetId) return
+        this.page = undefined
+        // On some systems the browser stays after its last window closes.
+        void this.#closeIfEmpty().catch(() => {})
       })
       this.page = sessionId
       await this.#send('Page.enable')
@@ -69,10 +76,17 @@ export class Studio {
         source: `(${registrar})(${JSON.stringify(origin)},${JSON.stringify(pathname)})`,
       })
       await this.navigate(query)
+      this.windows++
     } catch (error) {
       await this.close()
       throw error
     }
+  }
+
+  async #closeIfEmpty() {
+    const { chrome } = this
+    const { targetInfos } = await chrome.send('Target.getTargets')
+    if (!targetInfos.some((t) => t.type === 'page')) await chrome.close()
   }
 
   #send(method, params) {

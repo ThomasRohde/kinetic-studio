@@ -31,6 +31,7 @@ If two Claude sessions use Studio at the same time, the second one gets a separa
 
 - Projects stay on your computer in `~/.kinetic-studio`. Uninstalling the plugin does not delete them. Delete that folder to remove them.
 - The window loads Studio from GitHub Pages. Catalogue searches and imports can contact other sites, as in the normal app.
+- Studio pictures that Claude takes are also saved in `~/.kinetic-studio/pictures`, so that Claude can show them to you. The plugin keeps the newest 100.
 - Claude receives the project details and pictures that it asks for.
 - The server opens no network port. It controls the browser through a private pipe.
 

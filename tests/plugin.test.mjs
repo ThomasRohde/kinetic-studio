@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { candidates } from '../plugin/server/chrome.mjs'
+import { savePictures } from '../plugin/server/pictures.mjs'
 import { claimProfile } from '../plugin/server/profile.mjs'
 import { toolResult } from '../plugin/server/result.mjs'
 import { publicSite, siteUrl } from '../plugin/server/studio.mjs'
@@ -40,6 +41,17 @@ it('keeps the main profile for the next session after a crash', () => {
   const first = claimProfile(home)
   expect(first.slot).toBe(1)
   first.release()
+  const other = claimProfile(home)
+  first.release()
+  expect(existsSync(path.join(home, 'profile.lock'))).toBe(true)
+  other.release()
+})
+
+it('saves each picture as a file and names it', () => {
+  expect(savePictures([{ type: 'text', text: 'a' }], home)).toEqual([])
+  const [note] = savePictures([{ type: 'image', mimeType: 'image/png', data: 'AAEC' }], home)
+  const file = note.text.match(/Studio: (.*?\.png)/)[1]
+  expect([...readFileSync(file)]).toEqual([0, 1, 2])
 })
 
 it('passes pictures through and marks refusals as errors', () => {

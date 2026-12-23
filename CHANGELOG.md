@@ -1,6 +1,6 @@
 # Kinetic Studio changelog
 
-## Claude plugin 0.1.0 · after 2.6.0
+## Claude plugin 0.1.1 · after 2.6.0
 
 - The [Claude plugin](plugin/README.md) opens Studio in its own browser window and gives Claude Code and local Cowork sessions the live site tools, with a modeling skill. The web app does not change.
 

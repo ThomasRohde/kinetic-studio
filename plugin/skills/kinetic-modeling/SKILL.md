@@ -23,6 +23,14 @@ Use the tools of the `studio` server in this plugin, such as `studio_describe` a
 6. **Check by eye and by number.** Call `scene_capture` with `inline: true` from two or more views and at several times. Use `scene_validate` for solids, clearances and contact. Correct what you see, then capture again.
 7. **Finish and deliver.** Apply materials, light and a camera. Then see Deliver below.
 
+## Show the user
+
+The user sees the model in the Studio window. They usually do not see the pictures that `scene_capture` returns to you. When they ask to see something:
+
+- Show or link the saved file that the capture result names. If your app cannot show files, give the path.
+- For several positions, use one capture with `times`, so that one picture has them all.
+- You can also set the window with `camera_control` and `timeline_control`, then tell the user what to look at.
+
 ## Rules that prevent errors
 
 - Each change needs the current `projectId` and `revision`. Copy them from the last response. Never calculate a revision.

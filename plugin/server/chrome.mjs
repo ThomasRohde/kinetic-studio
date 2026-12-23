@@ -108,6 +108,7 @@ export class Chrome {
   #end(error) {
     if (this.closed) return
     this.closed = true
+    this.onEnd?.()
     for (const { reject } of this.#waiting.values())
       reject(Error(error ? 'The browser did not start. ' + error.message : 'The Studio window closed.'))
     this.#waiting.clear()

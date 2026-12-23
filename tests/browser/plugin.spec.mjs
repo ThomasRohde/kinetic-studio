@@ -58,7 +58,8 @@ test('Claude plugin serves the live tools and keeps the project', async ({ baseU
     })
     expect(made.changed).toEqual(['driver'])
     const shot = await call('scene_capture', { inline: true, width: 240, height: 160 })
-    expect(shot.blocks.at(-1).type).toBe('image')
+    expect(shot.blocks.map((block) => block.type)).toEqual(['text', 'image', 'text'])
+    expect(shot.blocks[2].text).toContain('pictures')
 
     // A new project must wait for autosave, and closing must not lose work.
     expect(await call('studio_window', { action: 'new' })).toMatchObject({ ok: true })
