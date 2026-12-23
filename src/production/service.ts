@@ -277,7 +277,9 @@ export class Production {
   private async save(job: Job, name: string | undefined, signal: AbortSignal) {
     const { unattended: session, doc } = this.studio
     // This also gives the reason when the owner has not started a session.
-    session.signal.throwIfAborted()
+    const approval = session.signal
+    approval.throwIfAborted()
+    const { started } = session
     if (!canSave(job.format))
       invalid('An unattended session saves glb, animated, game and project results only.')
     if (job.status !== 'complete' || !job.artifact)
@@ -289,16 +291,18 @@ export class Production {
     const { blob, name: filename } = job.artifact
     // A lost response must not leave a second copy when the call is repeated.
     const previous = this.saves.get(job)
-    if (previous && previous.request === name && previous.started === session.started)
+    if (previous && previous.request === name && previous.started === started)
       return { ...previous.receipt, repeated: true, message: 'This result is already in the folder.' }
     const sha256 = await digest(blob)
+    // A later session is a separate approval, possibly for another folder.
+    approval.throwIfAborted()
     let receipt: Receipt | undefined
     await this.jobs.deliver(job, async () => {
       const file = await session.save({
         blob,
         filename,
         name,
-        signal,
+        signal: AbortSignal.any([signal, approval]),
         sha256,
         format: job.format,
         project: job.projectName ?? doc.name,
@@ -306,7 +310,7 @@ export class Production {
         revision: job.revision,
       })
       receipt = { jobId: job.id, saved: file.name, bytes: file.bytes, sha256, sourceRevision: job.revision }
-      this.saves.set(job, { request: name, started: session.started, receipt })
+      this.saves.set(job, { request: name, started, receipt })
       return {
         time: Date.now(),
         attempts: (job.delivery?.attempts ?? 0) + 1,

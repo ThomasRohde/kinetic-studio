@@ -308,6 +308,7 @@ export class Workshop {
     const { media = 'image', replaceId } = args
     if (!args.url) invalid('Supply the url of a file on a permitted site.')
     const site = session.permit(args.url)
+    const run = session.current
     const declared = remoteSource.parse(args.source ?? { license: 'unknown' })
     if (declared.license !== 'unknown' && !declared.evidence)
       invalid('Supply source.evidence, the page that states this licence, or declare the licence unknown.')
@@ -368,24 +369,30 @@ export class Workshop {
     // Known bytes keep their ID. Add this declaration beside the earlier ones,
     // so a new label can never clear a restriction already in the project.
     const known = this.store.getSnapshot().assets?.find((a) => a.hash === hash)
-    if (result.reused && known && isModel(known) && !catalog.some((c) => c.hash === hash)) {
+    if (result.reused && known && !catalog.some((c) => c.hash === hash)) {
       const { combineSources } = await import('../living/assets/rights')
-      const merged = combineSources(known, { ...known, sources: [source] })
-      if (merged.sources.length > known.sources.length)
+      const merged = combineSources<ProjectAsset>(known, {
+        ...known,
+        sources: isModel(known) ? [source] : sources,
+      } as ProjectAsset)
+      if ((merged.sources?.length ?? 0) > (known.sources?.length ?? 0))
         await this.store.apply([{ op: 'asset', asset: merged }], { ...opts, label: 'Add source for ' + name })
     }
     const after = this.store.getSnapshot()
-    await session.add({
-      kind: 'import',
-      name,
-      project: after.name,
-      projectId: after.id,
-      revision: after.revision,
-      bytes: bytes.length,
-      sha256: hash,
-      url: site.record,
-      license: declared.license,
-    })
+    await session.add(
+      {
+        kind: 'import',
+        name,
+        project: after.name,
+        projectId: after.id,
+        revision: after.revision,
+        bytes: bytes.length,
+        sha256: hash,
+        url: site.record,
+        license: declared.license,
+      },
+      run,
+    )
     return { ...result, url: site.record, sha256: hash, license: declared.license }
   }
   private async importModel(

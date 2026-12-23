@@ -445,7 +445,7 @@ export class Studio {
   private nextProject = async (name: string, signal: AbortSignal) => {
     const session = this.unattended
     const guard = AbortSignal.any([signal, session.signal])
-    const { started } = session
+    const { started, current: run } = session
     if (this.sheet && this.sheet !== 'unattended')
       throw new SceneError('conflict', 'A person has an editor dialog open. Wait until it is closed.')
     const leaving = this.doc
@@ -471,7 +471,7 @@ export class Studio {
     // Saved files are on disk. Free the twelve job slots for later assets.
     for (const job of mine())
       if (job.created >= started) await this.production.jobs.release(job).catch(() => {})
-    await session.add({ kind: 'project', name, project: name, projectId: doc.id })
+    await session.add({ kind: 'project', name, project: name, projectId: doc.id }, run)
     return { opened: name, previous: { projectId: leaving.id, name: leaving.name, checkpoint: true } }
   }
   async leaveUnsaved() {

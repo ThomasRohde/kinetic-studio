@@ -251,8 +251,8 @@ export class Unattended {
     this.notify()
   }
   /** Record work that is already committed, even if the owner stops now. */
-  add(entry: Omit<SessionEntry, 'time'>) {
-    const run = this.run
+  add(entry: Omit<SessionEntry, 'time'>, owner = this.current) {
+    const run = owner as Run | undefined
     if (!run) return Promise.resolve()
     run.log.push({ time: Date.now(), ...entry })
     this.notify()
@@ -276,7 +276,7 @@ export class Unattended {
         throw error
       }
     })
-    await this.add({ kind: 'save', name: saved.name, bytes: blob.size, ...entry })
+    await this.add({ kind: 'save', name: saved.name, bytes: blob.size, ...entry }, run)
     return { name: saved.name, bytes: blob.size }
   }
   private lost(): never {

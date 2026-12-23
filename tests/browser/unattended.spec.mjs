@@ -142,6 +142,17 @@ test('An agent saves, imports and starts the next asset with no dialog until the
   expect((await load('walnut.png', { source: { license: 'CC0-1.0' } })).message).toMatch(/evidence/)
   const image = await load('walnut.png?token=secret', { source, name: 'Walnut' })
   expect(image).toMatchObject({ ok: true, url: 'https://assets.example/walnut.png', license: 'CC0-1.0' })
+  // The same bytes with another declaration keep both credits.
+  const credit = {
+    license: 'CC-BY-4.0',
+    evidence: 'https://assets.example/by',
+    creator: 'B. Maker',
+    attribution: 'Walnut by B. Maker',
+  }
+  expect(await load('walnut.png', { source: credit })).toMatchObject({ ok: true, reused: 1 })
+  const rights = await call('scene_inspect', { detail: 'rights', delivery: 'project' })
+  expect(JSON.stringify(rights)).toContain('A. Maker')
+  expect(JSON.stringify(rights)).toContain('B. Maker')
   const wolfImport = await load('wolf.glb', { media: 'model', source })
   expect(wolfImport.ok, JSON.stringify(wolfImport)).toBe(true)
 
@@ -192,7 +203,7 @@ test('An agent saves, imports and starts the next asset with no dialog until the
   ).toEqual(['crate 2.glb', 'crate.glb', 'crate.kinetic.json'])
   const log = JSON.parse(Object.values(output).find((f) => f.text.includes('"entries"')).text)
   expect(log.entries.map((e) => e.kind).join(' ')).toBe(
-    'save save save project import import import import project import',
+    'save save save project import import import import import project import',
   )
   expect(JSON.stringify(log)).not.toContain('secret')
   expect(errors).toEqual([])
