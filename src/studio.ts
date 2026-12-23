@@ -450,18 +450,25 @@ export class Studio {
       throw new SceneError('conflict', 'A person has an editor dialog open. Wait until it is closed.')
     const leaving = this.doc
     const mine = () => this.production.jobs.list.filter((j) => j.projectId === leaving.id)
-    if (mine().some((j) => active(j) || j.operation))
-      throw new SceneError('conflict', 'A job for this project is active. Wait for it or cancel it first.')
-    const unsaved = this.production.unsaved(started)
-    if (unsaved.length)
-      throw new SceneError('conflict', 'Save or release the finished results of this project first.', {
-        jobIds: unsaved.map((j) => j.id),
-      })
+    const settled = () => {
+      const jobs = mine()
+      if (jobs.some((j) => active(j) || j.operation))
+        throw new SceneError('conflict', 'A job for this project is active. Wait for it or cancel it first.')
+      const unsaved = this.production.unsaved(started)
+      if (unsaved.length)
+        throw new SceneError('conflict', 'Save or release the finished results of this project first.', {
+          jobIds: unsaved.map((j) => j.id),
+        })
+      return jobs
+    }
+    settled()
     if (!(await this.save()))
       throw new SceneError('conflict', 'The browser could not save this project, so it stays open.')
     guard.throwIfAborted()
     if (this.doc !== leaving)
       throw new SceneError('stale', 'The project changed while saving. Inspect it again before continuing.')
+    // Another call can start or finish a job while the checkpoint is written.
+    const finished = settled()
     const doc = createDocument(name)
     await this.open(doc)
     if (this.doc.id !== doc.id) {
@@ -469,7 +476,8 @@ export class Studio {
       throw new SceneError('conflict', 'The new project did not open. The previous project stays open.')
     }
     // Saved files are on disk. Free the twelve job slots for later assets.
-    for (const job of mine())
+    // A job that began during the switch is not in this list and stays.
+    for (const job of finished)
       if (job.created >= started) await this.production.jobs.release(job).catch(() => {})
     await session.add({ kind: 'project', name, project: name, projectId: doc.id }, run)
     return { opened: name, previous: { projectId: leaving.id, name: leaving.name, checkpoint: true } }
