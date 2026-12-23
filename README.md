@@ -1,10 +1,12 @@
 # Kinetic Studio
 
-**Kinetic Studio 2.5.0 · Game Ready**
+**Kinetic Studio 2.6.0 · Unattended Sessions**
 
-[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.5.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.5.0) · [Release notes and known limitations](docs/release-notes-2.5.md) · [Changelog](CHANGELOG.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/game-ready-evidence.md)
+[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.6.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.6.0) · [Release notes and known limitations](docs/release-notes-2.6.md) · [Changelog](CHANGELOG.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/game-ready-evidence.md)
 
 Try [Gantry](https://thomasrohde.github.io/kinetic-studio/?example=gantry). Move the trolley and raise the hook independently. Inspect the exported cabinet, compare collision and detail, then run the same file in a clean Three.js application. Follow the [Game Ready walkthrough](docs/game-ready.md) for action masks, budgets and approved unattended collection. Get the [typed Three.js adapter](adapter/README.md) or review the [production measurements](docs/game-ready-evidence.md).
+
+To model several assets with nobody present, start an [unattended session](docs/unattended.md). Choose one output folder and the sites that the agent can import from.
 
 Open [The Operator](https://thomasrohde.github.io/kinetic-studio/?example=operator), [Field Station](https://thomasrohde.github.io/kinetic-studio/?example=field), [The Herd](https://thomasrohde.github.io/kinetic-studio/?example=herd) or [Reclamation · Highline](https://thomasrohde.github.io/kinetic-studio/?example=highline). [Explore the guides](docs/release-notes-2.4.md#guides-and-compatibility) for people, animated models, nature, game delivery and recovery.
 
@@ -19,7 +21,7 @@ Choose **Examples** to open one of [nine editable machines](docs/showcase.md). T
 
 Kinetic Studio turns a recipe for a solid into a part you can move, finish and animate. Select a gear while the mechanism is running. Change its bore, add a bevel or ask your browser agent to fit a bridge. You can keep orbiting the last valid scene while Sculta evaluates the next edit in a worker.
 
-Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, a TypeScript motion evaluator runs the timeline and a separate Rapier worker computes optional rigid-body motion. In a WebMCP host, your existing agent gets 18 site tools. Manual editing works independently. There is no application server, sign-in or API key.
+Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, a TypeScript motion evaluator runs the timeline and a separate Rapier worker computes optional rigid-body motion. In a WebMCP host, your existing agent gets 19 site tools. Manual editing works independently. There is no application server, sign-in or API key.
 
 ## From a part to a production
 
