@@ -232,6 +232,27 @@ describe('Multi-time ground and clearance reports', () => {
       { state: 'intersection', overlap: 0.6, time: 1, fit: { permitted: 0.5 } },
     ])
   })
+  it('keeps a detached reading of a pair that holds its fit at another time', () => {
+    const scene = applyCommands(doc, [
+      { op: 'fit', fit: { id: 'seat', a: 'step', b: 'machine', kind: 'press', overlap: 0.9 } },
+    ])
+    const r = inspect(
+      {
+        times: [0, 1, 2],
+        interference: {
+          mode: 'mesh',
+          detail: 'pairs',
+          pairs: [['step', 'shoe']],
+          maxGap: 0.1,
+          closer: false,
+        },
+      },
+      scene,
+    ).interference!
+    expect(r.fits).toBeUndefined()
+    expect(r.pairs).toMatchObject([{ state: 'detached', severity: 'warning', time: 2, positions: 3 }])
+    expect(r.pairs![0].gap).toBeGreaterThan(1)
+  })
   it('does not call a fit held when the depth budget ends early', () => {
     const scene = applyCommands(doc, [
       { op: 'fit', fit: { id: 'seat', a: 'step', b: 'machine', kind: 'press', overlap: 0.9 } },

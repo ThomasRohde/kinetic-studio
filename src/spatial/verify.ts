@@ -39,11 +39,15 @@ export function rank(v: Finding) {
 
 const deeper = (a: Finding, b: Finding) => (a.overlap ?? 0) - (b.overlap ?? 0)
 export function worse(a: Finding, b: Finding) {
-  return (rank(a) - rank(b) || deeper(a, b) || b.gap - a.gap) > 0
+  // The widest opening is the worst reading of parts that must stay together.
+  const wider = a.state === 'detached' && b.state === 'detached' ? a.gap - b.gap : b.gap - a.gap
+  return (rank(a) - rank(b) || deeper(a, b) || wider) > 0
 }
 /** All readings of one pair. The worst one represents it. */
 type Line = {
   worst: Finding
+  /** The worst reading that is not one of the crossings. */
+  other?: Finding
   from: number
   to: number
   positions: number
@@ -139,6 +143,7 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
       if (sample === undefined) return
       line.positions++
       if (finding.state === 'intersection' && !finding.method.includes('·')) line.crossings.push(sample)
+      else if (!line.other || worse(finding, line.other)) line.other = finding
       return
     }
     const rows = bins[rank(finding)]
@@ -438,6 +443,8 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
             : 'info',
         ...(best.point ? { overlap: round(best.depth), deepest: place(best.point) } : {}),
       }
+      // A held fit or a light contact must not hide a warning from another time.
+      if (line.other && worse(line.other, line.worst)) line.worst = line.other
     }
   }
   /** Halve the interval around the nearest pose of each pair a few times. The
