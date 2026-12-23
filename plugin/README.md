@@ -4,7 +4,7 @@ This plugin lets Claude build, animate, inspect and export 3D models in [Kinetic
 
 ## What you need
 
-- Claude Code, or a Cowork session that runs on your computer. Chat does not start local tools.
+- Claude Code, or a Cowork session that runs on your computer. A cloud project thread that is linked to your computer can also use the tools. Chat does not start local tools.
 - Google Chrome or Microsoft Edge.
 - Node.js 20 or later.
 

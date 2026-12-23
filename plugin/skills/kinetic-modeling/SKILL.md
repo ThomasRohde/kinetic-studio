@@ -9,7 +9,7 @@ Kinetic Studio is a browser editor for 3D objects that move. You and the user sh
 
 ## Connect
 
-Use the tools of the `studio` server in this plugin, such as `studio_describe` and `scene_apply`. The first call opens the window. If those tools are absent, for example in a chat or a cloud session, read [references/browser-fallback.md](references/browser-fallback.md).
+Use the tools of the `studio` server in this plugin, such as `studio_describe` and `scene_apply`. The first call opens the window. If those tools are absent, for example in a chat or in a cloud session that is not linked to the user's computer, read [references/browser-fallback.md](references/browser-fallback.md).
 
 `studio_window` opens an empty project (`new`) or a copy of an example (`example`). Start a new project for a new subject. Do not add an unrelated object to a project that the user already has open.
 
@@ -20,6 +20,7 @@ Use the tools of the `studio` server in this plugin, such as `studio_describe` a
 3. **Plan the mechanism.** Decide the parts, pivots, dimensions in millimetres and the loop time. Give parts short, stable IDs. Z is up, angles are in degrees and time is in seconds.
 4. **Build one module at a time.** Test a difficult shape in `geometry_eval`. Send related commands in one labelled `scene_apply`, so that the user can undo them as one step.
 5. **Move it.** Use `motion_define`. Drive one part and derive the others from gear, crank or constraint relations. Do not key each part by hand.
+   - For a `crank` motion, put the slider at the crank centre plus `rodLength` along the travel axis. With `reverse: true`, use minus `rodLength`. Do not add the radius, because the motion already includes it. Top dead centre is then the crank centre plus `rodLength` plus `radius`.
 6. **Check by eye and by number.** Call `scene_capture` with `inline: true` from two or more views and at several times. Use `scene_validate` for solids, clearances and contact. Correct what you see, then capture again.
 7. **Finish and deliver.** Apply materials, light and a camera. Then see Deliver below.
 
