@@ -99,13 +99,27 @@ Expect a 1.2 mm seam while closed, 25.2 mm when fully open and **26.52 mm** at 1
 
 ### How to read the report
 
-- Read `valid` for the base project checks. Read `spatial.samples` for times, boxes, signed plane gaps and counts. Read `spatial.interference.findings` for pairs, methods and severity. The spatial search can warn while `valid` is true.
+- Read `valid` for the base project checks. Read `spatial.samples` for times, boxes, signed plane gaps and counts. Read `spatial.interference.findings` for one row per explicit pair and time. The spatial search can warn while `valid` is true.
 - Top-level `ids` restricts the search. A solid ID means that solid. A group expands to its descendant solids. The worker considers hidden solids. Use disjoint targets for each explicit pair. Pair and ground targets must fit the scope.
 - A plane satisfies `dot(vertex, normalize(normal)) = height`. The smallest signed vertex distance is `below`, `grounded` within tolerance or `above`. With no ground IDs or overall filter the lowest point of the scene wins. List every foot separately to find a floating foot. Defaults are +Z, 0 mm and 0.05 mm.
+- An open search, without `pairs`, gives `spatial.interference.pairs` instead. Each pair has one line with its worst state, the depth of the overlap or the gap in mm, the world point, the time range and the number of samples. Set `detail` to `"positions"` or `"pairs"` to choose the form.
+- `overlap` is the depth of the deepest surface point inside the other solid. It is an estimate, and it is not the shortest move that separates the parts. If the work limit is reached, `overlapMeasuredAt` gives the number of samples with a measured depth.
+- With `mode:"mesh"` and two or more times, an open search looks again between the samples near the smallest gap of each pair. `betweenSamples` marks a contact that only this step found. `closerLook.skipped` counts the pairs that did not get this step. The result is still a set of samples. `closer:false` turns it off.
+- `linkages` lists each [constraint](mechanics.md) that does not reach its target, with the largest miss in mm.
 - Use `interference.mode:"bounds"` first. The box distance is a lower bound. Overlap and nearby candidates need review. Use `"mesh"` for actual surface separation, triangle crossings and interior probes. `intersection` reports crossing or interior evidence. `contact` includes near-touches within tolerance and coplanar faces. `close` falls below the requested clearance. `detached` exceeds `maxGap`. The default interference tolerance is 0.001 mm.
-- Without `pairs`, the worker searches near pairs and omits clear ones. Use `movingOnly:true` to skip pairs sharing the same nearest animated or recorded carrier, including stationary pairs. For explicit pairs omit that flag. Each assembly pair reports the nearest included pair of solids, even when clear. `maxGap` requires explicit pairs and must be at least `clearance`. Use `exclude:[["pin","bush"]]` for a known intentional contact in either order. Remove exclusions to audit the original contact.
-- Check `total` and `truncated`. The returned list prioritizes severe findings across all times. A `limit` of 1–240 defaults to 60. Use 1–24 sample times within the timeline, up to 100 IDs, 64 target pairs, 64 excluded pairs and at most 480 ground rows. One request can include up to 1.5 million potential pair checks. Mesh and ground jobs admit 700,000 triangles and 20,000 meshes per pose, six million sampled triangles in total. Dense triangle searches also have independent work limits. Split the time sequence or isolate the joint on a budget error. One worker job runs at a time with a 20 s deadline.
+- Without `pairs`, the worker searches near pairs and omits clear ones. Use `movingOnly:true` to skip pairs sharing the same nearest animated or recorded carrier, including stationary pairs. For explicit pairs omit that flag. Each assembly pair reports the nearest included pair of solids, even when clear. `maxGap` requires explicit pairs and must be at least `clearance`. Store a known intentional contact as a [fit](#intended-fits). `exclude:[["pin","bush"]]` skips a pair completely, in either order.
+- Check `total` and `truncated`. The returned list prioritizes severe findings across all times. A `limit` of 1–240 defaults to 60. Use 1–96 sample times within the timeline, up to 100 IDs, 64 target pairs, 64 excluded pairs and at most 480 ground rows. One request can include up to 1.5 million potential pair checks. Mesh and ground jobs admit 700,000 triangles and 20,000 meshes per pose, 24 million sampled triangles in total. Dense triangle searches also have independent work limits. Split the time sequence or isolate the joint on a budget error. One worker job runs at a time with a 45 s deadline.
 
 This tests the rendered triangle surfaces at discrete times. Thin or fast crossings between samples can be missed. Containment uses a limited set of probes. Coplanar contact and floating-point tolerances make small gaps ambiguous. Several disconnected shells can share one node, and this tool compares different nodes. It does not certify fit, balance, forces or safety. For motion under loads use [Rapier previews](physics.md) with appropriate proxies and compare the results with the intended motion.
+
+### Intended fits
+
+Some parts touch or overlap by design, such as a pin in its hole. Store them in the project with `scene_apply`:
+
+```json
+{ "op": "fit", "fit": { "id": "elbow-pin", "a": "pin", "b": "arm", "kind": "pin", "overlap": 0.05 } }
+```
+
+`kind` is `pin`, `slide`, `press` or `mesh` for gear teeth. `overlap` is the permitted depth in mm. The default is 0.05. A check still measures each fit. It lists a good one under `fits`, and reports an intersection when the overlap is too large. `removeFit` with the `id` removes it. A project can hold 256 fits. Studio removes a fit when one of its parts is deleted.
 
 [Inspect Kestrel's lift and clearances](metamorphosis.md) · [Read all tool arguments](webmcp.md)

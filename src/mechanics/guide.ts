@@ -123,6 +123,57 @@ export function inspectMechanics(doc: SceneDocument, query: Query = {}) {
   }
 }
 
+/** One line for each constraint that does not reach its target at one or more
+ * of these times, with its largest miss. */
+export function linkageFaults(
+  doc: SceneDocument,
+  times: number[],
+  explode?: number,
+  within?: (nodeId: string) => boolean,
+) {
+  type Fault = {
+    id: string
+    kind: string
+    targetId: string
+    status: string
+    /** Distance to the target in mm. */
+    miss?: number
+    time: number
+    from: number
+    to: number
+    positions: number
+    message: string
+  }
+  const faults = new Map<string, Fault>()
+  if (!doc.constraints?.some((c) => c.enabled)) return []
+  const byId = new Map(doc.constraints.map((c) => [c.id, c]))
+  for (const time of new Set(times))
+    for (const r of evaluate(doc, time, explode).mechanics ?? []) {
+      if (r.status === 'ok') continue
+      if (within && !constraintReferences(byId.get(r.id)!).nodes.some(within)) continue
+      const miss = r.residual === undefined ? undefined : +r.residual.toFixed(4)
+      const old = faults.get(r.id)
+      const worst = !old || (miss ?? 0) > (old.miss ?? 0) || (r.status === 'error' && old.status !== 'error')
+      faults.set(r.id, {
+        ...(worst
+          ? {
+              id: r.id,
+              kind: r.kind,
+              targetId: r.targetId,
+              status: r.status,
+              ...(miss === undefined ? {} : { miss }),
+              time,
+              message: r.messages.join(' ').slice(0, 300),
+            }
+          : old),
+        from: Math.min(old?.from ?? time, time),
+        to: Math.max(old?.to ?? time, time),
+        positions: (old?.positions ?? 0) + 1,
+      } as Fault)
+    }
+  return [...faults.values()].sort((a, b) => (b.miss ?? 0) - (a.miss ?? 0))
+}
+
 function create(id: string, fields: Partial<NodeInput> = {}): Command {
   return { op: 'create', node: { id, name: id, ...fields } }
 }

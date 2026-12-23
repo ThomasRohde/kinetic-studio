@@ -16,7 +16,7 @@ export const validation = z.strictObject({
   pose: z.enum(['current', 'setup']).optional(),
   surfaces: z.record(z.string(), z.string().trim().min(1).max(128)).optional(),
   time: time.optional(),
-  times: z.array(time).min(1).max(24).optional(),
+  times: z.array(time).min(1).max(96).optional(),
   ground: z
     .strictObject({
       ids: ids.optional(),
@@ -37,6 +37,11 @@ export const validation = z.strictObject({
       pairs: pairs.optional(),
       exclude: pairs.optional(),
       maxGap: distance.optional(),
+      detail: z
+        .enum(['pairs', 'positions'])
+        .optional()
+        .describe('One line per pair, or one row per pair and time. Default pairs for an open search.'),
+      closer: z.boolean().optional().describe('false skips the extra samples between times.'),
     })
     .optional(),
   limit: z.int().min(1).max(240).default(60),
@@ -65,6 +70,8 @@ export const studySchema = z.strictObject({
 })
 export type Study = z.output<typeof studySchema>
 
+export type Fit = NonNullable<SceneDocument['fits']>[number]
+export const pairKey = (a: string, b: string) => (a < b ? a + '/' + b : b + '/' + a)
 export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number, planned = false) {
   const { nodes, parentsFirst } = plan(doc)
   if (q.times && q.time !== undefined) invalid('Choose time or times.')
@@ -168,7 +175,17 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number, plann
         'Limit foreground comparisons to 1,500,000. Use a validation job for automatic partitioning, ids or explicit pairs.',
       )
   }
+  const fits = new Map<string, Fit>()
+  if (spec)
+    for (const fit of doc.fits ?? [])
+      for (const a of members(fit.a))
+        for (const b of members(fit.b)) {
+          if (a === b || !selected.has(a) || !selected.has(b)) continue
+          fits.set(pairKey(a, b), fit)
+          if (fits.size > 8192)
+            invalid('Fits cover more than 8,192 solid pairs. Name solids, not large groups.')
+        }
   // Time-only validation returns all scoped bounds and transform checks.
   const meshIds = spec?.mode === 'mesh' ? used : new Set([...new Set(targets)].flatMap((id) => sets.get(id)!))
-  return { times, selected: [...selected], targets, sets, meshIds, carriers, comparisons }
+  return { times, selected: [...selected], targets, sets, meshIds, carriers, comparisons, fits }
 }

@@ -21,7 +21,7 @@ Use the tools of the `studio` server in this plugin, such as `studio_describe` a
 4. **Build one module at a time.** Test a difficult shape in `geometry_eval`. Send related commands in one labelled `scene_apply`, so that the user can undo them as one step.
 5. **Move it.** Use `motion_define`. Drive one part and derive the others from gear, crank or constraint relations. Do not key each part by hand.
    - For a `crank` motion, put the slider at the crank centre plus `rodLength` along the travel axis. With `reverse: true`, use minus `rodLength`. Do not add the radius, because the motion already includes it. Top dead centre is then the crank centre plus `rodLength` plus `radius`.
-6. **Check by eye and by number.** Call `scene_capture` with `inline: true` from two or more views and at several times. Use `scene_validate` for solids, clearances and contact. Correct what you see, then capture again.
+6. **Check by eye and by number.** Call `scene_capture` with `inline: true` from two or more views and at several times. Use `scene_validate` for solids, clearances, contact and linkages that do not reach their target. Store parts that touch by design as fits, so that the check still measures them. Key sampled motion with `spline`. Correct what you see, then capture again.
 7. **Finish and deliver.** Apply materials, light and a camera. Then see Deliver below.
 
 ## Show the user

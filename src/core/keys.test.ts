@@ -263,6 +263,69 @@ describe('articulated motion', () => {
     }
     expect(store.history).toHaveLength(0)
   })
+  it('draws one smooth curve through spline keys', () => {
+    const track = (keys: unknown[], patch = {}) =>
+      ({
+        id: 's',
+        kind: 'keys',
+        enabled: true,
+        targetId: 'lid',
+        property: 'position',
+        axis: 'x',
+        keys: keys.map((k) => ({ interpolation: 'spline', ...(k as object) })),
+        ...patch,
+      }) as KeysTrack
+    const at = (m: KeysTrack, t: number) => sampleTrack(m, t) as number
+    // Four or more keys of a cubic give that cubic back.
+    const cubic = (t: number) => t ** 3 - 4 * t ** 2 + t + 2
+    const exact = track([0, 0.5, 1.7, 2.2, 4].map((time) => ({ time, value: cubic(time) })))
+    for (let t = 0; t <= 4; t += 0.1) expect(at(exact, t)).toBeCloseTo(cubic(t), 9)
+    // A sine with 13 keys is much closer than with straight lines.
+    const times = Array.from({ length: 13 }, (_, i) => i / 2)
+    const error = (interpolation: string) => {
+      const m = track(times.map((time) => ({ time, value: Math.sin(time), interpolation })))
+      return Math.max(...Array.from({ length: 121 }, (_, i) => Math.abs(at(m, i / 20) - Math.sin(i / 20))))
+    }
+    expect(error('spline')).toBeLessThan(error('linear') / 10)
+    // Speed stays continuous at the keys, also next to a dwell.
+    const dwell = track([
+      { time: 0, value: 0 },
+      { time: 1, value: 5 },
+      { time: 2, value: 8, interpolation: 'linear' },
+      { time: 3, value: 8 },
+      { time: 4, value: 1 },
+    ])
+    for (const t of [1, 2, 3])
+      expect((at(dwell, t + 1e-5) - at(dwell, t)) / 1e-5).toBeCloseTo(
+        (at(dwell, t) - at(dwell, t - 1e-5)) / 1e-5,
+        2,
+      )
+    expect(at(dwell, 2.5)).toBe(8)
+    // Turning points are knots for export and sound, and count for scale limits.
+    const peak = track([
+      { time: 0, value: 0 },
+      { time: 1, value: 1 },
+      { time: 2, value: 0 },
+      { time: 3, value: 0 },
+    ])
+    const top = Math.max(...Array.from({ length: 3001 }, (_, i) => at(peak, i / 1000)))
+    expect(Math.max(...[...keyTimes(peak)].map((t) => at(peak, t)))).toBeCloseTo(top, 5)
+    expect(
+      at(
+        track([
+          { time: 1, value: 3 },
+          { time: 2, value: 5 },
+        ]),
+        1.5,
+      ),
+    ).toBe(4)
+    const vector = track(
+      [0, 1, 2, 3].map((time) => ({ time, value: [cubic(time), time, 7] })),
+      { axis: undefined },
+    )
+    const [x, y, z] = sampleTrack(vector, 1.3) as Vec3
+    expect([x, y, z].map((v) => +v.toFixed(9))).toEqual([+cubic(1.3).toFixed(9), 1.3, 7])
+  })
   it('supports compact discovery with explicit key drill-down', async () => {
     const get = tools({ store: new SceneStore(scene) }).find((t) => t.name === 'scene_inspect')!
     const a = await get.execute({ detail: 'motionSummary', motionId: 'open' })

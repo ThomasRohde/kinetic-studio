@@ -4,13 +4,21 @@ import { boxGap, treeFor, type Branch, type Surface, type Witness, type HitPoint
 export class Budget {
   tests = 0
   bounds = 0
+  get spent() {
+    return this.tests > this.maxTests * 1e6 || this.bounds > this.maxBounds * 1e6
+  }
+  /** In millions. */
+  constructor(
+    private maxTests = 6,
+    private maxBounds = 24,
+  ) {}
   box() {
-    if (++this.bounds > 24000000)
-      throw Error('24 million face bounds. Narrow the pairs or sample fewer times.')
+    if (++this.bounds > this.maxBounds * 1e6)
+      throw Error(this.maxBounds + ' million face bounds. Narrow the pairs or sample fewer times.')
   }
   use() {
-    if (++this.tests > 6000000)
-      throw Error('Six million triangle comparisons. Narrow the pairs or sample fewer times.')
+    if (++this.tests > this.maxTests * 1e6)
+      throw Error(this.maxTests + ' million triangle comparisons. Narrow the pairs or sample fewer times.')
   }
 }
 
@@ -150,6 +158,140 @@ function samplesInside(s: Surface, other: Surface, budget: Budget) {
     if (inside(other, q.copy(b.a), budget) || inside(other, b.getMidpoint(q), budget)) return true
   }
   return false
+}
+
+/** The deepest point of one surface inside the other solid, measured to the
+ * nearest surface. This is an estimate of the overlap, not the shortest move
+ * that separates the parts. `floor` skips overlaps that are not deeper. */
+export type Depth = {
+  depth: number
+  point?: [number, number, number]
+  /** No point is deeper than this. */
+  bound: number
+  complete: boolean
+}
+const probes = 2500
+export function penetration(A: Surface, B: Surface, budget: Budget, floor = 0): Depth {
+  if (A.open || B.open) return { depth: 0, bound: Infinity, complete: false }
+  const best: Depth = { depth: floor, bound: 0, complete: true }
+  // A repeated search of a pair only looks for a clearly deeper overlap.
+  const share = floor ? 0.1 : 0.04
+  deepen(A, B, budget, best, share)
+  deepen(B, A, budget, best, share)
+  return best
+}
+type Facet = { corners: Vector3[]; bound: number; near: number }
+const facet = [new Vector3(), new Vector3(), new Vector3()],
+  face = new Triangle(facet[0], facet[1], facet[2]),
+  foot = new Vector3()
+const toFace = (point: Vector3) => face.closestPointToPoint(point, foot).distanceTo(point)
+/** The nearest face, which then stays in `face`. A guess makes the search short. */
+function nearest(s: Surface, point: Vector3, budget: Budget, guess = 0) {
+  const tree = treeFor(s)
+  read(s, guess, facet)
+  let distance = toFace(point),
+    found = guess
+  function visit(node: Branch, gap: number) {
+    if (gap >= distance) return
+    if (node.a && node.b) {
+      const left = node.a.box.distanceToPoint(point),
+        right = node.b.box.distanceToPoint(point)
+      visit(left <= right ? node.a : node.b, Math.min(left, right))
+      visit(left <= right ? node.b : node.a, Math.max(left, right))
+      return
+    }
+    for (let i = node.first; i < node.end; i++) {
+      budget.use()
+      read(s, i, facet)
+      const d = toFace(point)
+      if (d < distance) {
+        distance = d
+        found = i
+      }
+    }
+  }
+  visit(tree, 0)
+  read(s, found, facet)
+  return { distance, found }
+}
+const axes = ['x', 'y', 'z'] as const
+function deepen(s: Surface, other: Surface, budget: Budget, best: Depth, share: number) {
+  const { min, max } = other.box
+  const enough = (bound: number) => bound <= best.depth + Math.max(0.0005, best.depth * share)
+  const queue: Facet[] = []
+  let used = 0
+  function probe(point: Vector3, guess?: number) {
+    used++
+    const { distance: d, found } = nearest(other, point, budget, guess)
+    if (d > best.depth && inside(other, point, budget)) {
+      best.depth = d
+      best.point = point.toArray()
+    }
+    return found
+  }
+  function add(corners: Vector3[], guess?: number) {
+    const [p, q, r] = corners
+    if (axes.some((k) => Math.max(p[k], q[k], r[k]) < min[k] || Math.min(p[k], q[k], r[k]) > max[k])) return
+    const near = probe(p.clone().add(q).add(r).divideScalar(3), guess)
+    // Distance to one flat face is convex, so its maximum over this triangle is
+    // at a corner. No point of the triangle can be deeper than that.
+    const first = corners.map(toFace)
+    let bound = Math.max(...first)
+    if (enough(bound)) return
+    probe(corners[first.indexOf(bound)], near)
+    // The same is true for the mean distance to two faces. In the middle of a
+    // wall, this is half of the wall and needs no further division.
+    const second = corners.map(toFace)
+    bound = Math.min(bound, Math.max(...second), Math.max(...first.map((d, i) => (d + second[i]) / 2)))
+    if (enough(bound)) return
+    // A binary heap keeps the most promising triangle first.
+    let i = queue.push({ corners, bound, near }) - 1
+    for (let up = (i - 1) >> 1; i && queue[up].bound < bound; i = up, up = (i - 1) >> 1)
+      [queue[i], queue[up]] = [queue[up], queue[i]]
+  }
+  function next() {
+    const top = queue[0],
+      last = queue.pop()!
+    if (queue.length) queue[0] = last
+    for (let i = 0; ;) {
+      let child = 2 * i + 1
+      if (child + 1 < queue.length && queue[child + 1].bound > queue[child].bound) child++
+      if (child >= queue.length || queue[child].bound <= queue[i].bound) return top
+      ;[queue[i], queue[child]] = [queue[child], queue[i]]
+      i = child
+    }
+  }
+  function gather(node: Branch) {
+    if (used > probes || !node.box.intersectsBox(other.box)) return
+    if (node.a && node.b) {
+      gather(node.a)
+      gather(node.b)
+      return
+    }
+    for (let i = node.first; i < node.end; i++) {
+      const corners = [new Vector3(), new Vector3(), new Vector3()]
+      read(s, i, corners)
+      add(corners)
+    }
+  }
+  gather(treeFor(s))
+  const gathered = used <= probes
+  while (queue.length && used <= probes) {
+    const { corners, bound, near } = next()
+    if (enough(bound)) break
+    // Halve the longest edge.
+    const length = (i: number) => corners[i].distanceToSquared(corners[(i + 1) % 3])
+    const edge = length(0) >= length(1) ? (length(0) >= length(2) ? 0 : 2) : length(1) >= length(2) ? 1 : 2
+    const from = corners[edge],
+      to = corners[(edge + 1) % 3],
+      apex = corners[(edge + 2) % 3]
+    const mid = from.clone().add(to).multiplyScalar(0.5)
+    add([from, mid, apex], near)
+    add([mid, to, apex], near)
+  }
+  if (used > probes) best.complete = false
+  const top = Math.max(queue[0]?.bound ?? 0, best.depth * (1 + share) + 0.0005)
+  best.bound = Math.max(best.bound, gathered ? top : Infinity)
 }
 
 // Recover the actual feature on just the winning face pair. BVH order is

@@ -187,6 +187,16 @@ export const pinSchema = z.strictObject({
   camera: cameraSchema,
   invalidated: z.boolean().optional(),
 })
+export const MAX_FITS = 256
+/** Two parts that touch or overlap by design. Clearance checks still measure
+ * them and report an overlap that is larger than permitted. */
+export const fitSchema = z.strictObject({
+  id: idSchema,
+  a: idSchema,
+  b: idSchema,
+  kind: z.enum(['pin', 'slide', 'press', 'mesh']),
+  overlap: z.number().min(0).max(1000).default(0.05),
+})
 export const lightingSchema = z.strictObject({
   rendering: renderingSchema.optional(),
   environment: z.enum(['studio', 'showroom', 'darkRim', 'warm']).optional(),
@@ -259,6 +269,7 @@ export const curves = [
   'backOut',
   'settle',
   'bezier',
+  'spline',
 ] as const
 const control = z.number().min(-2).max(3)
 export const keySchema = z
@@ -392,6 +403,7 @@ export const documentSchema = z.strictObject({
   selection: z.array(idSchema).max(MAX_NODES),
   selectionSets: z.array(selectionSetSchema).max(MAX_SELECTION_SETS).optional(),
   pins: z.array(pinSchema).max(MAX_PINS).optional(),
+  fits: z.array(fitSchema).max(MAX_FITS).optional(),
   assets: z.array(projectAssetSchema).max(64).optional(),
   physics: physicsSchema.optional(),
   sound: soundSchema.optional(),
@@ -441,6 +453,8 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('removeSet'), id: idSchema }),
   z.strictObject({ op: z.literal('pin'), pin: pinSchema }),
   z.strictObject({ op: z.literal('removePin'), id: idSchema }),
+  z.strictObject({ op: z.literal('fit'), fit: fitSchema }),
+  z.strictObject({ op: z.literal('removeFit'), id: idSchema }),
   z.strictObject({ op: z.literal('asset'), asset: projectAssetSchema }),
   z.strictObject({ op: z.literal('removeAsset'), id: idSchema }),
   z.strictObject({

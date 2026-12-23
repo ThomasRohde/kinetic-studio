@@ -87,6 +87,8 @@ const command = z.looseObject({
     'removeSet',
     'pin',
     'removePin',
+    'fit',
+    'removeFit',
     'physics',
     'body',
     'removeBody',
@@ -128,6 +130,7 @@ const command = z.looseObject({
   motion: motion.optional(),
   set: z.looseObject({}).optional(),
   pin: z.looseObject({}).optional(),
+  fit: z.looseObject({}).optional().describe('See spatial.'),
   materialId: idSchema.nullish(),
   part: z.string().optional(),
   material: z.looseObject({}).nullable().optional(),
@@ -799,7 +802,17 @@ export function tools(ports: AgentPorts): Tool[] {
     async (args, signal) => {
       const current = ports.preview?.() ?? get()
       const pose = ports.timeline?.()
-      const base = validate(ports, args.ids)
+      if ([args.time ?? 0, ...(args.times ?? [])].some((t) => t > current.timeline.duration))
+        return {
+          ok: false,
+          code: 'invalid',
+          message: 'Sample within 0..' + current.timeline.duration + ' s.',
+        }
+      const base = validate(
+        ports,
+        args.ids,
+        args.times ?? (args.time === undefined ? undefined : [args.time]),
+      )
       if (base.ok === false || !(args.time !== undefined || args.times || args.ground || args.interference))
         return base
       if (!ports.spatial) return unavailable('Spatial sampling')
