@@ -121,9 +121,11 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       return {
         transfer:
           'Default denied. Use review or an owner-configured local collector. For game, project or wav use result.artifact.resultId with action read, jobId, recipient, grantKey, byteOffset and byteLength (1–49152). Never prompt for a key in chat. Verify nextByteOffset, totalBytes and SHA-256 before accepting. A different identity requires restarting at byte zero. A stale result also needs explicit pinned approval and pinned:true. A transfer never writes to a caller-supplied path.',
-        use: 'Call project_export with current stamps. Estimate first. start returns a jobId immediately. list finds jobs for this project, including saved matching clearance studies. Poll status, then result. review opens the human delivery dialog. No tool starts a browser download or writes to a destination.',
+        use: 'Call project_export with current stamps. Estimate first. start returns a jobId immediately. list finds jobs for this project, including saved matching clearance studies. Poll status, then result. review opens the human delivery dialog. No tool starts a browser download. Only save writes a file, and only to the folder of an unattended session.',
+        unattended:
+          'The owner starts an unattended session in the editor and chooses one folder and the permitted import sites. No tool can start it. Read project_session status. While active, use project_export action save with jobId and an optional name to write a complete glb, animated, game or project result. A used name gets a number, and existing files stay unchanged. Start from the latest revision. Use asset_import action url with url, media and source for a file on a permitted site. When the asset is finished, save a project result too, then call project_session action next with stamps and name. It checkpoints this project, opens an empty one and releases the results of this session. Use the returned stamps. Dialogs (review, choose) are refused. A permission error means that the session ended. Stop and report it.',
         actions:
-          'estimate, start or review use format and options. status, result, cancel, resume, release and review use jobId without format. Request fresh stamps after an edit. Results include their own source stamp and stale flag. Never apply old measurements to a changed rig.',
+          'estimate, start or review use format and options. status, result, save, cancel, resume, release and review use jobId without format. Request fresh stamps after an edit. Results include their own source stamp and stale flag. Never apply old measurements to a changed rig.',
         examples: [
           {
             ...stamp,
@@ -446,7 +448,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         recordings:
           'Set media to audio for choose, inline or begin (WAV or MP3 up to 8 MiB, 120 s per recording and 180 s in total). Use sound_apply patch.clip.assetId to attach it. The user controls inline previews with imported audio.',
         import:
-          'Use asset_import with projectId and revision. action choose opens the image browser for an authorized file import. Wait for the person, then inspect assets. action walnut registers the original built-in generated walnut sample. No URL, filesystem path, sandbox reference or outbound capture grants file access.',
+          'Use asset_import with projectId and revision. action choose opens the image browser for an authorized file import. Wait for the person, then inspect assets. action walnut registers the original built-in generated walnut sample. No filesystem path, sandbox reference or outbound capture grants file access. Action url works only in an unattended session. Send url (https, exact final address, no redirect), media and source {license CC0-1.0, CC-BY-4.0 or unknown, evidence, creator, title, attribution}. Declare only a licence that you read on the evidence page. The site must be permitted by the owner and must allow browser downloads (CORS). GLB only, not glTF with separate files.',
         small:
           'For a small PNG, JPEG or WebP send action inline with name and data (raw padded base64, up to 192 KiB decoded). Never relay large binary data through conversation.',
         adapter:

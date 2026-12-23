@@ -27,7 +27,7 @@ try {
   await go(page, base + '?new=1')
   const host = { page, callTool: (n, a) => page.webmcp.callTool(n, a), out }
   const { stamp, call } = driver(host)
-  assert.equal((await page.webmcp.tools()).length, 18)
+  assert.equal((await page.webmcp.tools()).length, 19)
   let current = await call('scene_inspect')
   const edit = async (name, args) => (current = await call(name, { ...stamp(current), ...args }))
   const batch = async (label, commands) => {

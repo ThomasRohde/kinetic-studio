@@ -1,5 +1,6 @@
 import type { ModelAsset, ModelSource, Delivery } from './schema'
 import type { AssetPool } from '../../assets/pool'
+import { receive, sha256 } from '../../assets/remote'
 import { invalid } from '../../core/errors'
 import { measurements, type Measurements, type ModelKey } from './measurements'
 
@@ -338,46 +339,20 @@ async function retrieve(
   signal?: AbortSignal,
   progress?: (fraction: number) => void,
 ) {
-  const guard = AbortSignal.timeout(45_000)
-  const request = signal ? AbortSignal.any([signal, guard]) : guard
-  const response = await fetch(url, {
-    signal: request,
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    redirect: 'error',
-    cache: 'no-store',
+  const { bytes } = await receive(url, {
+    limit,
+    signal,
+    progress,
+    messages: {
+      unavailable: 'Source unavailable. Use a project copy or import an authorized file.',
+      declared: 'The remote file has grown. Preview cancelled before import.',
+      exceeded: 'Remote data exceeds the pinned download budget.',
+    },
   })
-  if (!response.ok || !response.body) {
-    await response.body?.cancel().catch(() => {})
-    invalid('Source unavailable. Use a project copy or import an authorized file.')
-  }
-  if (Number(response.headers.get('content-length')) > limit) {
-    await response.body.cancel().catch(() => {})
-    invalid('The remote file has grown. Preview cancelled before import.')
-  }
-  const reader = response.body.getReader()
-  const data = new Uint8Array(limit)
-  let length = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (length + value.length > limit) invalid('Remote data exceeds the pinned download budget.')
-      data.set(value, length)
-      length += value.length
-      progress?.(length / limit)
-    }
-  } finally {
-    await reader.cancel().catch(() => {})
-    reader.releaseLock()
-  }
-  const bytes = data.subarray(0, length)
-  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
+  const hash = await sha256(bytes)
   if (hash !== digest)
     invalid('Source hash mismatch. No asset changed. Review the provider version before retrying.')
-  request.throwIfAborted()
+  signal?.throwIfAborted()
   return bytes
 }
 

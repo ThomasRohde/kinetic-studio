@@ -31,6 +31,8 @@ import {
   Leaf,
   SwatchBook,
   Clapperboard,
+  MoonStar,
+  Square,
 } from 'lucide-react'
 import { useStudio } from './state'
 import { IconButton, Menu, TextField } from './controls'
@@ -96,6 +98,12 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
             { name: 'Save', icon: Save, key: 'Ctrl S', separator: true, click: save },
             { name: 'Save as…', icon: Files, key: 'Ctrl Shift S', click: () => s.show('saveAs') },
             { name: 'Export…', icon: Download, click: () => s.show('export') },
+            {
+              name: 'Unattended session…',
+              icon: MoonStar,
+              checked: s.unattended.active,
+              click: () => s.show('unattended'),
+            },
             {
               name: 'Scene and activity',
               icon: PanelLeft,
@@ -194,6 +202,16 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
         </button>
       </div>
       <div className="toolsRight">
+        {s.unattended.active && (
+          <button
+            className="unattendedStop"
+            title={'Unattended session · saves to ' + s.unattended.folderName}
+            onClick={() => s.unattended.stop()}
+          >
+            <Square />
+            Stop session
+          </button>
+        )}
         <button
           className="materialsButton lw-open"
           title="Living Worlds"

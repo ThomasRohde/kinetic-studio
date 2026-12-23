@@ -22,16 +22,33 @@ import { surfacePatch, solidSelection } from '../core/selection'
 import { assertAssetBudget, MAX_ASSET_BYTES, MAX_ASSETS, type AssetPool } from '../assets'
 import { MODEL_MAX_BYTES } from '../living/assets/schema'
 import { publicAssetSummary } from '../living/assets/rights'
+import { receive, sha256 } from '../assets/remote'
+import type { Unattended } from '../unattended/session'
+import type { MediaSource, ModelSource } from '../living/assets/schema'
+import { allDeliveries, catalog } from '../living/assets/catalog'
 import { recipes, resolveRecipe, walnut, walnutHash, type Channel } from './recipes'
 
 export const importFields = {
-  action: z.enum(['catalog', 'choose', 'walnut', 'inline', 'begin', 'append', 'finish', 'cancel', 'rename']),
+  action: z.enum([
+    'catalog',
+    'url',
+    'choose',
+    'walnut',
+    'inline',
+    'begin',
+    'append',
+    'finish',
+    'cancel',
+    'rename',
+  ]),
   candidate: idSchema.optional(),
   media: z
     .enum(['image', 'audio', 'model'])
     .optional()
     .describe('WAV/MP3 audio or GLB model. Defaults to image.'),
   name: z.string().trim().min(1).max(128).optional(),
+  url: z.string().max(2048).optional().describe('On a permitted site.'),
+  source: z.looseObject({}).optional().describe('Licence and evidence for url. See assets.'),
   replaceId: idSchema.optional(),
   data: z
     .string()
@@ -44,6 +61,14 @@ export const importFields = {
   offset: z.int().min(0).max(MODEL_MAX_BYTES).optional(),
   transferId: idSchema.optional(),
 }
+// Strict fields for a url import. Discovery publishes only a compact object.
+const remoteSource = z.strictObject({
+  license: z.enum(['CC0-1.0', 'CC-BY-4.0', 'unknown']),
+  evidence: z.string().trim().max(1024).optional(),
+  creator: z.string().trim().max(512).optional(),
+  title: z.string().trim().min(1).max(128).optional(),
+  attribution: z.string().trim().max(1200).optional(),
+})
 export const materialFields = {
   ids: z.array(idSchema).min(1).max(12000).optional(),
   setId: idSchema.optional(),
@@ -88,6 +113,14 @@ function unpack(data: string | undefined, limit: number) {
   const binary = atob(data)
   return new Blob([Uint8Array.from(binary, (ch) => ch.charCodeAt(0))])
 }
+function decodeName(address: string) {
+  const last = address.split('/').at(-1) ?? ''
+  try {
+    return decodeURIComponent(last).trim().slice(0, 128)
+  } catch {
+    return last.slice(0, 128)
+  }
+}
 export function uses(d: SceneDocument, id: string) {
   return d.nodes.filter((n) => usedMaps(d, n).has(id))
 }
@@ -105,6 +138,8 @@ export function targets(doc: SceneDocument, request: FinishInput, options: EditO
 }
 
 export class Workshop {
+  /** Set by the editor. Only its owner can start the session. */
+  session?: Unattended
   private transfer?: Transfer
   private expiry?: ReturnType<typeof setTimeout>
   private work?: AbortController
@@ -175,25 +210,26 @@ export class Workshop {
     replaceId?: string,
     channel?: { ids: string[]; slot: Channel },
     trustedWalnut = false,
+    sources?: MediaSource[],
   ) {
     return this.importMedia(
       files,
       options,
       'image',
       isImage,
-      this.pool.register.bind(this.pool),
+      (blob, name, opts) => this.pool.register(blob, name, { ...opts, sources }),
       replaceId,
       channel,
       trustedWalnut,
     )
   }
-  importAudio(files: LocalFile[], options: EditOptions = {}, replaceId?: string) {
+  importAudio(files: LocalFile[], options: EditOptions = {}, replaceId?: string, sources?: MediaSource[]) {
     return this.importMedia(
       files,
       options,
       'recording',
       isAudio,
-      this.pool.registerAudio.bind(this.pool),
+      (blob, name, opts) => this.pool.registerAudio(blob, name, { ...opts, sources }),
       replaceId,
     )
   }
@@ -266,13 +302,107 @@ export class Workshop {
       return { assets: result, reused: assets.length - added.length }
     })
   }
-  private async importModel(files: LocalFile[], options: EditOptions, replaceId?: string) {
+  private async importRemote(args: ImportRequest, options: EditOptions) {
+    const { session } = this
+    if (!session) invalid('Remote import is unavailable in this editor.')
+    const { media = 'image', replaceId } = args
+    if (!args.url) invalid('Supply the url of a file on a permitted site.')
+    const site = session.permit(args.url)
+    const declared = remoteSource.parse(args.source ?? { license: 'unknown' })
+    if (declared.license !== 'unknown' && !declared.evidence)
+      invalid('Supply source.evidence, the page that states this licence, or declare the licence unknown.')
+    if (declared.license === 'CC-BY-4.0' && (!declared.creator || !declared.attribution))
+      invalid('CC BY 4.0 needs source.creator and source.attribution.')
+    const opts = {
+      ...options,
+      signal: options.signal ? AbortSignal.any([options.signal, session.signal]) : session.signal,
+    }
+    const limit = media === 'model' ? MODEL_MAX_BYTES : MAX_ASSET_BYTES
+    const tooLarge = 'The file is larger than ' + limit / 1024 ** 2 + ' MiB. No asset changed.'
+    const { bytes, hash } = await this.task('Downloading from ' + site.host, opts, async ({ signal }) => {
+      const file = await receive(site.url, {
+        limit,
+        signal,
+        timeoutMs: 120_000,
+        messages: {
+          unavailable: 'The site did not supply this file. Check the address.',
+          declared: tooLarge,
+          exceeded: tooLarge,
+        },
+      }).catch((error) => {
+        // fetch gives one opaque error for all of these causes.
+        if (error instanceof TypeError)
+          invalid(
+            'The browser could not read this file. The site can be offline, redirect to another address or not permit downloads from a browser (CORS). Try the final address of the file.',
+          )
+        throw error
+      })
+      if (/^text\/html\b/i.test(file.type)) invalid('This address supplies a web page, not a file.')
+      return { bytes: file.bytes, hash: await sha256(file.bytes) }
+    })
+    const fallback = decodeName(site.record) || 'Remote file'
+    const name = args.name ?? fallback
+    const source: ModelSource = {
+      provider: 'local',
+      creator: declared.creator ?? '',
+      title: (declared.title ?? name).slice(0, 128),
+      identifier: site.host.slice(0, 256),
+      url: site.record,
+      acquired: new Date().toISOString().slice(0, 10),
+      license: declared.license,
+      evidence: declared.evidence ?? '',
+      attribution: declared.attribution ?? '',
+      allowed: declared.license === 'unknown' ? [] : [...allDeliveries],
+      originalHash: hash,
+      derivatives: [],
+      changes: [],
+    }
+    const sources: MediaSource[] = [{ ...source, provider: site.host.slice(0, 128) }]
+    const files = [{ blob: new Blob([bytes]), name }]
+    const result =
+      media === 'model'
+        ? await this.importModel(files, opts, replaceId, source)
+        : media === 'audio'
+          ? await this.importAudio(files, opts, replaceId, sources)
+          : await this.importImages(files, opts, replaceId, undefined, false, sources)
+    // Known bytes keep their ID. Add this declaration beside the earlier ones,
+    // so a new label can never clear a restriction already in the project.
+    const known = this.store.getSnapshot().assets?.find((a) => a.hash === hash)
+    if (result.reused && known && isModel(known) && !catalog.some((c) => c.hash === hash)) {
+      const { combineSources } = await import('../living/assets/rights')
+      const merged = combineSources(known, { ...known, sources: [source] })
+      if (merged.sources.length > known.sources.length)
+        await this.store.apply([{ op: 'asset', asset: merged }], { ...opts, label: 'Add source for ' + name })
+    }
+    const after = this.store.getSnapshot()
+    await session.add({
+      kind: 'import',
+      name,
+      project: after.name,
+      projectId: after.id,
+      revision: after.revision,
+      bytes: bytes.length,
+      sha256: hash,
+      url: site.record,
+      license: declared.license,
+    })
+    return { ...result, url: site.record, sha256: hash, license: declared.license }
+  }
+  private async importModel(
+    files: LocalFile[],
+    options: EditOptions,
+    replaceId?: string,
+    source?: ModelSource,
+  ) {
     const { assets, reused } = await this.importMedia(
       files,
       options,
       'model',
       isModel,
-      this.pool.registerUploadedModel.bind(this.pool),
+      (blob, name, opts) =>
+        source && !catalog.some((c) => c.hash === source.originalHash)
+          ? this.pool.registerModel(blob, name, { ...opts, source })
+          : this.pool.registerUploadedModel(blob, name, opts),
       replaceId,
     )
     return {
@@ -319,6 +449,8 @@ export class Workshop {
         }
       })
     }
+    if (action === 'url') return this.importRemote(args, options)
+    if (args.url || args.source) invalid('Use url and source only with action url.')
     if (action === 'choose') {
       if (media === 'model') {
         if (!this.chooseModel) invalid('Model browser unavailable.')

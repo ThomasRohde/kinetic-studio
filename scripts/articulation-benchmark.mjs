@@ -172,7 +172,7 @@ try {
     callTool = (n, a) => page.webmcp.callTool(n, a)
   const { stamp, call } = driver({ page, callTool })
   const inventory = await tools()
-  assert.equal(inventory.length, 18)
+  assert.equal(inventory.length, 19)
   assert(inventory.find((t) => t.name === 'camera_control'))
   const commands = fixture(modern ? 'new' : 'inline')
   let current = await call('scene_inspect')

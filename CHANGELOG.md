@@ -1,5 +1,9 @@
 # Kinetic Studio changelog
 
+## Unreleased
+
+- [Unattended sessions](docs/unattended.md) let a connected agent model several assets with no person present. The owner chooses one output folder and the permitted import sites. The agent can then save GLB, game and project files, import from those sites and start the next project. The default rules do not change.
+
 ## [2.5.0 · Game Ready](docs/release-notes-2.5.md) · 2026-12-23
 
 - Game exports can instance repeated rigid geometry, protect individual owners and enforce per-level budgets. The report explains each sampled decision and the delivered cost.

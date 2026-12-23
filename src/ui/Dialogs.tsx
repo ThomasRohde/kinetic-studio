@@ -26,6 +26,7 @@ import { shapes } from './icons'
 import { humanize, useStudio } from './state'
 import { SourceEditor } from './Geometry'
 import { ExportDialog } from './Export'
+import { UnattendedSession } from './Unattended'
 
 const repo = 'https://github.com/ThomasRohde/kinetic-studio'
 const localTime = (time: number) =>
@@ -489,6 +490,9 @@ function Tools() {
           <Activity />
           Activity
         </button>
+        <button className="secondary" onClick={() => s.show('unattended')}>
+          Unattended session…
+        </button>
         <button
           className="secondary"
           disabled={status === 'unsupported'}
@@ -681,6 +685,8 @@ export function Dialogs() {
       return <ConfirmDelete />
     case 'tools':
       return <Tools />
+    case 'unattended':
+      return <UnattendedSession />
     case 'export':
       return <ExportDialog />
     case 'actions':

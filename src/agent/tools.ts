@@ -211,6 +211,14 @@ const stale = {
   message: 'The active project changed. Inspect it again and reconcile recent edits before retrying.',
 }
 
+// A dialog that nobody closes would block every later step.
+const nobody = {
+  ok: false,
+  code: 'conflict',
+  message:
+    'An unattended session is active, so no person can answer a dialog. Use project_export save or asset_import url, catalog or inline.',
+}
+
 export function tools(ports: AgentPorts): Tool[] {
   const { store } = ports
   const get = () => store.getSnapshot()
@@ -436,7 +444,13 @@ export function tools(ports: AgentPorts): Tool[] {
     'Start here. Search and reuse before modeling real objects. Get stamps, game actions, optimization, result inspection and delivery guidance. See runtime for game assets.',
     true,
     z.strictObject({ topic: z.enum(topics).default('overview') }),
-    (args) => guide(args.topic, get()),
+    ({ topic }) => {
+      const result = guide(topic, get())
+      const session = ports.session?.status()
+      return session?.active && ['overview', 'production', 'assets'].includes(topic)
+        ? { ...result, unattendedSession: session }
+        : result
+    },
     ({ topic }) => (topic === 'overview' ? 'Discover studio tools' : 'Read the ' + topic + ' guide'),
   )
   add(
@@ -503,16 +517,18 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'asset_import',
-    'Compare previews, fit and rights first. Import the best catalog candidate, GLB (media model), PNG/JPEG/WebP or WAV/MP3. No paths or URLs.',
+    'Compare previews, fit and rights first. Import the best catalog candidate, GLB (media model), PNG/JPEG/WebP or WAV/MP3. No paths. url: unattended session only.',
     false,
     z.strictObject({ ...target, ...importFields }),
     (args, signal) =>
-      ports.workshop?.ingest(args, {
-        actor: 'agent',
-        signal,
-        expectedProjectId: args.projectId,
-        expectedRevision: args.revision,
-      }) ?? unavailable('Assets'),
+      args.action === 'choose' && ports.session?.status().active
+        ? nobody
+        : (ports.workshop?.ingest(args, {
+            actor: 'agent',
+            signal,
+            expectedProjectId: args.projectId,
+            expectedRevision: args.revision,
+          }) ?? unavailable('Assets')),
     ({ action }) => 'Asset · ' + action,
   )
   add(
@@ -858,8 +874,27 @@ export function tools(ports: AgentPorts): Tool[] {
       action === 'list' ? 'Check edit history' : action === 'undo' ? 'Undo agent edit' : 'Redo agent edit',
   )
   add(
+    'project_session',
+    'Unattended session status. next checkpoints this project and opens a new one. Only the owner can start a session.',
+    false,
+    z.strictObject({
+      projectId: idSchema.optional(),
+      revision: revision.optional(),
+      action: z.enum(['status', 'next']).default('status'),
+      name: z.string().trim().min(1).max(128).optional(),
+    }),
+    async (args, signal) => {
+      if (!ports.session) return unavailable('Unattended sessions')
+      if (args.action === 'status') return { session: ports.session.status() }
+      if (!args.projectId || args.revision === undefined || !args.name)
+        return { ok: false, code: 'invalid', message: 'Supply projectId, revision and a name for next.' }
+      return ports.session.next(args.name, signal)
+    },
+    ({ action, name }) => (action === 'next' ? 'Start project ' + (name ?? '') : 'Check unattended session'),
+  )
+  add(
     'project_export',
-    'Estimate, queue or review game GLBs, actions and bundles. Inspect exported owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata. Only a trusted host with owner approval may read chunks. See production.',
+    'Estimate, queue or review game GLBs, actions and bundles. Inspect exported owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata. Only a trusted host with owner approval may read chunks. save needs an unattended session. See production.',
     false,
     z.strictObject({
       ...target,
@@ -867,6 +902,7 @@ export function tools(ports: AgentPorts): Tool[] {
       format: z.enum([...exportFormats, 'game', 'validation']).optional(),
       options: z.looseObject({}).optional(),
       jobId: idSchema.optional(),
+      name: z.string().max(128).optional(),
       byteOffset: z.int().nonnegative().optional(),
       byteLength: z.int().min(1).max(49152).optional(),
       grantKey: z.string().max(96).optional(),
@@ -885,6 +921,7 @@ export function tools(ports: AgentPorts): Tool[] {
       limit: z.int().min(1).max(100).optional(),
     }),
     async (args, signal) => {
+      if (args.action === 'review' && ports.session?.status().active) return nobody
       if (
         args.action !== 'review' ||
         args.jobId ||

@@ -394,7 +394,7 @@ describe('studio tool contracts', () => {
   })
   it('keeps discovery descriptions stable, compact, schema-driven and independent of user labels', () => {
     const f = fixture({ store: new SceneStore(createDocument('UNTRUSTED_LABEL')) })
-    expect(new Set(f.inventory.map((t) => t.name)).size).toBe(18)
+    expect(new Set(f.inventory.map((t) => t.name)).size).toBe(19)
     expect(
       f.inventory
         .filter((t) => t.annotations.readOnlyHint)
@@ -410,7 +410,7 @@ describe('studio tool contracts', () => {
       'studio_describe',
     ])
     expect(JSON.stringify(f.inventory)).not.toContain('UNTRUSTED_LABEL')
-    expect(JSON.stringify(f.inventory).length).toBeLessThan(26000)
+    expect(JSON.stringify(f.inventory).length).toBeLessThan(27000)
     for (const t of f.inventory) {
       expect(t.annotations.untrustedContentHint).toBe(true)
       expect(t.description.length).toBeGreaterThan(35)

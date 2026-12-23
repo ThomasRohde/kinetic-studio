@@ -29,6 +29,8 @@ Use mono or stereo WAV with 8, 16, 24 or 32-bit integer PCM or 32-bit IEEE float
 
 A project includes **every registered original file**, including unused assets, untrimmed audio, muted recordings and metadata such as EXIF location, artist tags and comments. Review files and distribution rights before sharing. Cut private material and remove sensitive metadata before import.
 
+For work with no person present, an [unattended session](unattended.md) permits imports from the sites that you list.
+
 A path on an agent's computer does not transfer a file to a browser. Use an authorized file input or another supported transport that supplies actual bytes. If your agent cannot deliver a file directly, save it locally and import it in the editor. The agent can then work with the resulting ID. [WebMCP](webmcp.md) documents the site tools and host constraints.
 
 For recordings, use `asset_import` with `media: "audio"` on `choose`, `inline` or `begin`. Omitting `media` selects images. The [audio adapter](../scripts/transfer-audio.mjs) uses the [same file transfer](../scripts/transfer-image.mjs) as textures. Only use it with an authorized file and site tab. It supplies bytes directly to the tool, checks the returned hash and releases cancelled transfers. The transport accepts 192 KiB inline or up to 48 KiB per ordered chunk. The transfer remembers its media type and original project revision. Inspect the returned asset ID and current revision before editing the scene.

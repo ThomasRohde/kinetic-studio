@@ -119,6 +119,7 @@ export function connectAgent(ports: AgentPorts): AgentBridge {
         current?.abort()
         current = undefined
         ports.workshop?.cancelTransfer()
+        ports.session?.stop('Site tools were disabled.')
         ports.status?.({ status: 'off', count: 0 })
       }
     },

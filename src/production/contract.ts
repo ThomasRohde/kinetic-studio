@@ -5,6 +5,7 @@ export const actions = [
   'list',
   'status',
   'result',
+  'save',
   'read',
   'inspect',
   'review',
@@ -15,6 +16,7 @@ export const actions = [
 export type ProductionRequest = {
   action: (typeof actions)[number]
   jobId?: string
+  name?: string
   format?: Product
   options?: unknown
   offset?: number

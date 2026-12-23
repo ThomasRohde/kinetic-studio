@@ -3,6 +3,7 @@ import {
   createDocument,
   effectiveGeometry,
   parseDocument,
+  SceneError,
   serializeDocument,
   SceneStore,
   type Command,
@@ -31,6 +32,8 @@ import { AssetPool, importProject } from './assets'
 import { Workshop } from './surface/author'
 import { Simulation } from './simulation'
 import { SoundDesk } from './sound/desk'
+import { Unattended } from './unattended/session'
+import { active } from './production/jobs'
 import { Library } from './projects/library'
 import { example, packaged } from './examples'
 import { assemblyOwner, masterOf } from './core/assemblies'
@@ -48,6 +51,7 @@ export type Sheet =
   | 'inspection'
   | 'shortcuts'
   | 'tools'
+  | 'unattended'
   | 'source'
   | 'remove'
   | 'leaveUnsaved'
@@ -126,6 +130,7 @@ export class Studio {
     this.surfaceSlot = slot
     this.show('surfaces')
   }
+  readonly unattended = new Unattended(() => this.notify())
   readonly view: Viewport
   readonly simulation: Simulation
   readonly sound: SoundDesk
@@ -176,6 +181,7 @@ export class Studio {
     return { expectedProjectId: this.doc.id, expectedRevision: this.doc.revision }
   }
   constructor(canvas: HTMLCanvasElement) {
+    this.workshop.session = this.unattended
     this.view = new Viewport(canvas, this.store, this.model)
     this.sound = new SoundDesk(this)
     this.simulation = new Simulation(
@@ -312,6 +318,11 @@ export class Studio {
       diagnostic: this.model.diagnostics,
       spatial: this.spatial.inspect,
       production: this.production.request,
+      session: {
+        status: () => this.unattended.status(),
+        next: this.nextProject,
+        stop: (reason) => this.unattended.stop(reason),
+      },
       viewState: this.view.viewState,
       capture: this.view.capture,
       evaluateGeometry: async (g, signal, budget) =>
@@ -428,6 +439,40 @@ export class Studio {
       this.loading = false
       this.notify()
     }
+  }
+  /** The unattended counterpart of New project. Keep the outgoing project as
+   * an explicit local checkpoint, and never discard a file nobody has saved. */
+  private nextProject = async (name: string, signal: AbortSignal) => {
+    const session = this.unattended
+    const guard = AbortSignal.any([signal, session.signal])
+    const { started } = session
+    if (this.sheet && this.sheet !== 'unattended')
+      throw new SceneError('conflict', 'A person has an editor dialog open. Wait until it is closed.')
+    const leaving = this.doc
+    const mine = () => this.production.jobs.list.filter((j) => j.projectId === leaving.id)
+    if (mine().some((j) => active(j) || j.operation))
+      throw new SceneError('conflict', 'A job for this project is active. Wait for it or cancel it first.')
+    const unsaved = this.production.unsaved(started)
+    if (unsaved.length)
+      throw new SceneError('conflict', 'Save or release the finished results of this project first.', {
+        jobIds: unsaved.map((j) => j.id),
+      })
+    if (!(await this.save()))
+      throw new SceneError('conflict', 'The browser could not save this project, so it stays open.')
+    guard.throwIfAborted()
+    if (this.doc !== leaving)
+      throw new SceneError('stale', 'The project changed while saving. Inspect it again before continuing.')
+    const doc = createDocument(name)
+    await this.open(doc)
+    if (this.doc.id !== doc.id) {
+      this.show()
+      throw new SceneError('conflict', 'The new project did not open. The previous project stays open.')
+    }
+    // Saved files are on disk. Free the twelve job slots for later assets.
+    for (const job of mine())
+      if (job.created >= started) await this.production.jobs.release(job).catch(() => {})
+    await session.add({ kind: 'project', name, project: name, projectId: doc.id })
+    return { opened: name, previous: { projectId: leaving.id, name: leaving.name, checkpoint: true } }
   }
   async leaveUnsaved() {
     const pending = this.unsavedSwitch
@@ -681,6 +726,7 @@ export class Studio {
     return this.edit(changes, linked ? 'Create linked copy' : 'Duplicate object')
   }
   dispose() {
+    this.unattended.stop('The editor closed.')
     window.removeEventListener('pagehide', this.onHide)
     clearTimeout(this.saveTimer)
     clearTimeout(this.noticeTimer)

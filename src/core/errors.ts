@@ -12,6 +12,7 @@ export type SceneErrorCode =
   | 'resource_limit'
   | 'worker_failed'
   | 'geometry'
+  | 'permission'
 
 export class SceneError extends Error {
   constructor(
