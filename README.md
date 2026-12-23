@@ -19,7 +19,7 @@ Choose **Examples** to open one of [nine editable machines](docs/showcase.md). T
 
 Kinetic Studio turns a recipe for a solid into a part you can move, finish and animate. Select a gear while the mechanism is running. Change its bore, add a bevel or ask your browser agent to fit a bridge. You can keep orbiting the last valid scene while Sculta evaluates the next edit in a worker.
 
-Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, a TypeScript motion evaluator runs the timeline and a separate Rapier worker computes optional rigid-body motion. In a WebMCP host, your existing agent gets 18 site tools. Manual editing works independently. There is no application server, sign-in or API key.
+Everything runs in your tab. Three.js renders the scene, Sculta WASM builds the solids, a TypeScript motion evaluator runs the timeline and a separate Rapier worker computes optional rigid-body motion. In a WebMCP host, your existing agent gets 18 site tools. Manual editing works independently. There is no application server, sign-in or API key. For Claude Code and Cowork, the [Claude plugin](plugin/README.md) opens Studio and gives Claude the same tools.
 
 ## From a part to a production
 

@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// One Studio window, opened on the first call and reopened if the user closes it.
+import { setTimeout as wait } from 'node:timers/promises'
+import { Chrome, findChrome } from './chrome.mjs'
+import { claimProfile, home } from './profile.mjs'
+import { registrar } from './registrar.mjs'
+
+export const publicSite = 'https://thomasrohde.github.io/kinetic-studio/'
+
+export function siteUrl(env = process.env) {
+  const url = new URL(env.KINETIC_STUDIO_URL || publicSite)
+  const local = ['127.0.0.1', 'localhost'].includes(url.hostname)
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+    throw Error('KINETIC_STUDIO_URL must use https, or http on this computer.')
+  url.search = url.hash = ''
+  if (!url.pathname.endsWith('/')) url.pathname += '/'
+  return url
+}
+
+export class Studio {
+  #opening
+  #calls = 0
+  constructor({ env = process.env, onTools = () => {} } = {}) {
+    this.env = env
+    this.site = siteUrl(env)
+    this.onTools = onTools
+  }
+
+  get isOpen() {
+    return !!this.page && !this.chrome.closed
+  }
+
+  /** Resolve with true if this call opened a window. */
+  async open(query = '') {
+    if (this.isOpen) return false
+    this.#opening ??= this.#start(query).finally(() => (this.#opening = undefined))
+    await this.#opening
+    return true
+  }
+
+  async #start(query) {
+    // A closed tab can leave the browser process behind on some systems.
+    await this.close()
+    const file = findChrome(this.env)
+    this.profile = claimProfile(home(this.env))
+    try {
+      const noDisplay = process.platform === 'linux' && !this.env.DISPLAY && !this.env.WAYLAND_DISPLAY
+      this.headless = this.env.KINETIC_HEADLESS === '1' || noDisplay
+      this.chrome = Chrome.launch(file, this.profile.folder, { headless: this.headless })
+      await this.chrome.send('Target.setDiscoverTargets', { discover: true })
+      let target
+      for (let i = 0; i < 100 && !target; i++) {
+        const { targetInfos } = await this.chrome.send('Target.getTargets')
+        target = targetInfos.find((t) => t.type === 'page')
+        if (!target) await wait(50)
+      }
+      if (!target) throw Error('The browser opened no window.')
+      const { sessionId } = await this.chrome.send('Target.attachToTarget', {
+        targetId: target.targetId,
+        flatten: true,
+      })
+      this.chrome.on(({ method, params }) => {
+        if (method === 'Target.targetDestroyed' && params.targetId === target.targetId) this.page = undefined
+      })
+      this.page = sessionId
+      await this.#send('Page.enable')
+      const { origin, pathname } = this.site
+      await this.#send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `(${registrar})(${JSON.stringify(origin)},${JSON.stringify(pathname)})`,
+      })
+      await this.navigate(query)
+    } catch (error) {
+      await this.close()
+      throw error
+    }
+  }
+
+  #send(method, params) {
+    if (!this.page) return Promise.reject(Error('The Studio window closed.'))
+    return this.chrome.send(method, params, this.page)
+  }
+
+  async #evaluate(expression) {
+    const { result, exceptionDetails } = await this.#send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    })
+    if (exceptionDetails)
+      throw Error(exceptionDetails.exception?.description?.split('\n')[0] ?? exceptionDetails.text)
+    return result.value
+  }
+
+  /** Load Studio and wait until it has registered its tools. */
+  async navigate(query = '') {
+    const { errorText } = await this.#send('Page.navigate', { url: this.site.href + query })
+    if (errorText) throw Error('Could not load ' + this.site.href + ' (' + errorText + ').')
+    await this.#settle()
+  }
+
+  async #settle() {
+    let count = 0
+    for (const end = Date.now() + 45000; Date.now() < end; await wait(100)) {
+      const tools = await this.#evaluate('globalThis.__kineticPlugin?.list()').catch((error) => {
+        if (!this.isOpen) throw error
+      })
+      // All tools register together. Two equal readings mean the list is complete.
+      if (tools?.length && tools.length === count) return this.onTools(tools)
+      count = tools?.length ?? 0
+    }
+    const shown = await this.#evaluate('document.body?.innerText.trim().slice(0, 240)').catch(() => '')
+    throw Error(
+      'Studio did not offer its tools.' + (shown ? ' The page shows: ' + JSON.stringify(shown) : ''),
+    )
+  }
+
+  /** Let autosave finish, so that a new project cannot cut it short. */
+  async saved() {
+    for (const end = Date.now() + 15000; Date.now() < end; await wait(100)) {
+      const state = await this.#evaluate('globalThis.__kineticPlugin?.storage()')
+      if (state === 'issue') return false
+      if (state !== 'saving') return true
+    }
+    return false
+  }
+
+  async call(name, input, signal) {
+    const opened = await this.open()
+    // The user may have followed a link or reloaded the page.
+    if (!opened && !(await this.#evaluate('!!globalThis.__kineticPlugin?.list().length'))) {
+      const here = await this.#evaluate('location.href')
+      if (here.startsWith(this.site.href)) await this.#settle().catch(() => {})
+      else await this.navigate()
+    }
+    signal?.throwIfAborted()
+    const id = ++this.#calls
+    const cancel = () => this.#evaluate(`__kineticPlugin.cancel(${id})`).catch(() => {})
+    signal?.addEventListener('abort', cancel, { once: true })
+    try {
+      return await this.#evaluate(
+        `__kineticPlugin.call(${id},${JSON.stringify(name)},${JSON.stringify(input ?? {})})`,
+      )
+    } catch (error) {
+      if (!this.isOpen || /navigated|context/i.test(error.message)) error.interrupted = true
+      throw error
+    } finally {
+      signal?.removeEventListener('abort', cancel)
+    }
+  }
+
+  async focus() {
+    await this.#send('Page.bringToFront')
+  }
+
+  async close() {
+    const { chrome, profile } = this
+    this.page = this.chrome = this.profile = undefined
+    await chrome?.close()
+    profile?.release()
+  }
+}

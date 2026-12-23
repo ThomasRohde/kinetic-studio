@@ -19,6 +19,7 @@
     "test:game-metrics": "node scripts/game-ready/metrics.mjs",
     "notices": "node scripts/distribution.mjs --notices",
     "bundle:source": "node scripts/distribution.mjs",
+    "plugin:tools": "npm run build && node scripts/plugin/tools.mjs",
     "collection": "node scripts/desk.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
