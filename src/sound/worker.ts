@@ -5,6 +5,9 @@ import { generate, mixBlocks, mixdown, type Stems } from './mix'
 import { controls } from './curves'
 import wasmURL from './sdt.wasm?url'
 import type { Mix } from './schema'
+import { checkMix, type Fault } from './check'
+import { reviewSources } from './review'
+import { soundPicture } from './picture'
 
 const send = (reply: Reply, transfer: Transferable[] = []) => postMessage(reply, { transfer })
 let cached: { score: Score; stems: Stems; mix: Mix } | undefined
@@ -39,6 +42,12 @@ function summary(score: Score): Summary {
     voices: Array.from(score.instruments.values()),
   }
 }
+/** Report timeline seconds, also when the check covers a later section. */
+function shift(faults: Fault[], start: number) {
+  return faults.map((f) =>
+    f.from === undefined ? f : { ...f, from: +(f.from + start).toFixed(2), to: +(f.to! + start).toFixed(2) },
+  )
+}
 function pull(start: number) {
   if (!production) throw Error('This audio render has finished. Start a new take.')
   const result = production.next()
@@ -56,6 +65,12 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
   try {
     if (q.mode === 'next') {
       pull(start)
+      return
+    }
+    if (q.mode === 'recording') {
+      const review = { ...checkMix(q), sources: [] }
+      const picture = q.picture ? await soundPicture(q, review) : undefined
+      send({ review: { ...review, picture }, ms: performance.now() - start })
       return
     }
     let last = 0
@@ -102,6 +117,18 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
           measured: { ...next.value, samples, rate: q.rate, energy: meter.finish() },
           ms: performance.now() - start,
         })
+        return
+      }
+      if (q.mode === 'check') {
+        const pcm = mixdown(score, stems, mix, q.view, q, control)
+        const { sources, faults } = reviewSources(score, stems, q)
+        const take = checkMix(pcm)
+        // A section can end while a note rings. Only the end of the film is a cut.
+        if (q.until < doc.timeline.duration - 0.001)
+          take.faults = take.faults.filter((f) => f.kind !== 'cutoff')
+        const review = { ...take, faults: shift([...take.faults], q.start).concat(faults), sources }
+        const picture = q.picture ? await soundPicture(pcm, review, { hits: score.hits, ...q }) : undefined
+        send({ review: { ...review, picture }, ms: performance.now() - start })
         return
       }
       if (q.mode === 'stream') {

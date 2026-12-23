@@ -27,6 +27,23 @@ Start with `sound_inspect` detail `compact` for per-source counts and drive IDs.
 
 Detail `activity` represents planned triggers and sustained sources across 24 bins. A strike can ring through later bins. To test silence, measure the requested section with `sound_render`, or read the unfiltered prepared monitor's `energy`. Read the two RMS channels and the quiet intervals relative to the start of the measurement. The [door exercise](articulation.md#mount-a-camera-on-a-vehicle-door) has two crossing events and a stationary hold.
 
+### Check a sound that you cannot hear
+
+An agent usually has no ears. `sound_inspect` with `detail:"check"` gives it the parts of a listening session that can be measured. The [check](../src/sound/check.ts) runs in the sound worker on the finished stereo take and on a few dry hits of each source.
+
+| Fault | What a listener notices | Measurement |
+| --- | --- | --- |
+| `piercing` | A whistle that hurts | A clear tone from 2 to 5.5 kHz holds over 55% of the energy and comes within 6 dB of the programme loudness |
+| `hollow` | A ratchet that sounds like a xylophone | Over half the energy of an untuned machine hit sits in the strongest 234 Hz of its spectrum |
+| `repeated` | One click, copied | Neighbouring hits differ by less than 0.8 dB in seven octave bands |
+| `headroom`, `clipping` | Distortion, often after encoding | True peak above −1 dBTP, or flat samples at full scale |
+| `cutoff`, `gap` | A tail that stops, or a hole in the sound | Level just before the end, or more than 0.5 s below −68 dBFS inside the take |
+| `onesided`, `phase` | Sound on one side, or lost on a phone | Channel balance over 4 dB, or a correlation below −0.2 |
+
+Loudness follows ITU-R BS.1770-4 with its gates. True peak uses four-times interpolation. `picture:true` adds a PNG with pitch, triggers, faults and loudness on one time axis. `assetId` checks an imported recording in place of the mix, for example a soundtrack from another tool or a real machine to compare with.
+
+The limits come from two films and a blind listening test with six ratchets. The three clips that the listener called hollow measured 0.66 to 0.74 pitch share, and the other three 0.10 to 0.20. The listener named the same two piercing passages as the check, within one second. Four other soundtracks gave no fault. A fault is a risk and not a rule. Keep an intended whistle, tuned bar or silence.
+
 ## Bounds and trade-offs
 
 | Resource | Bound |

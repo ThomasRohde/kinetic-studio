@@ -3,6 +3,7 @@ import type { Hit, Stream } from './events'
 import type { Instrument, Measures } from './materials'
 import type { AudioResult, Bank } from './mix'
 import type { Block } from './resample'
+import type { Review } from './review'
 
 export interface Summary {
   duration: number
@@ -15,7 +16,8 @@ export interface Summary {
 }
 export type Request =
   | {
-      mode: 'events' | 'render' | 'stream' | 'measure'
+      mode: 'events' | 'render' | 'stream' | 'measure' | 'check'
+      picture?: boolean
       doc: SceneDocument
       measures: Measures
       clips: Bank
@@ -30,6 +32,8 @@ export type Request =
       duration: number
     }
   | { mode: 'remix'; view?: Camera }
+  /** Check a recording that Studio did not mix. */
+  | { mode: 'recording'; left: Float32Array; right: Float32Array; rate: number; picture: boolean }
   | { mode: 'next' }
 export type Reply = { error: string } | { progress: number } | Response
 export type Measurement = Omit<AudioResult, 'left' | 'right'> & { samples: number }
@@ -38,6 +42,7 @@ export type Response = {
   info?: Summary
   block?: Block
   measured?: Measurement
+  review?: Review
   ms: number
 }
 export interface RenderOptions {

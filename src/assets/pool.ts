@@ -248,6 +248,14 @@ export class AssetPool {
     return this.audio.get(asset.hash) ?? this.enqueue(() => this.audio.load(record, signal))
   }
 
+  /** Unmixed 48 kHz channels for analysis. A mono file returns one shared array. */
+  async stereo(asset: AudioAsset, signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    const record = checkRecord(asset, this.records.get(asset.hash)?.deref())
+    if (!('duration' in record)) invalid('Choose an audio recording.')
+    return this.enqueue(() => this.audio.stereo(record, signal))
+  }
+
   /** For loading saved or packaged documents. Re-hash every payload, including
    * cache hits. Publish only after all asset metadata and bytes agree. */
   async hydrate(doc: Manifest, blobs: readonly (Blob | undefined)[], signal?: AbortSignal): Promise<void> {

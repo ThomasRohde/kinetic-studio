@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { idSchema, type SceneDocument } from '../core/schema'
+import { idSchema, isAudio, type SceneDocument } from '../core/schema'
 import { invalid } from '../core/errors'
 import {
   sourcePatch,
@@ -93,6 +93,7 @@ export const soundQuery = z.strictObject({
       'levels',
       'profiles',
       'workload',
+      'check',
     ])
     .default('summary'),
   ids: ids.optional(),
@@ -102,6 +103,8 @@ export const soundQuery = z.strictObject({
   includeAuthored: z.boolean().optional(),
   time: z.number().min(0).optional().describe('Levels time or start for events, streams and workload.'),
   duration: z.number().positive().optional(),
+  assetId: idSchema.optional().describe('With check, an imported recording in place of the mix.'),
+  picture: z.boolean().optional().describe('With check, add a PNG of pitch, triggers, faults and loudness.'),
 })
 const unavailable = { ok: false, code: 'unavailable', message: 'Sound is unavailable in this editor.' }
 function timeline(doc: SceneDocument, selectionRevision: number) {
@@ -130,7 +133,13 @@ export async function inspectSound(
       tip: 'Stereo WAV byte counts by sample rate and bit depth. Continuous voice-seconds include the prefix. Triggered voices are evaluated during synthesis.',
     }
   }
-  if (args.duration !== undefined) invalid('Use duration with workload.')
+  if (detail === 'check') {
+    if (selected || args.ids)
+      invalid('The check covers the whole mix or one recording. Omit ids and selected.')
+    return desk ? checkSound(ports, args, signal) : unavailable
+  }
+  if (args.assetId || args.picture) invalid('Use assetId and picture with detail check.')
+  if (args.duration !== undefined) invalid('Use duration with workload or check.')
   if (!desk) return unavailable
   if (args.ids && selected) invalid('Use ids or selected.')
   const ids = selected ? doc.selection : args.ids
@@ -306,6 +315,70 @@ export async function inspectSound(
   return page(streams.filter((e) => e.end >= (time ?? 0) && (choose(e.sourceId) || choose(e.otherId))))
 }
 
+/** Faults and measurements for an agent that cannot listen. */
+async function checkSound(
+  ports: AgentPorts,
+  args: z.output<typeof soundQuery>,
+  signal: AbortSignal,
+): Promise<Result> {
+  const desk = ports.sound!,
+    { store } = ports,
+    { assetId, picture } = args
+  const doc = ports.preview?.() ?? store.getSnapshot()
+  const asset = assetId ? doc.assets?.find((a) => a.id === assetId) : undefined
+  if (assetId && !(asset && isAudio(asset))) invalid('Choose an imported audio recording.')
+  if (assetId && (args.time !== undefined || args.duration !== undefined))
+    invalid('A recording is checked in full. Omit time and duration.')
+  const start = args.time ?? 0,
+    duration = args.duration ?? Math.min(soundDuration, doc.timeline.duration - start)
+  if (
+    !asset &&
+    (duration < 0.1 || duration > soundDuration || start + duration > doc.timeline.duration + 1e-5)
+  )
+    invalid('Choose a section from 0.1 to ' + soundDuration + ' s inside the timeline.')
+  if (!asset && !doc.sound?.sources.length)
+    invalid('Add sound to a component, or check a recording with assetId.')
+  const review = await desk.check(doc, {
+    rate: 48000,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+    start,
+    duration,
+    picture,
+    asset: asset && isAudio(asset) ? asset : undefined,
+  })
+  const latest = store.getSnapshot()
+  if (latest.id !== doc.id || latest.revision !== doc.revision)
+    return { ok: false, code: 'stale', message: 'The sound changed during the check. Check it again.' }
+  const { picture: png, sources, faults, trace: _, ...levels } = review
+  const info = {
+    ok: true,
+    ...timeline(doc, store.selectionRevision),
+    ...(assetId ? { assetId } : { start }),
+    ...levels,
+    faultCount: faults.length,
+    faults: faults.slice(0, 40),
+    sources: assetId ? undefined : sources.slice(0, 40),
+    sourceCount: assetId ? undefined : sources.length,
+    ...(picture && !png
+      ? { tip: 'This browser cannot draw the picture. The measurements are complete.' }
+      : {}),
+    units:
+      'Times in seconds. Loudness in LUFS, curve one value for each second. truePeak in dBTP. For each source: pitched 0 noisy to 1 pure tone, brightness in Hz, ring in ms to -20 dB, variation in dB between neighbouring hits.',
+  }
+  if (!png) return info
+  return {
+    content: [
+      { type: 'text', text: JSON.stringify(info) },
+      { type: 'image', mimeType: 'image/png', data: base64(new Uint8Array(png)) },
+    ],
+  }
+}
+function base64(bytes: Uint8Array) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384))
+  return btoa(binary)
+}
+
 export const renderFields = {
   start: z.number().min(0).max(productionDuration).default(0),
   duration: z.number().min(0.001).max(productionDuration).optional(),
@@ -391,11 +464,7 @@ export async function renderSound(
   let data = ''
   if (inline && 'left' in pcm) {
     const { encodeWav } = await import('../render/audio')
-    const bytes = new Uint8Array(await encodeWav(pcm.left, pcm.right, pcm.rate).arrayBuffer())
-    let binary = ''
-    for (let i = 0; i < bytes.length; i += 16384)
-      binary += String.fromCharCode(...bytes.subarray(i, i + 16384))
-    data = btoa(binary)
+    data = base64(new Uint8Array(await encodeWav(pcm.left, pcm.right, pcm.rate).arrayBuffer()))
   }
   signal.throwIfAborted()
   const latest = store.getSnapshot()

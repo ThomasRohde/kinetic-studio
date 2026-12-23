@@ -12,7 +12,7 @@ export function requestFor(
   eventsOnly = false,
   cache = false,
   view?: Camera,
-  production?: 'stream' | 'measure',
+  production?: 'stream' | 'measure' | 'check',
 ) {
   const start = o.start ?? 0,
     duration = o.duration ?? doc.timeline.duration - start
