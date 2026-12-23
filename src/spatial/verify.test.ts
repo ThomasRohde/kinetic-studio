@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BoxGeometry, Matrix4, Vector3 } from 'three'
 import { applyCommands, createDocument, type Vec3 } from '../core'
 import { transformed, boxGap, type MeshData } from './model'
@@ -205,6 +205,46 @@ describe('Multi-time ground and clearance reports', () => {
     expect(() =>
       applyCommands(doc, [{ op: 'fit', fit: { id: 'x', a: 'step', b: 'gone', kind: 'pin' } }]),
     ).toThrow('missing part')
+  })
+  it('measures a fit again when a shared parent changes its scale', () => {
+    const geometry = { kind: 'box' as const, width: 2, height: 2, depth: 2 }
+    const scaled = applyCommands(createDocument('Growing fit'), [
+      { op: 'create', node: { id: 'root', name: 'Root' } },
+      { op: 'create', node: { id: 'seat', name: 'Seat', parentId: 'root', geometry } },
+      { op: 'create', node: { id: 'peg', name: 'Peg', parentId: 'root', position: [1.7, 0, 0], geometry } },
+      {
+        op: 'motion',
+        motion: {
+          id: 'grow',
+          kind: 'keys',
+          targetId: 'root',
+          property: 'scale',
+          keys: [
+            { time: 0, value: [1, 1, 1] },
+            { time: 1, value: [2, 2, 2] },
+          ],
+        },
+      },
+      { op: 'fit', fit: { id: 'press', a: 'seat', b: 'peg', kind: 'press', overlap: 0.5 } },
+    ])
+    const report = inspect({ times: [0, 1], interference: { mode: 'mesh', closer: false } }, scaled)
+    expect(report.interference!.pairs).toMatchObject([
+      { state: 'intersection', overlap: 0.6, time: 1, fit: { permitted: 0.5 } },
+    ])
+  })
+  it('does not call a fit held when the depth budget ends early', () => {
+    const scene = applyCommands(doc, [
+      { op: 'fit', fit: { id: 'seat', a: 'step', b: 'machine', kind: 'press', overlap: 0.9 } },
+    ])
+    const spent = vi.spyOn(Budget.prototype, 'spent', 'get')
+    spent.mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValue(true)
+    const r = inspect(
+      { times: [1, 1.05], interference: { mode: 'mesh', closer: false } },
+      scene,
+    ).interference!
+    spent.mockRestore()
+    expect(r.fits).toBeUndefined()
+    expect(r.pairs).toMatchObject([{ state: 'intersection', positions: 2, overlapMeasuredAt: 1 }])
   })
   it('honors ground offset, exclusions in either order, result budget and tolerance', () => {
     const r = inspect({

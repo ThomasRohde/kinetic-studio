@@ -386,7 +386,7 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
           b,
           order,
           fit: scope.fits.get(key(a, b)),
-          known: [] as Matrix4[],
+          known: [] as number[][],
           best: undefined as Depth | undefined,
           time: 0,
           bound: 0,
@@ -399,15 +399,18 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
       for (const w of left) {
         const sample = w.order[turn],
           world = placed[sample]
-        const relative = world.get(w.b)!.clone().invert().multiply(world.get(w.a)!)
-        const same = w.known.some((m) =>
-          m.elements.every((x, i) => Math.abs(x - relative.elements[i]) < 1e-7),
-        )
+        const base = world.get(w.b)!,
+          relative = base.clone().invert().multiply(world.get(w.a)!)
+        // A shared parent can change the scale, and then the depth changes too.
+        const linear = base.clone().setPosition(0, 0, 0),
+          metric = linear.clone().transpose().multiply(linear)
+        const pose = [...relative.elements, ...metric.elements]
+        const same = w.known.some((old) => old.every((x, i) => Math.abs(x - pose[i]) < 1e-7))
         if (!same) {
           const { surfaces } = inPlace(scope.times[sample], world, w.a, w.b)
           const found = depthOf(surfaces.get(w.a)!, surfaces.get(w.b)!, w.best?.depth ?? 0)
           if (depths.spent) break
-          w.known.push(relative)
+          w.known.push(pose)
           w.complete &&= found.complete
           w.bound = Math.max(w.bound, found.bound)
           if (found.point || !w.best) {
@@ -420,13 +423,15 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
     }
     for (const { line, a, b, fit, best, time, bound, complete } of work) {
       if (!best) continue
-      const state = classify({ ...best, bound, complete }, fit)
+      // An unmeasured position can be deeper, so a small depth proves nothing yet.
+      const state =
+        line.measured < line.crossings.length ? 'intersection' : classify({ ...best, bound, complete }, fit)
       line.worst = {
         ...line.worst,
         a,
         b,
         time: best.point ? time : line.worst.time,
-        state: state === 'contact' && line.measured < line.crossings.length ? 'intersection' : state,
+        state,
         severity:
           state === 'intersection' || (state === 'contact' && search!.clearance > search!.tolerance)
             ? 'warning'
@@ -533,16 +538,10 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
     worse(x.worst, y.worst) ? -1 : worse(y.worst, x.worst) ? 1 : 0,
   )
   const listed = all.filter((l) => l.worst.state !== 'fit')
-  const fits = all
-    .filter((l) => l.worst.state === 'fit')
+  const seated = all.filter((l) => l.worst.state === 'fit')
+  const fits = seated
     .slice(0, 64)
-    .map(({ worst: f, crossings, measured }) => ({
-      ...f.fit!,
-      a: f.a,
-      b: f.b,
-      overlap: f.overlap ?? 0,
-      ...(measured < crossings.length ? { overlapMeasuredAt: measured } : {}),
-    }))
+    .map(({ worst: f }) => ({ ...f.fit!, a: f.a, b: f.b, overlap: f.overlap ?? 0 }))
   const findings = bins.reverse().flat().slice(0, spec.limit)
   return {
     units: 'mm',
@@ -584,6 +583,7 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
       ...(held ? { heldFits: held } : {}),
       ...(summary ? { pairCount: listed.length, pairs: listed.slice(0, spec.limit).map(lineOf) } : {}),
       ...(fits.length ? { fits } : {}),
+      ...(seated.length > fits.length ? { fitCount: seated.length } : {}),
       ...(closerLook ? { closerLook } : {}),
     },
     limits:
