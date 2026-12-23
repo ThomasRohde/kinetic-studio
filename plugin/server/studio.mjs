@@ -91,6 +91,7 @@ export class Studio {
       await this.#send('Page.addScriptToEvaluateOnNewDocument', {
         source: `(${registrar})(${[origin, pathname, this.output?.folder ?? null].map((v) => JSON.stringify(v)).join()})`,
       })
+      if (this.output) void this.#serveFiles()
       await this.navigate(query)
       this.windows++
     } catch (error) {
@@ -135,11 +136,16 @@ export class Studio {
     await this.#settle()
   }
 
-  /** Write the files that Studio saves. Ends when the page goes away. */
+  /** Write the files that Studio saves, until the window closes. */
   async #serveFiles() {
     const { page, output } = this
-    for (;;) {
-      const request = await this.#evaluate('__kineticPlugin.nextFile()')
+    while (this.page === page) {
+      // A reload ends this call at any time. Then wait for the next page.
+      const request = await this.#evaluate('__kineticPlugin.nextFile()').catch(() => {})
+      if (!request) {
+        await wait(100)
+        continue
+      }
       const { id } = request
       let value, failure
       try {
@@ -152,7 +158,7 @@ export class Studio {
       if (this.page !== page) return
       await this.#evaluate(
         `__kineticPlugin.answerFile(${id},${JSON.stringify(value ?? null)},${JSON.stringify(failure ?? null)})`,
-      )
+      ).catch(() => {})
     }
   }
 
@@ -187,11 +193,7 @@ export class Studio {
         if (!this.isOpen) throw error
       })
       // All tools register together. Two equal readings mean the list is complete.
-      if (tools?.length && tools.length === count) {
-        // A reload also ends here, and its page needs a new file service.
-        if (this.output) void this.#serveFiles().catch(() => {})
-        return this.onTools(tools)
-      }
+      if (tools?.length && tools.length === count) return this.onTools(tools)
       count = tools?.length ?? 0
       if (!count) await this.#checkAddress()
     }
