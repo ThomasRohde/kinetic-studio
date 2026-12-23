@@ -95,6 +95,7 @@ const command = z.looseObject({
     'removeAsset',
     'sound',
     'mix',
+    'soundtrack',
     'acousticProfile',
     'defineAssembly',
     'undefineAssembly',

@@ -4,12 +4,15 @@ import { invalid } from '../core/errors'
 import {
   sourcePatch,
   presets,
+  contactKinds,
+  spaces,
   frictionMaterials,
   productionDuration,
   soundDuration,
   voiceFields,
   MAX_SOURCES,
   type SoundCommand,
+  hasSound,
 } from '../sound/schema'
 import { audioPlan } from '../sound/workload'
 import { timelineActivity, reviewBindings } from '../sound/metering'
@@ -94,6 +97,7 @@ export const soundQuery = z.strictObject({
       'profiles',
       'workload',
       'check',
+      'cues',
     ])
     .default('summary'),
   ids: ids.optional(),
@@ -118,7 +122,7 @@ export async function inspectSound(
   const doc = ports.preview?.() ?? ports.store.getSnapshot(),
     desk = ports.sound
   const { detail, selected, time, limit, offset } = args
-  if (detail === 'presets') return { presets, frictionMaterials }
+  if (detail === 'presets') return { presets, frictionMaterials, contactKinds, spaces }
   if (detail === 'workload') {
     if (selected || args.ids) invalid('Workload covers the whole output mix. Omit ids and selected.')
     const plan = audioPlan(doc, { start: time, duration: args.duration })
@@ -138,8 +142,27 @@ export async function inspectSound(
       invalid('The check covers the whole mix or one recording. Omit ids and selected.')
     return desk ? checkSound(ports, args, signal) : unavailable
   }
+  if (detail === 'cues') {
+    if (selected || args.ids) invalid('Cues cover the whole mix. Omit ids and selected.')
+    if (!desk) return unavailable
+    const start = time ?? 0
+    const cues = await desk.cues(doc, {
+      rate: 48000,
+      signal,
+      start,
+      duration: args.duration ?? doc.timeline.duration - start,
+    })
+    if (JSON.stringify(cues).length > 60000)
+      return {
+        ok: false,
+        code: 'invalid',
+        message:
+          'This list is too long for one answer. Read a shorter section with time and duration, or save the whole list with project_export format cues.',
+      }
+    return { ok: true, ...timeline(doc, ports.store.selectionRevision), cues }
+  }
   if (args.assetId || args.picture) invalid('Use assetId and picture with detail check.')
-  if (args.duration !== undefined) invalid('Use duration with workload or check.')
+  if (args.duration !== undefined) invalid('Use duration with workload, check or cues.')
   if (!desk) return unavailable
   if (args.ids && selected) invalid('Use ids or selected.')
   const ids = selected ? doc.selection : args.ids
@@ -336,8 +359,7 @@ async function checkSound(
     (duration < 0.1 || duration > soundDuration || start + duration > doc.timeline.duration + 1e-5)
   )
     invalid('Choose a section from 0.1 to ' + soundDuration + ' s inside the timeline.')
-  if (!asset && !doc.sound?.sources.length)
-    invalid('Add sound to a component, or check a recording with assetId.')
+  if (!asset && !hasSound(doc)) invalid('Add sound to a component, or check a recording with assetId.')
   const review = await desk.check(doc, {
     rate: 48000,
     signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
@@ -404,7 +426,8 @@ export async function renderSound(
     invalid('Choose a section inside the first ' + productionDuration + ' s.')
   if ((inline && duration > 3) || (play && duration > 10))
     invalid('Limit inline previews to 3 s and playback previews to 10 s.')
-  const locked = () => inline && !desk.shareClips && doc.sound?.sources.some((s) => s.clip)
+  const locked = () =>
+    inline && !desk.shareClips && (doc.sound?.tracks?.length || doc.sound?.sources.some((s) => s.clip))
   if (locked())
     return {
       ok: false,

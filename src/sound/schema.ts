@@ -126,27 +126,45 @@ const profile = voiceFields.extend({ id })
 /** Places with a natural tail. Without one, the mix keeps its short echoes. */
 export const spaces = ['cabinet', 'room', 'workshop', 'hall'] as const
 export type Space = (typeof spaces)[number]
-export const mixSchema = z
-  .strictObject({
-    gain,
-    room: unit,
-    spatial: unit,
-    seed: z.int().min(0).max(0x7fffffff),
-    mute: z.boolean(),
-    space: z.enum(spaces),
-    /** How much the microphone moves with the camera, from 0 to 1. */
-    perspective: unit,
-    /** Apparent camera distance in mm that keeps the level of a source. */
-    reference: z.number().min(1).max(1e7),
-  })
-  .partial()
+const mixFields = {
+  gain,
+  room: unit,
+  spatial: unit,
+  seed: z.int().min(0).max(0x7fffffff),
+  mute: z.boolean(),
+  space: z.enum(spaces),
+  /** How much the microphone moves with the camera, from 0 to 1. */
+  perspective: unit,
+  /** Apparent camera distance in mm that keeps the level of a source. */
+  reference: z.number().min(1).max(1e7),
+}
+export const mixSchema = z.strictObject(mixFields).partial()
+/** A finished stereo recording on the timeline, such as music or ambience. */
+const trackFields = z.strictObject({
+  assetId: id,
+  /** Timeline seconds at which it starts. */
+  at: z.number().min(0).max(600).optional(),
+  /** Trim inside the recording, in seconds. */
+  start: z.number().min(0).max(120).optional(),
+  end: z.number().positive().max(120).optional(),
+  gain: gain.optional(),
+  fadeIn: z.number().min(0).max(60).optional(),
+  fadeOut: z.number().min(0).max(60).optional(),
+  /** Decibels that a loud machine pushes this recording down. */
+  duck: z.number().min(0).max(24).optional(),
+  mute: z.boolean().optional(),
+})
+const track = trackFields.extend({ id })
+export type SoundTrack = z.infer<typeof track>
 export const MAX_SOURCES = 256,
-  MAX_PROFILES = 64
+  MAX_PROFILES = 64,
+  MAX_TRACKS = 8
 export const soundSchema = z.strictObject({
   version: z.literal(1),
   sources: z.array(source).max(MAX_SOURCES),
   profiles: z.array(profile).max(MAX_PROFILES).optional(),
   mix: mixSchema.optional(),
+  tracks: z.array(track).max(MAX_TRACKS).optional(),
 })
 export const soundCommands = [
   z.strictObject({
@@ -155,7 +173,12 @@ export const soundCommands = [
     patch: sourcePatch.nullable(),
     replace: z.boolean().optional(),
   }),
-  z.strictObject({ op: z.literal('mix'), patch: mixSchema }),
+  z.strictObject({ op: z.literal('mix'), patch: sparse(mixFields) }),
+  z.strictObject({
+    op: z.literal('soundtrack'),
+    id,
+    patch: sparse(trackFields.shape).nullable(),
+  }),
   z.strictObject({ op: z.literal('acousticProfile'), id, patch: voiceFields.nullable() }),
 ] as const
 export type AcousticSource = z.infer<typeof source>
@@ -163,6 +186,8 @@ export type Voice = z.infer<typeof voiceFields>
 export type SoundPatch = z.infer<typeof sourcePatch>
 export type Binding = z.infer<typeof bindingSchema>
 export type Sound = z.infer<typeof soundSchema>
+/** Whether a project makes any sound: a part, or a recording by itself. */
+export const hasSound = (doc: { sound?: Sound }) => !!(doc.sound?.sources.length || doc.sound?.tracks?.length)
 export type Preset = (typeof presets)[number]
 export type Mix = z.infer<typeof mixSchema>
 export type SoundCommand = z.infer<(typeof soundCommands)[number]>

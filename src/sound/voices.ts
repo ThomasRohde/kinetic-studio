@@ -1,6 +1,7 @@
 import { foleyHit, foleyLayer, type Cue } from './foley'
 import type { Hit, Score, Stream } from './events'
 import type { Mix } from './schema'
+import type { PlacedTrack } from './tracks'
 import type { Vec3 } from '../core/schema'
 import { controls, type Curve } from './curves'
 import { Pickup, motor, sampleVoice, sampleIndex, type MonoReader } from './sdt'
@@ -21,7 +22,7 @@ export interface Segment {
   /** Inspection of an individual dry source. The mixer uses open(). */
   readonly data: Float32Array
 }
-export type Stems = { parts: Segment[] }
+export type Stems = { parts: Segment[]; tracks?: PlacedTrack[] }
 function buffered(data: Float32Array): MonoReader {
   let i = 0
   return {

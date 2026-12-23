@@ -3,7 +3,7 @@ import { defaultGeometry, defaultOperation } from '../geometry/schema'
 
 import { wheel } from '../examples/wheel'
 import { recipes } from '../surface/recipes'
-import { presets, bindingKinds, frictionMaterials } from '../sound/schema'
+import { presets, bindingKinds, contactKinds, frictionMaterials, hasSound, spaces } from '../sound/schema'
 import { profilesGuide } from '../geometry/profiles'
 import { surfacesGuide, shotGuide, runtimeGuide } from './productionGuide'
 import { mechanicsGuide } from '../mechanics/guide'
@@ -136,7 +136,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
               height: 1080,
               fps: 24,
               quality: 'high',
-              includeSound: !!d.sound?.sources.length,
+              includeSound: hasSound(d),
             },
           },
           {
@@ -322,6 +322,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       return {
         presets,
         bindingKinds,
+        contactKinds,
+        spaces,
         scope:
           'Start with sound_inspect. For edits copy projectId and revision, plus selectionRevision to use the current selection. sound_apply takes ids, setId or the current selection. Omit unchanged properties, send null on a field to remove its override. replace:true starts fresh. reset:true removes sources.',
         examples: [
@@ -358,6 +360,32 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           'foley (living contacts and wind, defaults true), ground (steel, gravel or grass), preset, note (24–9500 Hz or C1–B8), pitch (±36 semitones), gain (-80 to +12 dB), decay (0.014–7 s), damping, hardness, brightness, roughness, harmonicity, strike and velocity (0–1), threshold (mm/s), impact, roll, slip (0–4), mute, solo, profile, clip and up to 8 bindings. scale major, minor or pentatonic follows ID order. taper shortens high notes. copyFrom clones a source.',
         bindings:
           'gear teeth, motor angular velocity, tick interval in degrees, cross phase in mm, distance phase to otherId, turn at reversal, pulse interval in seconds, collision accent with otherId, travel linear speed, bed continuous. Optional driveId, property position or rotation, axis x/y/z, reference speed, phase, direction up/down/both, note and gain. Physical sounds need Run or a recent bake.',
+        machine:
+          'A gear, tick, turn, cross, distance or pulse binding plays a plain struck part. For a believable mechanism add voice: ratchet (pawl on teeth), gear (meshing teeth), escapement (clock), latch (catch or lock), tap (small metal contact), spring (creak of a coil under load), wing (rattle and air of thin metal feathers). Each hit then has its own slide, bounce and grit, and each tooth returns with the same small faults once a turn. Material, brightness and roughness of the source still shape it. note sets the lowest strong mode, decay the ring in seconds (0.005–0.1). tension from 0 to 1 is the load. A pair [slack, tight] follows the driver, for example [0, 1080] for three turns of a key, so that winding gets harder.',
+        realism: {
+          ids: ['ratchetWheel'],
+          patch: {
+            preset: 'steel',
+            gain: -3,
+            send: 2,
+            bindings: [
+              { kind: 'tick', axis: 'y', interval: 36, voice: 'ratchet', tension: [0, 1080] },
+              {
+                kind: 'tick',
+                axis: 'y',
+                interval: 180,
+                phase: 20,
+                voice: 'spring',
+                tension: [0, 1080],
+                gain: -11,
+              },
+            ],
+          },
+        },
+        place:
+          'mix.space cabinet, room, workshop or hall gives a natural tail, and room (0–1) its level. source send (-80 to +12 dB) moves one source nearer to or farther into that room. mix.perspective (0–1) moves the microphone with the camera: a close-up is loud, bright and dry, and a wide shot is quiet with more room. A long lens counts as close. reference is the apparent camera distance in mm that keeps the level, so set it to your medium shot. Start with perspective 0.5.',
+        soundtrack:
+          'Write music or ambience with your own tools, import the WAV (assets topic, media audio), then scene_apply {op:"soundtrack", id:"music", patch:{assetId, at, start, end, gain, fadeIn, fadeOut, duck}}. It stays stereo, with no room and no camera. duck lowers it by up to that many dB while the machine is loud. patch:null removes it. First read sound_inspect detail cues, or save project_export format cues, for the exact time, level, pan, distance, tooth and tension of each hit. Then place your notes on the mechanism. project_export format wav options.stem gives one layer: machine, direct, room or soundtrack. direct, room and soundtrack add up to the mix before its soft limiter.',
         frictionMaterials,
         friction: {
           ids: ['hinge'],

@@ -5,7 +5,7 @@ import { Renderer, requestFor } from './client'
 import type { Request, Summary, RenderOptions } from './protocol'
 import type { AudioAsset } from '../core/schema'
 import type { AudioResult } from './mix'
-import { baseRate, soundDuration } from './schema'
+import { baseRate, hasSound, soundDuration } from './schema'
 import { audioPlan } from './workload'
 import type { Block } from './resample'
 import type { TimelineState } from '../agent'
@@ -183,7 +183,7 @@ export class SoundDesk {
     this.studio.notify()
   }
   disable = (keepEvents = true) => {
-    const needEvents = keepEvents && !!this.prior?.sound?.sources.length && !this.summary
+    const needEvents = keepEvents && !!this.prior && hasSound(this.prior) && !this.summary
     this.generation++
     this.remixQueued = false
     clearTimeout(this.debounce)
@@ -327,8 +327,8 @@ export class SoundDesk {
     this.prior = scene
     if (old?.assets !== scene.assets) this.shareClips = false
     this.priorExplode = this.studio.view.timeline().explode
-    if (!scene.sound?.sources.length) {
-      if (old?.sound?.sources.length) this.stopScore()
+    if (!hasSound(scene)) {
+      if (old && hasSound(old)) this.stopScore()
       return
     }
     if (!changed && !force && (!camera || !this.enabled)) {
@@ -357,7 +357,7 @@ export class SoundDesk {
     }
     this.remixQueued = false
     if (
-      scene.sound.mix?.mute ||
+      scene.sound?.mix?.mute ||
       (old?.sound !== scene.sound &&
         old?.sound?.sources.some((s) => {
           const fresh = scene.sound?.sources.find((v) => v.targetId === s.targetId)
@@ -379,7 +379,7 @@ export class SoundDesk {
       this.clear()
       this.liveBuffer = undefined
     }
-    if (previousMix?.mute && !scene.sound.mix?.mute) this.clear()
+    if (previousMix?.mute && !scene.sound?.mix?.mute) this.clear()
     if (changed) {
       this.auditionJob?.abort()
       hush(this.single)
@@ -572,6 +572,19 @@ export class SoundDesk {
     } finally {
       worker.dispose()
       this.renderJob = undefined
+    }
+  }
+  /** The time of every hit, without any synthesis. */
+  async cues(doc: SceneDocument, o: RenderOptions) {
+    const worker = new Renderer()
+    try {
+      const request = await requestFor(this.studio, doc, o, false, false, o.view, 'cues')()
+      const { cues } = await worker.call(request, o.signal, o.progress)
+      o.signal.throwIfAborted()
+      if (!cues) throw Error('Could not list the sound events. Try again.')
+      return cues
+    } finally {
+      worker.dispose()
     }
   }
   /** Measure what a listener would notice, for the mix or for a recording. */

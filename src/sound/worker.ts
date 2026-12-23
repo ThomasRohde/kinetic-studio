@@ -8,6 +8,8 @@ import type { Mix } from './schema'
 import { checkMix, type Fault } from './check'
 import { reviewSources } from './review'
 import { soundPicture } from './picture'
+import { placeTracks } from './tracks'
+import { cueSheet } from './cues'
 
 const send = (reply: Reply, transfer: Transferable[] = []) => postMessage(reply, { transfer })
 let cached: { score: Score; stems: Stems; mix: Mix } | undefined
@@ -81,7 +83,8 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
         send({ progress })
       }
     }
-    const control = { strict: true, progress: (f: number) => notify(0.1 + 0.9 * f) }
+    const stem = q.mode === 'remix' ? undefined : q.stem
+    const control = { stem, strict: true, progress: (f: number) => notify(0.1 + 0.9 * f) }
     let info: Summary | undefined
     if (q.mode !== 'remix') {
       const { doc } = q
@@ -94,6 +97,10 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
         send({ info, ms: performance.now() - start })
         return
       }
+      if (q.mode === 'cues') {
+        send({ cues: cueSheet(doc, score, q), ms: performance.now() - start })
+        return
+      }
       if (score.dropped)
         throw Error('The soundtrack exceeded the event budget. Thin dense triggers or shorten this range.')
       if (!q.audition && doc.physics?.enabled && doc.physics.bake?.acoustic?.overflow)
@@ -104,6 +111,7 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
       send({ progress: 0.1 })
       const module = await load()
       const stems = generate(score, module, mix, q.clips, q.cache)
+      if (!q.audition) stems.tracks = placeTracks(doc.sound?.tracks, q.recordings)
       if (q.mode === 'measure') {
         const samples = Math.round(q.rate * q.duration)
         const meter = energyMeter(q.rate, samples)

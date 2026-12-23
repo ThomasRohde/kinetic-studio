@@ -32,7 +32,7 @@ export function audioPlan(doc: SceneDocument, options: AudioRange = {}) {
   const list = doc.sound?.sources ?? []
   const solo = list.some((s) => s.solo)
   const active = list.filter((s) => !s.mute && (!solo || s.solo))
-  if (!active.length || doc.sound?.mix?.mute)
+  if ((!active.length && !doc.sound?.tracks?.some((t) => !t.mute)) || doc.sound?.mix?.mute)
     warnings.push('No unmuted sources reach the master. The output will be silent.')
   if (doc.physics?.enabled && doc.physics.bake?.acoustic?.overflow)
     blockers.push('The physics bake exceeded its contact budget. Bake a shorter take before rendering sound.')
@@ -77,9 +77,14 @@ export function audioPlan(doc: SceneDocument, options: AudioRange = {}) {
   if (points > MAX_MOTION_POINTS)
     blockers.push('The sound would exceed three million motion samples. Choose an earlier out point.')
   const assetIds = new Set(list.map((s) => s.clip?.assetId))
+  const music = new Set((doc.sound?.tracks ?? []).filter((t) => !t.mute).map((t) => t.assetId))
   let clipBytes = 0
-  for (const asset of doc.assets ?? [])
-    if (assetIds.has(asset.id) && 'duration' in asset) clipBytes += Math.ceil(asset.duration * baseRate) * 4
+  for (const asset of doc.assets ?? []) {
+    if (!('duration' in asset)) continue
+    const samples = Math.ceil(asset.duration * baseRate)
+    if (assetIds.has(asset.id)) clipBytes += samples * 4
+    if (music.has(asset.id)) clipBytes += samples * 8
+  }
   const frames = Math.round(duration * rate)
   const estimatedBytes = 44 + (frames * bits) / 4
   // Stereo block transfer, delay lines, listener path, decoded samples

@@ -7,6 +7,7 @@ import type { Stems, Segment } from './voices'
 import { cursor } from './curves'
 import { delivery, type Block, type Range } from './resample'
 import { spaceStage } from './space'
+import { trackStage } from './tracks'
 
 export { MAX_VOICES } from './schema'
 export { generate, type Bank, type Stems } from './voices'
@@ -29,13 +30,17 @@ export type AudioResult = {
   channels: { id: string; peak: number; levels: Float32Array }[]
 }
 type Statistics = Omit<AudioResult, 'energy' | 'left' | 'right' | 'rate'>
+/** One layer of the mix. The direct sound, the room and the soundtrack add up
+ * to the whole mix before the final soft limiter. */
+export type Stem = 'machine' | 'direct' | 'room' | 'soundtrack'
 type RenderControl = {
+  stem?: Stem
   blockSize?: number
   strict?: boolean
   progress?: (value: number) => void
 }
 
-function cameraAt(views: Score['cameras'], t: number): Camera {
+export function cameraAt(views: Score['cameras'], t: number): Camera {
   if (views.length === 1) return views[0].view
   const i = Math.min(views.length - 2, Math.max(0, Math.floor(t * 40)))
   const a = views[i],
@@ -85,7 +90,7 @@ export function perspective(view: Camera, at: Vec3, space: number, mic: Micropho
   const [l, r] = stereo(view, at, space, closeRange)
   const norm = Math.hypot(l, r)
   const treble = away > 1 ? clamp(away ** (-0.8 * mic.amount), 0.12, 1) : 1
-  return { l: l / norm, r: r / norm, level, treble }
+  return { l: l / norm, r: r / norm, level, treble, away }
 }
 
 const reflections = [
@@ -245,6 +250,8 @@ export function* mixBlocks(
     ? { amount: mix.perspective, reference: mix.reference ?? DEFAULT_REFERENCE }
     : undefined
   const gain = mix.mute ? 0 : db(mix.gain ?? -1.5)
+  const { stem } = control
+  const tracks = stems.tracks?.length ? trackStage(stems.tracks) : undefined
   const levels = new Map<string, Float32Array>()
   const scratch = new Float32Array(blockSize)
   const ends: number[] = []
@@ -311,11 +318,31 @@ export function* mixBlocks(
       )
       if (play(base, left, right, scratch)) playing.push(play)
     }
+    const direct = stem === 'direct' || stem === 'room' ? [left.slice(), right.slice()] : undefined
     if (answer && wet) {
       answer(left, right, wet.left, wet.right)
       wet.left.fill(0)
       wet.right.fill(0)
     } else room(left, right)
+    if (direct && stem === 'direct') {
+      left.set(direct[0])
+      right.set(direct[1])
+    } else if (direct)
+      for (let i = 0; i < left.length; i++) {
+        left[i] -= direct[0][i]
+        right[i] -= direct[1][i]
+      }
+    if (tracks && (!stem || stem === 'soundtrack')) {
+      const music = { left: new Float32Array(left.length), right: new Float32Array(left.length) }
+      tracks(base, { left, right }, music)
+      for (let i = 0; i < left.length; i++) {
+        left[i] = stem ? music.left[i] : left[i] + music.left[i]
+        right[i] = stem ? music.right[i] : right[i] + music.right[i]
+      }
+    } else if (stem === 'soundtrack') {
+      left.fill(0)
+      right.fill(0)
+    }
     for (let i = 0; i < left.length; i++) {
       const frame = base + i
       const k = gain * Math.min(1, frame / 50, (n - 1 - frame) / 480)
@@ -329,7 +356,8 @@ export function* mixBlocks(
         if (raw > 1) over++
         if (raw > 0.56) compressedFrames++
       }
-      const post = raw <= 0.56 ? raw : 0.56 + 0.302 * Math.tanh((raw - 0.56) / 0.302)
+      // Layers stay linear, so that a mixer can add them again.
+      const post = stem || raw <= 0.56 ? raw : 0.56 + 0.302 * Math.tanh((raw - 0.56) / 0.302)
       const factor = raw ? post / raw : 1
       left[i] = l * factor
       right[i] = r * factor

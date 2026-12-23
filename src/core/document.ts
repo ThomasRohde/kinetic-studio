@@ -155,6 +155,7 @@ function requiresV4(d: SceneDocument) {
     ) ||
     d.sound?.sources.some((s) => s.bindings?.some((b) => String(b.kind) === 'friction' || b.voice)) ||
     d.sound?.sources.some((s) => s.send !== undefined) ||
+    d.sound?.tracks?.length ||
     d.sound?.mix?.space ||
     d.sound?.mix?.perspective !== undefined ||
     d.sound?.mix?.reference !== undefined

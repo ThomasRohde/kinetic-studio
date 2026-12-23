@@ -1,3 +1,4 @@
+import { hasSound } from '../sound/schema'
 import { useMemo, useSyncExternalStore } from 'react'
 import { AudioLines, Volume2, VolumeX } from 'lucide-react'
 import { IconButton } from './controls'
@@ -102,7 +103,7 @@ export function SoundLane({ only }: { only: boolean }) {
       if (!ids || ids.includes(stream.sourceId)) support += 'M' + pos(stream.time) + ' 23H' + pos(stream.end)
     return { hits, tone, contact, support }
   }, [ids, duration, score])
-  if (!s.doc.sound?.sources.length) return null
+  if (!hasSound(s.doc)) return null
   const { hits, tone, contact, support } = paths
   const nearest = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect(),

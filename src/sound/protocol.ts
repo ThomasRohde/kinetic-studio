@@ -1,7 +1,9 @@
 import type { Camera, SceneDocument } from '../core'
 import type { Hit, Stream } from './events'
 import type { Instrument, Measures } from './materials'
-import type { AudioResult, Bank } from './mix'
+import type { AudioResult, Bank, Stem } from './mix'
+import type { Recordings } from './tracks'
+import type { CueSheet } from './cues'
 import type { Block } from './resample'
 import type { Review } from './review'
 
@@ -16,11 +18,13 @@ export interface Summary {
 }
 export type Request =
   | {
-      mode: 'events' | 'render' | 'stream' | 'measure' | 'check'
+      mode: 'events' | 'cues' | 'render' | 'stream' | 'measure' | 'check'
       picture?: boolean
       doc: SceneDocument
       measures: Measures
       clips: Bank
+      recordings: Recordings
+      stem?: Stem
       audition?: string
       frictionIndex?: number
       view?: Camera
@@ -43,6 +47,7 @@ export type Response = {
   block?: Block
   measured?: Measurement
   review?: Review
+  cues?: CueSheet
   ms: number
 }
 export interface RenderOptions {
@@ -54,6 +59,7 @@ export interface RenderOptions {
   audition?: string
   frictionIndex?: number
   view?: Camera
+  stem?: Stem
   /** null pins the project timeline. Omission samples the live override. */
   explode?: number | null
 }

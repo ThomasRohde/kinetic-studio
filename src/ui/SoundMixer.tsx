@@ -3,7 +3,8 @@ import { VolumeX, Volume2, ChevronLeft, ChevronRight, AudioLines, X, Repeat2, Li
 import { usePlayback, useStudio, short, humanize } from './state'
 import { Group, IconButton, NumberField, Slider } from './controls'
 import { Meter, peakDb, jump, lineLevel, hitTitle } from './Listening'
-import type { AcousticSource, Mix } from '../sound/schema'
+import { DEFAULT_REFERENCE, spaces, type AcousticSource, type Mix, type SoundTrack } from '../sound/schema'
+import { isAudio } from '../core/schema'
 
 export function SoundStatus() {
   const s = useStudio(),
@@ -215,7 +216,45 @@ export function MixPanel() {
         value={mix.gain ?? -1.5}
         commit={(gain) => update({ gain })}
       />
+      <label className="pair">
+        <span>Space</span>
+        <select
+          aria-label="Acoustic space"
+          value={mix.space ?? ''}
+          onChange={(e) =>
+            s.edit(
+              [{ op: 'mix', patch: { space: (e.target.value || null) as Mix['space'] } }],
+              'Choose acoustic space',
+            )
+          }
+        >
+          <option value="">Short echoes</option>
+          {spaces.map((k) => (
+            <option value={k} key={k}>
+              {humanize(k)}
+            </option>
+          ))}
+        </select>
+      </label>
       <Slider label="Room" value={mix.room ?? 0.22} commit={(room) => update({ room })} />
+      <Slider
+        label="Microphone follows camera"
+        value={mix.perspective ?? 0}
+        commit={(perspective) => update({ perspective })}
+      />
+      {!!mix.perspective && (
+        <label className="pair">
+          <span>Natural level at</span>
+          <NumberField
+            label="Reference distance"
+            value={mix.reference ?? DEFAULT_REFERENCE}
+            min={1}
+            max={1e7}
+            suffix="mm"
+            commit={(reference) => update({ reference })}
+          />
+        </label>
+      )}
       <Slider label="Stereo" value={mix.spatial ?? 0.95} commit={(spatial) => update({ spatial })} />
       <label className="soundCheck">
         <input type="checkbox" checked={!!mix.mute} onChange={(e) => update({ mute: e.target.checked })} />
@@ -232,6 +271,82 @@ export function MixPanel() {
         </small>
       )}
       {all.length > 0 && <Channels sources={all} />}
+    </Group>
+  )
+}
+
+/** Finished music or ambience on the timeline, in its own stereo picture. */
+export function SoundtrackPanel() {
+  const s = useStudio(),
+    tracks = s.doc.sound?.tracks ?? [],
+    recordings = (s.doc.assets ?? []).filter(isAudio)
+  if (!recordings.length) return null
+  const edit = (id: string, patch: Partial<SoundTrack> | null, label = 'Edit soundtrack') =>
+    s.edit([{ op: 'soundtrack', id, patch }], label)
+  const add = (assetId: string) => {
+    let n = 1
+    while (tracks.some((t) => t.id === 'track-' + n)) n++
+    void edit('track-' + n, { assetId }, 'Add soundtrack')
+  }
+  const row = (
+    t: SoundTrack,
+    label: string,
+    key: 'at' | 'gain' | 'fadeIn' | 'fadeOut' | 'duck',
+    suffix: string,
+  ) => (
+    <label className="pair">
+      <span>{label}</span>
+      <NumberField
+        label={label + ' ' + t.id}
+        value={t[key] ?? 0}
+        min={key === 'gain' ? -80 : 0}
+        max={{ at: 600, gain: 12, fadeIn: 60, fadeOut: 60, duck: 24 }[key]}
+        step={key === 'gain' || key === 'duck' ? 0.5 : 0.1}
+        suffix={suffix}
+        commit={(value) => edit(t.id, { [key]: value })}
+      />
+    </label>
+  )
+  return (
+    <Group title="Soundtrack" folded={!tracks.length} aside={<small>{tracks.length} / 8</small>}>
+      {tracks.map((t) => (
+        <div key={t.id} className="binding">
+          <div className="soundBar">
+            <strong>{recordings.find((a) => a.id === t.assetId)?.name ?? t.assetId}</strong>
+            <button
+              className="switch"
+              aria-label={'Mute soundtrack ' + t.id}
+              aria-pressed={!!t.mute}
+              onClick={() => edit(t.id, { mute: !t.mute })}
+            >
+              M
+            </button>
+            <IconButton
+              label={'Remove soundtrack ' + t.id}
+              icon={X}
+              onClick={() => edit(t.id, null, 'Remove soundtrack')}
+            />
+          </div>
+          {row(t, 'Starts at', 'at', 's')}
+          {row(t, 'Level', 'gain', 'dB')}
+          {row(t, 'Fade in', 'fadeIn', 's')}
+          {row(t, 'Fade out', 'fadeOut', 's')}
+          {row(t, 'Make way for machine', 'duck', 'dB')}
+        </div>
+      ))}
+      {tracks.length < 8 && (
+        <select aria-label="Add soundtrack" value="" onChange={(e) => e.target.value && add(e.target.value)}>
+          <option value="">Place a recording…</option>
+          {recordings.map((a) => (
+            <option value={a.id} key={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {!tracks.length && (
+        <small>Stereo recordings here keep both channels. The room and the camera do not change them.</small>
+      )}
     </Group>
   )
 }

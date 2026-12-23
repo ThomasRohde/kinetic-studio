@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
 import { PNG } from 'pngjs'
-import { go } from './ui.mjs'
+import { button, go } from './ui.mjs'
 
 test.use({
   viewport: { width: 1280, height: 800 },
@@ -94,4 +94,80 @@ test('an agent checks a mix and a recording that it cannot hear', async ({ page 
   expect(other).toMatchObject({ ok: true, duration: 2, faults: [{ kind: 'piercing' }] })
   expect(other.faults[0].from).toBeCloseTo(1, 0)
   expect(await call('sound_inspect', { detail: 'summary', picture: true })).toMatchObject({ ok: false })
+})
+
+test('an agent builds a mechanism with a room, places music on it and exports a layer', async ({
+  page,
+}, info) => {
+  await go(page)
+  const call = (name, args = {}) => page.webmcp.callTool(name, args)
+  const start = await call('scene_inspect')
+  const { projectId } = start
+  const added = await call('asset_import', {
+    projectId,
+    revision: start.revision,
+    action: 'inline',
+    media: 'audio',
+    name: 'music.wav',
+    data: whistle(),
+  })
+  expect(added, JSON.stringify(added)).toMatchObject({ ok: true })
+  const built = await call('scene_apply', {
+    projectId,
+    revision: added.revision,
+    label: 'Winding',
+    commands: [
+      { op: 'timeline', patch: { duration: 4 } },
+      {
+        op: 'create',
+        node: { id: 'ratchet', name: 'Ratchet', geometry: { kind: 'cylinder', radius: 12, height: 5 } },
+      },
+      { op: 'motion', motion: { id: 'wind', targetId: 'ratchet', kind: 'spin', speed: 180 } },
+      {
+        op: 'sound',
+        ids: ['ratchet'],
+        patch: {
+          preset: 'steel',
+          bindings: [{ kind: 'tick', interval: 36, voice: 'ratchet', tension: [0, 720] }],
+        },
+      },
+      { op: 'mix', patch: { space: 'workshop', perspective: 0.5, reference: 200 } },
+      { op: 'soundtrack', id: 'music', patch: { assetId: added.assets[0].id, at: 1, gain: -12, duck: 6 } },
+    ],
+  })
+  expect(built, JSON.stringify(built)).toMatchObject({ ok: true })
+  const { cues } = await call('sound_inspect', { detail: 'cues' })
+  expect(cues.hits).toHaveLength(1)
+  expect(cues.hits[0].time.slice(0, 3)).toEqual([0.2, 0.4, 0.6])
+  expect(cues.hits[0].tension.at(-1)).toBeGreaterThan(0.9)
+
+  const report = await call('sound_inspect', { detail: 'check' })
+  expect(report).toMatchObject({ ok: true })
+  expect(report.sources.map((s) => s.id)).toEqual(['ratchet'])
+  expect(report.faults.filter((f) => f.kind === 'hollow')).toEqual([])
+  // The recording has its whistle in its second half, so at 2 s in the film.
+  const whine = report.faults.find((f) => f.kind === 'piercing')
+  expect(whine.from).toBeCloseTo(2, 0)
+
+  for (const [format, options] of [
+    ['cues', {}],
+    ['wav', { stem: 'room', bits: 24 }],
+  ]) {
+    const job = await call('project_export', {
+      projectId,
+      revision: built.revision,
+      action: 'start',
+      format,
+      options,
+    })
+    expect(job, JSON.stringify(job)).toMatchObject({ ok: true })
+    const stamp = { projectId, revision: built.revision, jobId: job.jobId }
+    await expect
+      .poll(async () => (await call('project_export', { ...stamp, action: 'status' })).status)
+      .toBe('complete')
+  }
+  await button(page, 'Sound').first().click()
+  await expect(page.getByLabel('Acoustic space')).toHaveValue('workshop')
+  await expect(page.getByText('music.wav').first()).toBeVisible()
+  await page.screenshot({ path: info.outputPath('sound-panel.png') })
 })

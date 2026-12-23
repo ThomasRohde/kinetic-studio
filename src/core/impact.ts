@@ -14,6 +14,7 @@ export type RefKind =
   | 'material'
   | 'asset'
   | 'sound'
+  | 'soundtrack'
   | 'pin'
   | 'set'
   | 'body'
@@ -92,6 +93,8 @@ export function references(d: SceneDocument) {
       if (b.otherId) add(ref, node(b.otherId), 'sound reference')
     }
   }
+  for (const t of d.sound?.tracks ?? [])
+    add({ kind: 'soundtrack', id: t.id }, { kind: 'asset', id: t.assetId }, 'recording')
   for (const p of d.pins ?? []) add({ kind: 'pin', id: p.id }, node(p.targetId), 'surface pin')
   for (const s of d.selectionSets ?? [])
     for (const id of s.ids) add({ kind: 'set', id: s.id }, node(id), 'selection member')
