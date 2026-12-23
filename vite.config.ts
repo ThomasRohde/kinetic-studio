@@ -3,11 +3,13 @@ import react from '@vitejs/plugin-react'
 import { createReadStream, lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pipeline } from 'node:stream'
+import { claudePlugin } from './scripts/plugin/pack.ts'
 
 export default defineConfig({
   base: '/kinetic-studio/',
   plugins: [
     react(),
+    claudePlugin(),
     {
       name: 'studio-source-downloads',
       // Vite normally treats .gz as HTTP compression. Downloadable source

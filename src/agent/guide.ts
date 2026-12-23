@@ -527,7 +527,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
     case 'overview':
       return {
         studio: 'Kinetic Studio',
-        version: '2.6.0',
+        version: '2.7.0',
         discovery,
         gameReady: {
           profiles: ['runtime', 'bundle', 'articulated', 'static', 'collision', 'clip'],

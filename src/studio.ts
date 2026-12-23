@@ -52,6 +52,7 @@ export type Sheet =
   | 'shortcuts'
   | 'tools'
   | 'unattended'
+  | 'plugin'
   | 'source'
   | 'remove'
   | 'leaveUnsaved'

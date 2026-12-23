@@ -76,6 +76,12 @@ dialog::backdrop {
     12px/1.5 Consolas,
     monospace;
 }
+.dialogBody pre.commands {
+  color: var(--mint);
+  background: #0003;
+  border-color: var(--line);
+  user-select: text;
+}
 .dialogBody progress {
   width: 100%;
   accent-color: var(--mint);

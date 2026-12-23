@@ -32,6 +32,7 @@ import {
   SwatchBook,
   Clapperboard,
   MoonStar,
+  Plug,
   Square,
 } from 'lucide-react'
 import { useStudio } from './state'
@@ -104,6 +105,7 @@ export function Toolbar({ panels }: { panels: PanelControls }) {
               checked: s.unattended.active,
               click: () => s.show('unattended'),
             },
+            { name: 'Claude plugin…', icon: Plug, click: () => s.show('plugin') },
             {
               name: 'Scene and activity',
               icon: PanelLeft,
