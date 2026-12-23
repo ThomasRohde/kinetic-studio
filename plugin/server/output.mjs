@@ -44,13 +44,16 @@ export class Output {
   #open(file, create) {
     const found = statSync(file, { throwIfNoEntry: false })
     if (found?.isDirectory()) throw refuse('TypeMismatchError', 'A folder has this name.')
+    // Other windows use this folder too. Studio then tries the next number.
+    const taken = () => refuse('NoModificationAllowedError', 'Another program uses this name.')
+    if (found && create && !this.#own.has(file)) throw taken()
     if (found) return { size: found.size }
     if (!create) throw refuse('NotFoundError', 'There is no file with this name.')
     mkdirSync(this.folder, { recursive: true })
     try {
       closeSync(openSync(file, 'wx'))
     } catch (error) {
-      if (error.code === 'EEXIST') throw refuse('NotAllowedError', 'Another program used this name.')
+      if (error.code === 'EEXIST') throw taken()
       throw error
     }
     this.#own.add(file)

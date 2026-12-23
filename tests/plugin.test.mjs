@@ -54,7 +54,17 @@ it('writes only new files with plain names to the output folder', async () => {
 
   // An older file stays, also when the page asks to create, write or remove it.
   writeFileSync(path.join(folder, 'old.glb'), 'old')
-  expect(await output.handle({ op: 'open', name: 'old.glb', create: true })).toEqual({ size: 3 })
+  expect(await output.handle({ op: 'open', name: 'old.glb' })).toEqual({ size: 3 })
+  await expect(output.handle({ op: 'open', name: 'old.glb', create: true })).rejects.toMatchObject({
+    name: 'NoModificationAllowedError',
+  })
+  // The empty file that another window just reserved is not free either.
+  const other = new Output(folder)
+  await other.handle({ op: 'open', name: 'b.glb', create: true })
+  await expect(output.handle({ op: 'open', name: 'b.glb', create: true })).rejects.toMatchObject({
+    name: 'NoModificationAllowedError',
+  })
+  await other.handle({ op: 'remove', name: 'b.glb' })
   for (const op of ['write', 'remove'])
     await expect(output.handle({ op, name: 'old.glb', size: 1 }, read)).rejects.toThrow('did not create')
   expect(readFileSync(path.join(folder, 'old.glb'), 'utf8')).toBe('old')

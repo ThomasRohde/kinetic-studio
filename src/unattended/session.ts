@@ -127,9 +127,13 @@ async function create(
     signal?.throwIfAborted()
     const name = stem + (n > 1 ? ' ' + n : '') + ext
     if (await occupied(folder, name)) continue
-    const handle = await folder.getFileHandle(name, { create: true })
-    // Another program can take the name between these two calls.
-    if ((await handle.getFile()).size) continue
+    // Another program can take the name between these two calls. The folder of
+    // a hidden window reports it. In another folder, the file is not empty.
+    const handle = await folder.getFileHandle(name, { create: true }).catch((error) => {
+      if (error instanceof Error && error.name === 'NoModificationAllowedError') return
+      throw error
+    })
+    if (!handle || (await handle.getFile()).size) continue
     try {
       await put(handle, blob, signal)
     } catch (error) {

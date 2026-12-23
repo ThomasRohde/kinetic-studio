@@ -86,6 +86,19 @@ describe('unattended session', () => {
     })
   })
 
+  it('takes the next number when another window reserves the name first', async () => {
+    const f = folder()
+    const open = f.handle.getFileHandle.bind(f.handle)
+    f.handle.getFileHandle = async (name, options) => {
+      if (name === 'crate.glb' && options?.create) throw named('NoModificationAllowedError')
+      return open(name, options)
+    }
+    const s = new Unattended(() => {})
+    s.startFromHost(f.handle)
+    expect(await s.save(result('crate'))).toMatchObject({ name: 'crate 2.glb' })
+    expect(s.active).toBe(true)
+  })
+
   it('leaves no partial file and ends when the browser withdraws access', async () => {
     const f = folder()
     const s = new Unattended(() => {})
