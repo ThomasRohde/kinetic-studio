@@ -41,9 +41,7 @@ export const captureSchema = z.strictObject({
   fixedFrame: z
     .boolean()
     .optional()
-    .describe(
-      'One lens per angle for all times. Fits the union of the sampled bounds.',
-    ),
+    .describe('One lens per angle for all times. Fits the union of the sampled bounds.'),
   captions: z
     .array(
       z
