@@ -1,10 +1,13 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { candidates } from '../plugin/server/chrome.mjs'
+import { unzipSync } from 'three/addons/libs/fflate.module.js'
+import { packPlugin, site } from '../scripts/plugin/pack.ts'
+import { candidates, defaultBrowser, findBrowser, rememberBrowser } from '../plugin/server/browser.mjs'
 import { savePictures } from '../plugin/server/pictures.mjs'
 import { claimProfile } from '../plugin/server/profile.mjs'
 import { toolResult } from '../plugin/server/result.mjs'
@@ -28,6 +31,56 @@ it('looks for Chrome before Edge in the usual Windows folders', () => {
   expect(list[0]).toBe('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe')
   expect(list).toContain('C:\\Users\\a\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe')
   expect(list.findIndex((f) => f.includes('Edge'))).toBe(3)
+})
+
+it('finds the default browser on Windows', () => {
+  const brave = 'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe'
+  const commands = {
+    BraveHTML: `"${brave}" --single-argument %1`,
+    MSEdgeHTM: '"%PF%\\Microsoft\\Edge\\Application\\msedge.exe" --single-argument %1',
+    FirefoxURL: '"C:\\Program Files\\Mozilla Firefox\\firefox.exe" -osint -url "%1"',
+  }
+  const registry = (choices) => (file, args) => {
+    expect(file).toBe('C:\\Windows\\System32\\reg.exe')
+    const key = args[1]
+    const name = key.split('\\')[1]
+    const data = key.startsWith('HKCR') ? commands[name] : choices[key.includes('Latest') ? 'latest' : 'old']
+    if (!data) throw Error('missing')
+    return `\r\n${key}\r\n    (Standard)    REG_SZ    ${data}\r\n\r\n`
+  }
+  const find = (choices) => defaultBrowser('win32', { PF: 'C:\\Files' }, registry(choices))
+  expect(find({ latest: 'BraveHTML', old: 'MSEdgeHTM' })).toBe(brave)
+  expect(find({ old: 'MSEdgeHTM' })).toBe('C:\\Files\\Microsoft\\Edge\\Application\\msedge.exe')
+  expect(find({ latest: 'FirefoxURL', old: 'MSEdgeHTM' })).toBeUndefined()
+  expect(find({})).toBeUndefined()
+})
+
+it('uses the default browser on macOS only if it can control it', () => {
+  const find = (app) => defaultBrowser('darwin', {}, () => `/Applications/${app}\n`)
+  const brave = 'Brave Browser.app/Contents/MacOS/Brave Browser'
+  expect(find(brave)).toBe('/Applications/' + brave)
+  expect(find('Safari.app/Contents/MacOS/Safari')).toBeUndefined()
+  expect(find('Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing')).toBeUndefined()
+})
+
+it('keeps a profile with the browser that made it', () => {
+  const [profile, bin] = ['profile', 'bin'].map((name) => path.join(home, name))
+  for (const folder of [profile, bin]) mkdirSync(folder)
+  const [chrome, brave, edge] = ['google-chrome', 'brave', 'edge'].map((name) => path.join(bin, name))
+  for (const file of [chrome, brave, edge]) writeFileSync(file, '')
+  const env = { PATH: bin }
+  if (process.platform === 'linux') {
+    expect(findBrowser(profile, env, () => undefined)).toBe(chrome)
+    writeFileSync(path.join(profile, 'Local State'), '{}')
+    expect(findBrowser(profile, env, () => brave)).toBe(chrome)
+    rmSync(path.join(profile, 'Local State'))
+  }
+  expect(findBrowser(profile, env, () => brave)).toBe(brave)
+  rememberBrowser(profile, brave)
+  expect(findBrowser(profile, env, () => edge)).toBe(brave)
+  expect(findBrowser(profile, { ...env, KINETIC_CHROME: edge }, () => brave)).toBe(edge)
+  rmSync(brave)
+  expect(findBrowser(profile, env, () => edge)).toBe(edge)
 })
 
 it('keeps the main profile for the next session after a crash', () => {
@@ -117,4 +170,18 @@ it('lists the tools without opening a browser', async () => {
   const exit = new Promise((resolve) => child.on('exit', resolve))
   child.stdin.end()
   expect(await exit).toBe(0)
+})
+
+it('packs the same zip each time and pins it in the catalog', () => {
+  const { zip, catalog } = packPlugin(path.resolve('plugin'))
+  expect(packPlugin(path.resolve('plugin')).catalog).toBe(catalog)
+  const files = unzipSync(zip)
+  expect(Object.keys(files).every((name) => name.startsWith('kinetic-studio/'))).toBe(true)
+  for (const name of ['.claude-plugin/plugin.json', '.mcp.json', 'server/index.mjs', 'LICENSE'])
+    expect(Buffer.from(files['kinetic-studio/' + name])).toEqual(readFileSync('plugin/' + name))
+  const [entry] = JSON.parse(catalog).plugins
+  expect(site).toBe(publicSite)
+  expect(entry.source.url.startsWith(site + 'plugin/kinetic-studio-plugin.zip')).toBe(true)
+  expect(entry.source.sha256).toBe(createHash('sha256').update(zip).digest('hex'))
+  expect(entry.version).toBeUndefined()
 })
