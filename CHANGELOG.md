@@ -1,5 +1,9 @@
 # Kinetic Studio changelog
 
+## Claude plugin 0.1.2 · after 2.6.0
+
+- The [Claude plugin](plugin/README.md) opens Studio in its own browser window and gives Claude Code and local Cowork sessions the live site tools, with a modeling skill. The web app does not change.
+
 ## [2.6.0 · Unattended Sessions](docs/release-notes-2.6.md) · 2026-12-23
 
 - [Unattended sessions](docs/unattended.md) let a connected agent model several assets with no person present. The owner chooses one output folder and the permitted import sites. Without a session, the rules do not change.
