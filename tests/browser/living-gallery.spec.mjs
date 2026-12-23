@@ -81,7 +81,7 @@ for (const [title, name, total, duration, time, id] of productions)
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 45000 })
     const initial = await call('studio_describe')
-    expect(initial).toMatchObject({ name, version: '2.7.0', revision: 0, nodes: total })
+    expect(initial).toMatchObject({ name, version: '2.8.0', revision: 0, nodes: total })
     const { projectId, revision } = initial
     const seek = await call('timeline_control', { projectId, revision, playing: false, time })
     expect(seek.ok).toBe(true)

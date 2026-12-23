@@ -188,6 +188,13 @@ export type Binding = z.infer<typeof bindingSchema>
 export type Sound = z.infer<typeof soundSchema>
 /** Whether a project makes any sound: a part, or a recording by itself. */
 export const hasSound = (doc: { sound?: Sound }) => !!(doc.sound?.sources.length || doc.sound?.tracks?.length)
+/** Why playback and exports have no sound, or undefined if a part can be heard.
+ * It reads the settings only. A source with no events is not found here. */
+export function silence({ sound }: { sound?: Sound }) {
+  if (!hasSound({ sound })) return 'This project has no sound.'
+  if (sound!.mix?.mute) return 'The mix is muted.'
+  if ([...sound!.sources, ...(sound!.tracks ?? [])].every((v) => v.mute)) return 'All sounds are muted.'
+}
 export type Preset = (typeof presets)[number]
 export type Mix = z.infer<typeof mixSchema>
 export type SoundCommand = z.infer<(typeof soundCommands)[number]>

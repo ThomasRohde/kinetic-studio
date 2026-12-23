@@ -73,6 +73,26 @@ describe('revision-bound production queue', () => {
     expect(still).toMatchObject({ status: 'failed', error: { code: 'stale' }, previewId: 'take-one' })
     expect(sample).not.toHaveBeenCalled()
   })
+  it('warns before it makes a silent movie', () => {
+    const warnings = (sound: Studio['doc']['sound'], options = {}) => {
+      const studio = {
+        doc: { ...doc, sound },
+        simulation: {},
+        view: { timeline: () => ({ time: 0 }) },
+      } as unknown as Studio
+      return prepareWork(studio, 'video', options).estimate.warnings.filter((w) => w.includes('silent'))
+    }
+    const source = { targetId: 'gear' }
+    // A level on the mixer does not make a sound.
+    expect(warnings({ version: 1, sources: [], mix: { gain: 12 } })).toEqual([
+      'This project has no sound. The movie will be silent.',
+    ])
+    expect(warnings(undefined, { includeSound: false })).toHaveLength(1)
+    expect(warnings({ version: 1, sources: [source], mix: { mute: true } })).toHaveLength(1)
+    expect(warnings({ version: 1, sources: [source] })).toEqual([])
+    // A silent copy of a project with sound is a choice.
+    expect(warnings({ version: 1, sources: [source] }, { includeSound: false })).toEqual([])
+  })
   it('reserves pending memory and private file consumption separately', () => {
     const q = mount(async () => make())
     const a = q.start(seed(retention.fileBytes - 3, 'file'))

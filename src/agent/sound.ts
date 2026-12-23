@@ -13,6 +13,7 @@ import {
   MAX_SOURCES,
   type SoundCommand,
   hasSound,
+  silence,
 } from '../sound/schema'
 import { audioPlan } from '../sound/workload'
 import { timelineActivity, reviewBindings } from '../sound/metering'
@@ -197,6 +198,7 @@ export async function inspectSound(
     previewId,
     recording: previewId ? 'preview' : doc.physics?.bake ? 'baked' : 'none',
     sources: voices.length,
+    silent: silence(doc),
     events: hits.length,
     streams: streams.length,
     dropped,

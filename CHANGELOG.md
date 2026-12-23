@@ -1,6 +1,6 @@
 # Kinetic Studio changelog
 
-## Unreleased
+## [2.8.0 · Real Sound](docs/release-notes-2.8.md) · 2026-12-23
 
 - The [Claude plugin](plugin/README.md) can save models and projects with no person present. In a hidden window, it gives Studio one output folder, `~/.kinetic-studio/output`. A visible window keeps the present rule: you start the session.
 - The save response gives the folder.
@@ -17,6 +17,7 @@
 - Export the [time of every sound event](docs/sound.md#compose-with-the-mechanism), or one layer of the mix.
 - The plugin's `studio_import` tool puts a sound, image or model file from the computer into the open project.
 - Projects that use none of these keep their sound.
+- Studio tells you when a project has no sound: in the Sound tab, when you select **Enable sound**, in the movie export and in `sound_inspect`. Before, a silent movie gave no warning.
 
 ## [2.7.0 · Claude Plugin](docs/release-notes-2.7.md) · 2026-12-23
 

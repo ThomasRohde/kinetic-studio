@@ -1,4 +1,4 @@
-import { hasSound } from '../sound/schema'
+import { hasSound, silence } from '../sound/schema'
 import { useMemo, useSyncExternalStore } from 'react'
 import { AudioLines, Volume2, VolumeX } from 'lucide-react'
 import { IconButton } from './controls'
@@ -30,6 +30,13 @@ export function Meter() {
     </span>
   )
 }
+/** Listening to a project without sound works, so say why nothing plays. */
+export function enableSound(s: Studio) {
+  return s.run(async () => {
+    await s.sound.enable()
+    if (!hasSound(s.doc)) s.message(silence(s.doc) + ' Choose a part and add a voice in Sound.')
+  })
+}
 export function Listen() {
   const s = useStudio(),
     a = s.sound
@@ -40,14 +47,12 @@ export function Listen() {
         icon={active ? Volume2 : VolumeX}
         label={active ? 'Mute sound' : 'Enable sound'}
         active={active}
-        onClick={() => (active ? a.disable() : void s.run(a.enable))}
+        onClick={() => (active ? a.disable() : void enableSound(s))}
       />
       <button
         className="showSound"
         aria-label="Open sound mixer"
-        title={
-          a.error || (a.busy ? 'Preparing soundtrack…' : s.doc.sound?.mix?.mute ? 'Mix muted' : 'Sound mixer')
-        }
+        title={a.error || (a.busy ? 'Preparing soundtrack…' : (silence(s.doc) ?? 'Sound mixer'))}
         onClick={() => s.inspect('sound')}
       >
         <Meter />
