@@ -1,3 +1,4 @@
+import { linkageFaults } from './guide'
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import {
@@ -264,6 +265,9 @@ describe('two-bone reach', () => {
       expect(doc.nodes[1].position).toEqual([10, 0, 0])
       expect([...worldMatrices(doc).values()].every((m) => m.elements.every(Number.isFinite))).toBe(true)
     }
+    const [fault] = linkageFaults(arm([23, 0, 0]), [0, 0.5, 1])
+    expect(fault).toMatchObject({ id: 'reach', status: 'warning', miss: 3, from: 0, to: 1, positions: 3 })
+    expect(linkageFaults(arm([19, 0, 0]), [0, 1])).toEqual([])
     const tooFar = sample(arm([23, 0, 0]))
     expect(tooFar.reachable).toBe(false)
     expect(tooFar.residual).toBeCloseTo(3)

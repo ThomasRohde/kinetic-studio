@@ -24,7 +24,7 @@
         },
         "candidate": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$" },
         "media": {
-          "description": "WAV/MP3 audio or GLB model. Defaults to image.",
+          "description": "Defaults to image.",
           "type": "string",
           "enum": ["image", "audio", "model"]
         },
@@ -33,7 +33,7 @@
         "source": { "description": "Licence and evidence for url. See assets.", "type": "object" },
         "replaceId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$" },
         "data": {
-          "description": "Raw base64. Inline up to 192 KiB. For binary adapters use begin, append at most 48 KiB per chunk, finish.",
+          "description": "Raw base64. Inline up to 192 KiB. Else begin, append up to 48 KiB each, finish.",
           "type": "string",
           "maxLength": 262144
         },
@@ -146,7 +146,7 @@
         "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$" },
         "detail": {
           "default": "summary",
-          "description": "Local solid measurements. source and definition return up to 6000 characters per call.",
+          "description": "Local solid measurements. source and definition: up to 6000 characters.",
           "type": "string",
           "enum": [
             "summary",
@@ -193,7 +193,7 @@
         "setId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$" },
         "preset": { "type": "string", "minLength": 1, "maxLength": 48 },
         "patch": {
-          "description": "Partial material including maps and mapping. Null channel clears a map.",
+          "description": "Partial material with maps. Null channel clears a map.",
           "type": "object"
         },
         "copyFrom": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$" },
@@ -388,6 +388,8 @@
                   "removeSet",
                   "pin",
                   "removePin",
+                  "fit",
+                  "removeFit",
                   "physics",
                   "body",
                   "removeBody",
@@ -483,6 +485,7 @@
               },
               "set": { "type": "object" },
               "pin": { "type": "object" },
+              "fit": { "description": "See spatial.", "type": "object" },
               "materialId": {
                 "anyOf": [
                   { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$" },
@@ -538,7 +541,7 @@
           "description": "ids, peers, section and datum. See perception."
         },
         "fixedFrame": {
-          "description": "Hold a common lens per angle across all times. When fitting, use the union of the sampled bounds.",
+          "description": "One lens per angle for all times. Fits the union of the sampled bounds.",
           "type": "boolean"
         },
         "captions": { "type": "array", "items": { "type": "string" } },
@@ -594,7 +597,7 @@
         },
         "projection": { "type": "string", "enum": ["perspective", "orthographic"] },
         "fit": {
-          "description": "Frame visible assembly or an array of IDs. Named views default to true.",
+          "description": "Frame visible parts or these IDs. Default true for named views.",
           "anyOf": [
             { "type": "boolean" },
             {
@@ -635,7 +638,7 @@
       "type": "object",
       "properties": {
         "ids": {
-          "description": "Limit results to these nodes, or to tracks targeting these nodes.",
+          "description": "Only these nodes, or tracks that target them.",
           "minItems": 1,
           "maxItems": 100,
           "type": "array",
@@ -708,6 +711,7 @@
                 "asset",
                 "sound",
                 "pin",
+                "fit",
                 "set",
                 "body",
                 "joint"
@@ -731,7 +735,7 @@
         "explode": { "type": "number", "minimum": 0, "maximum": 1 },
         "offset": { "type": "integer", "minimum": 0, "maximum": 16777216 },
         "limit": {
-          "description": "Tree defaults to 300. Others default to 30 and accept up to 100.",
+          "description": "Tree: 300. Others: 30, up to 100.",
           "type": "integer",
           "minimum": 1,
           "maximum": 300
@@ -762,7 +766,7 @@
         "time": { "type": "number", "minimum": 0, "maximum": 86400 },
         "times": {
           "minItems": 1,
-          "maxItems": 24,
+          "maxItems": 96,
           "type": "array",
           "items": { "type": "number", "minimum": 0, "maximum": 86400 }
         },
@@ -819,7 +823,13 @@
                 "maxItems": 2
               }
             },
-            "maxGap": { "type": "number", "minimum": 0, "maximum": 10000000 }
+            "maxGap": { "type": "number", "minimum": 0, "maximum": 10000000 },
+            "detail": {
+              "description": "One line per pair, or one row per pair and time. Default pairs for an open search.",
+              "type": "string",
+              "enum": ["pairs", "positions"]
+            },
+            "closer": { "description": "false skips the extra samples between times.", "type": "boolean" }
           },
           "additionalProperties": false
         },
@@ -910,7 +920,7 @@
   },
   {
     "name": "sound_inspect",
-    "description": "Inspect sources, bindings, events, streams or levels by ID or selection.",
+    "description": "Inspect sources, bindings, events, streams or levels. check finds faults you cannot hear.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -943,21 +953,14 @@
         "offset": { "default": 0, "type": "integer", "minimum": 0, "maximum": 8192 },
         "limit": { "default": 12, "type": "integer", "minimum": 1, "maximum": 40 },
         "includeAuthored": { "type": "boolean" },
-        "time": {
-          "description": "Levels time or start for events, streams and workload.",
-          "type": "number",
-          "minimum": 0
-        },
+        "time": { "description": "Time or start.", "type": "number", "minimum": 0 },
         "duration": { "type": "number", "exclusiveMinimum": 0 },
         "assetId": {
-          "description": "With check, an imported recording in place of the mix.",
+          "description": "Recording to check.",
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$"
         },
-        "picture": {
-          "description": "With check, add a PNG of pitch, triggers, faults and loudness.",
-          "type": "boolean"
-        }
+        "picture": { "description": "With check, add a PNG.", "type": "boolean" }
       },
       "additionalProperties": false
     },
@@ -973,11 +976,7 @@
         "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "start": { "default": 0, "type": "number", "minimum": 0, "maximum": 600 },
         "duration": { "type": "number", "minimum": 0.001, "maximum": 600 },
-        "play": {
-          "default": false,
-          "description": "Only if the user has enabled sound. Never unlocks a speaker.",
-          "type": "boolean"
-        },
+        "play": { "default": false, "description": "Only if the user has enabled sound.", "type": "boolean" },
         "inline": {
           "default": false,
           "description": "Up to 3 s WAV. Only for audio-aware clients.",
@@ -991,7 +990,7 @@
   },
   {
     "name": "studio_describe",
-    "description": "Start here. Search and reuse before modeling real objects. Get stamps, game actions, optimization, result inspection and delivery guidance. See runtime for game assets.",
+    "description": "Start here. Search and reuse before modeling real objects. Get stamps and guidance on actions, optimization, inspection and delivery. See runtime for game assets.",
     "inputSchema": {
       "type": "object",
       "properties": {

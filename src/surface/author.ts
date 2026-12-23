@@ -42,10 +42,7 @@ export const importFields = {
     'rename',
   ]),
   candidate: idSchema.optional(),
-  media: z
-    .enum(['image', 'audio', 'model'])
-    .optional()
-    .describe('WAV/MP3 audio or GLB model. Defaults to image.'),
+  media: z.enum(['image', 'audio', 'model']).optional().describe('Defaults to image.'),
   name: z.string().trim().min(1).max(128).optional(),
   url: z.string().max(2048).optional().describe('On a permitted site.'),
   source: z.looseObject({}).optional().describe('Licence and evidence for url. See assets.'),
@@ -54,9 +51,7 @@ export const importFields = {
     .string()
     .max(262144)
     .optional()
-    .describe(
-      'Raw base64. Inline up to 192 KiB. For binary adapters use begin, append at most 48 KiB per chunk, finish.',
-    ),
+    .describe('Raw base64. Inline up to 192 KiB. Else begin, append up to 48 KiB each, finish.'),
   size: z.int().min(1).max(MODEL_MAX_BYTES).optional(),
   offset: z.int().min(0).max(MODEL_MAX_BYTES).optional(),
   transferId: idSchema.optional(),
@@ -73,10 +68,7 @@ export const materialFields = {
   ids: z.array(idSchema).min(1).max(12000).optional(),
   setId: idSchema.optional(),
   preset: z.string().min(1).max(48).optional(),
-  patch: z
-    .looseObject({})
-    .optional()
-    .describe('Partial material including maps and mapping. Null channel clears a map.'),
+  patch: z.looseObject({}).optional().describe('Partial material with maps. Null channel clears a map.'),
   copyFrom: idSchema.optional(),
   reset: z.boolean().optional(),
   editShared: z.boolean().optional(),

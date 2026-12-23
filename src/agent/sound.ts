@@ -105,10 +105,10 @@ export const soundQuery = z.strictObject({
   offset: z.int().min(0).max(8192).default(0),
   limit: z.int().min(1).max(40).default(12),
   includeAuthored: z.boolean().optional(),
-  time: z.number().min(0).optional().describe('Levels time or start for events, streams and workload.'),
+  time: z.number().min(0).optional().describe('Time or start.'),
   duration: z.number().positive().optional(),
-  assetId: idSchema.optional().describe('With check, an imported recording in place of the mix.'),
-  picture: z.boolean().optional().describe('With check, add a PNG of pitch, triggers, faults and loudness.'),
+  assetId: idSchema.optional().describe('Recording to check.'),
+  picture: z.boolean().optional().describe('With check, add a PNG.'),
 })
 const unavailable = { ok: false, code: 'unavailable', message: 'Sound is unavailable in this editor.' }
 function timeline(doc: SceneDocument, selectionRevision: number) {
@@ -404,7 +404,7 @@ function base64(bytes: Uint8Array) {
 export const renderFields = {
   start: z.number().min(0).max(productionDuration).default(0),
   duration: z.number().min(0.001).max(productionDuration).optional(),
-  play: z.boolean().default(false).describe('Only if the user has enabled sound. Never unlocks a speaker.'),
+  play: z.boolean().default(false).describe('Only if the user has enabled sound.'),
   inline: z.boolean().default(false).describe('Up to 3 s WAV. Only for audio-aware clients.'),
 }
 const request = z.strictObject(renderFields)

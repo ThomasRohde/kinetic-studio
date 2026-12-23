@@ -5,6 +5,11 @@
 - The [Claude plugin](plugin/README.md) can save models and projects with no person present. In a hidden window, it gives Studio one output folder, `~/.kinetic-studio/output`. A visible window keeps the present rule: you start the session.
 - The save response gives the folder.
 - The plugin explains at once why Studio cannot start: Chrome runs as root, or the page address does not agree with the base path of the build. `KINETIC_NO_SANDBOX=1` starts Chrome without its sandbox, for containers that you trust.
+- An open clearance search gives [one line per pair](docs/articulation.md#how-to-read-the-report): the worst state, the depth of the overlap in mm, the point and the time range. Set `detail:"positions"` for the earlier list. One request can have 96 sample times.
+- A mesh search looks again between the samples where each pair is nearest.
+- Store [intended fits](docs/articulation.md#intended-fits) in the project. Checks still measure them, and report an overlap that is too large.
+- The new `spline` key curve draws one smooth line through all its keys.
+- `scene_validate` reports linkages that do not reach their target.
 - `sound_inspect` detail `check` measures [what an agent cannot hear](docs/sound.md#check-a-sound-that-you-cannot-hear): piercing, hollow and repeated sounds, clipping, silence, loudness and stereo faults, each with its time. It can draw one picture of the whole take, and it can check an imported recording.
 - [Contact voices](docs/sound.md#make-a-mechanism-sound-real) make a ratchet, gear, clock, latch, tap, spring or wing sound like real metal parts. A spring can get tighter while a key turns.
 - A mix can stand in a [cabinet, room, workshop or hall](docs/sound.md#place-it-in-a-room). The microphone can follow the camera.

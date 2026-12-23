@@ -21,14 +21,14 @@ import { idSchema, MAX_TIME, type SceneDocument } from '../core/schema'
 import { geometrySource } from '../geometry/source'
 import { sourceIndex } from '../geometry/patches'
 import { impact, type Reference } from '../core/impact'
-import { inspectMechanics } from '../mechanics/guide'
+import { inspectMechanics, linkageFaults } from '../mechanics/guide'
 import type { GeometryDiagnostics } from '../geometry/protocol'
 import type { AgentPorts, Result } from './ports'
 
 export const ids = z.array(idSchema).min(1).max(100)
 const offset = z.int().min(0).max(16_777_216).optional()
 export const inspection = z.strictObject({
-  ids: ids.optional().describe('Limit results to these nodes, or to tracks targeting these nodes.'),
+  ids: ids.optional().describe('Only these nodes, or tracks that target them.'),
   detail: z
     .enum([
       'summary',
@@ -84,6 +84,7 @@ export const inspection = z.strictObject({
         'asset',
         'sound',
         'pin',
+        'fit',
         'set',
         'body',
         'joint',
@@ -103,12 +104,7 @@ export const inspection = z.strictObject({
     .describe('Sample time in seconds, up to timeline duration.'),
   explode: z.number().min(0).max(1).optional(),
   offset,
-  limit: z
-    .int()
-    .min(1)
-    .max(300)
-    .optional()
-    .describe('Tree defaults to 300. Others default to 30 and accept up to 100.'),
+  limit: z.int().min(1).max(300).optional().describe('Tree: 300. Others: 30, up to 100.'),
 })
 
 export const diagnostic = z.strictObject({
@@ -128,7 +124,7 @@ export const diagnostic = z.strictObject({
       'estimate',
     ])
     .default('summary')
-    .describe('Local solid measurements. source and definition return up to 6000 characters per call.'),
+    .describe('Local solid measurements. source and definition: up to 6000 characters.'),
   offset,
 })
 
@@ -851,7 +847,7 @@ export function inspectGeometry(ports: AgentPorts, args: z.output<typeof diagnos
 }
 
 /** Reports local mesh health separately from assembly and timeline checks. */
-export function validate(ports: AgentPorts, requested?: string[]): Result {
+export function validate(ports: AgentPorts, requested?: string[], times?: number[]): Result {
   const d = ports.preview?.() ?? ports.store.getSnapshot()
   const missing = checkIds(d, requested)
   if (missing) return missing
@@ -939,7 +935,18 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
       warnings++
       report(pin.targetId, 'Replace invalidated pin ' + pin.id + ' after geometry changes.')
     }
+  const linkages = linkageFaults(
+    d,
+    times ?? [timeline?.time ?? 0],
+    timeline?.explode,
+    ids && ((id) => ids.has(id)),
+  )
+  for (const l of linkages) {
+    warnings++
+    report(l.id, `Linkage at ${+l.time.toFixed(4)} s: ${l.message}`)
+  }
   return {
+    ...(linkages.length ? { linkages: linkages.slice(0, 24), linkageCount: linkages.length } : {}),
     ...(livingSurfaces
       ? {
           livingSurfaces,
@@ -960,6 +967,6 @@ export function validate(ports: AgentPorts, requested?: string[]): Result {
     warnings,
     issues,
     scope:
-      'Per-solid topology, image references, pins and finite transforms at the current frame. No interference, loading, or fabrication analysis.',
+      'Per-solid topology, image references, pins and finite transforms at the current frame. Linkages are checked at each sample time. No interference, loading, or fabrication analysis.',
   }
 }

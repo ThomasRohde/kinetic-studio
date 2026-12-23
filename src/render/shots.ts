@@ -42,7 +42,7 @@ export const captureSchema = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      'Hold a common lens per angle across all times. When fitting, use the union of the sampled bounds.',
+      'One lens per angle for all times. Fits the union of the sampled bounds.',
     ),
   captions: z
     .array(
@@ -77,7 +77,7 @@ export const captureSchema = z.strictObject({
   fit: z
     .union([z.boolean(), z.array(idSchema).min(1).max(100)])
     .optional()
-    .describe('Frame visible assembly or an array of IDs. Named views default to true.'),
+    .describe('Frame visible parts or these IDs. Default true for named views.'),
   labels: z.boolean().optional(),
   columns: z.int().min(1).max(12).optional(),
 })
