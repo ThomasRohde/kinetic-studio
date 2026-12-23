@@ -11,7 +11,9 @@ const packages = createRequire(path.join(scratch, 'validator/package.json'))
 const validator = packages('gltf-validator')
 const version = '2.0.0-dev.3.10'
 if (validator.version() !== version) throw Error('Use gltf-validator ' + version)
-const reports = path.join(scratch, 'validation')
+const reports = process.env.KINETIC_VALIDATION_DIR
+  ? path.resolve(process.env.KINETIC_VALIDATION_DIR)
+  : path.join(scratch, 'validation')
 await mkdir(reports, { recursive: true })
 
 async function check(name, bytes) {

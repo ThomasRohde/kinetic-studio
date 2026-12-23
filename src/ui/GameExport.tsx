@@ -513,23 +513,48 @@ export function GameExport({
                   </select>
                 </label>
                 {(['modelDraws', 'triangles', 'geometryBytes'] as const).map((field, i) => (
-                  <Numeric
-                    key={field + budgetLevel}
-                    label={['Model draws', 'Triangles', 'Geometry bytes'][i]}
-                    min={1}
-                    max={536870912}
-                    value={current[field]}
-                    step={1}
-                    empty="No limit"
-                    commit={(v) =>
-                      patch({
-                        optimization: {
-                          ...optimization,
-                          budgets: { ...budgets, [budgetLevel]: { ...current, [field]: v } },
-                        },
-                      })
-                    }
-                  />
+                  <div key={field + budgetLevel} className="gameLimit">
+                    <Numeric
+                      label={['Model draws', 'Triangles', 'Geometry bytes'][i]}
+                      min={1}
+                      max={536870912}
+                      value={current[field]}
+                      step={1}
+                      empty="No limit"
+                      commit={(v) =>
+                        patch({
+                          optimization: {
+                            ...optimization,
+                            budgets: { ...budgets, [budgetLevel]: { ...current, [field]: v } },
+                          },
+                        })
+                      }
+                    />
+                    {current[field] !== undefined && (
+                      <select
+                        aria-label={['Model draws', 'Triangles', 'Geometry bytes'][i] + ' response'}
+                        value={current.severity?.[field] ?? ''}
+                        onChange={(e) =>
+                          patch({
+                            optimization: {
+                              ...optimization,
+                              budgets: {
+                                ...budgets,
+                                [budgetLevel]: {
+                                  ...current,
+                                  severity: { ...current.severity, [field]: e.target.value || undefined },
+                                },
+                              },
+                            },
+                          })
+                        }
+                      >
+                        <option value="">Default ({current.onExceeded ?? budgets.onExceeded})</option>
+                        <option value="warn">Warn</option>
+                        <option value="block">Block delivery</option>
+                      </select>
+                    )}
+                  </div>
                 ))}
               </>
             )}

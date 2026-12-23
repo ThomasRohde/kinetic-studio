@@ -4,6 +4,7 @@ import { Viewport } from '../../runtime/viewport'
 import { evaluate } from '../core/motion'
 import type { SceneDocument } from '../core/schema'
 import type { Job } from '../production/jobs'
+import type { LevelReport } from './run'
 import { ownerInfo, shapeRows, surfaceRows, units, requiredReasons } from './inspection'
 import { digest } from '../production/transfer'
 
@@ -73,6 +74,54 @@ export async function reviewResult(job: Job, canvas: HTMLCanvasElement, signal: 
     new T.MeshBasicMaterial({ color: 0x61ffd7, depthTest: false }),
   )
   point.renderOrder = 10
+  const manual = new T.Group()
+  const available =
+    !instance.levels.includes('collision') &&
+    [...instance.parts.values()].some((p) => p.semantic?.collision === 'manual')
+  let shapeOwner = ''
+  function clearShapes() {
+    for (const mesh of manual.children)
+      if (mesh instanceof T.Mesh) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
+      }
+    manual.clear()
+  }
+  function manualOverlay() {
+    const id = state.style === 'overlay' && available ? state.id : ''
+    const probes = id ? instance.colliders(id) : []
+    if (shapeOwner !== id) {
+      clearShapes()
+      shapeOwner = id
+      for (const { shape, dimensions: d, radius, straightLength } of probes) {
+        const geo =
+          shape.kind === 'box'
+            ? new T.BoxGeometry(d!.x, d!.y, d!.z)
+            : shape.kind === 'capsule'
+              ? new T.CapsuleGeometry(radius, straightLength)
+              : shape.kind === 'cylinder'
+                ? new T.CylinderGeometry(radius, radius, straightLength)
+                : new T.SphereGeometry(radius, 16, 12)
+        const mesh = new T.Mesh(
+          geo,
+          new T.MeshBasicMaterial({
+            color: shape.moving ? 0x65ddea : 0xfda542,
+            opacity: 0.27,
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+          }),
+        )
+        mesh.matrixAutoUpdate = false
+        mesh.renderOrder = 5
+        manual.add(mesh)
+      }
+    }
+    probes.forEach((c, i) => {
+      manual.children[i].matrix.copy(c.matrix)
+      manual.children[i].matrixWorldNeedsUpdate = true
+    })
+  }
   function clear() {
     for (const [mesh, m] of materials) {
       mesh.material = m.old
@@ -96,6 +145,7 @@ export async function reviewResult(job: Job, canvas: HTMLCanvasElement, signal: 
     }
     point.visible = axes.visible = !!state.id
     bounds.visible = !!state.id && !bounds.box.isEmpty()
+    manualOverlay()
     const split = state.style === 'split' && state.level !== 'full' && instance.levels.includes('full')
     const overlay =
       state.style === 'overlay' && state.level !== 'collision' && instance.levels.includes('collision')
@@ -121,6 +171,7 @@ export async function reviewResult(job: Job, canvas: HTMLCanvasElement, signal: 
     signal.removeEventListener('abort', dispose)
     cancelAnimationFrame(raf)
     clear()
+    clearShapes()
     axes.dispose()
     bounds.dispose()
     point.geometry.dispose()
@@ -132,7 +183,7 @@ export async function reviewResult(job: Job, canvas: HTMLCanvasElement, signal: 
   try {
     signal.throwIfAborted()
     view = new Viewport(canvas, invalidate)
-    view.scene.add(axes, bounds, point)
+    view.scene.add(axes, bounds, point, manual)
     view.quality(Math.min(1.5, devicePixelRatio))
     view.frame(instance.bounds())
   } catch (e) {
@@ -208,6 +259,8 @@ export async function reviewResult(job: Job, canvas: HTMLCanvasElement, signal: 
       source: source.report.source,
       fingerprint: source.report.fingerprint,
       levels: source.report.levels,
+      decisions: (job.summary?.levels as LevelReport[] | undefined)?.find((l) => l.level === instance.detail)
+        ?.choices,
       active: instance.detail,
       owner,
       protection: id ? requiredReasons(rig, id, job) : [],
@@ -230,6 +283,7 @@ export async function reviewResult(job: Job, canvas: HTMLCanvasElement, signal: 
   return {
     instance,
     all,
+    manual: available,
     capture,
     apply,
     frame,

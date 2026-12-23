@@ -1,5 +1,12 @@
 import * as T from 'three'
-import { loadGameAsset, partMatrix, socketWorld, type Rig, type GameInstance } from '../../runtime/game'
+import {
+  loadGameAsset,
+  partMatrix,
+  socketWorld,
+  type Rig,
+  type GameInstance,
+  type GameSource,
+} from '../../runtime/game'
 import { shapes, proxyWorld } from '../../runtime/spatial'
 import { invalid } from '../core/errors'
 import type { ProductionRequest } from '../production/contract'
@@ -101,6 +108,8 @@ export function requiredReasons(rig: Rig, id: string, job: Job) {
   const s = rig.parts.get(id)?.semantic
   const reasons = []
   if (s?.independent) reasons.push('Independent')
+  const purpose = s?.custom?.find((c) => c.key === 'game.use')
+  if (purpose) reasons.push('Intended use · ' + purpose.value)
   if (s?.role || s?.point || s?.interactionId || s?.jointAxis) reasons.push('Interaction or role')
   if (s?.lod === 'preserve') reasons.push('Preserved detail')
   if (s?.collision && s.collision !== 'none') reasons.push('Collider')
@@ -144,6 +153,7 @@ export function inspectInstance(instance: GameInstance, job: Job, args: Producti
           )),
     )
     .map((p) => p.id)
+  const matches = new Set(ids)
   switch (section) {
     case 'owners': {
       const list = page(ids, args)
@@ -162,19 +172,33 @@ export function inspectInstance(instance: GameInstance, job: Job, args: Producti
       return {
         ...info,
         ...page(
-          shapeRows(instance.levels.includes('collision') ? instance.at('collision') : rig, owner),
+          shapeRows(instance.levels.includes('collision') ? instance.at('collision') : rig, owner).filter(
+            (c) => matches.has(c.id),
+          ),
           args,
         ),
       }
     case 'surfaces':
-      return { ...info, ...page(surfaceRows(rig, owner), args) }
+      return {
+        ...info,
+        ...page(
+          surfaceRows(rig, owner).filter((c) => matches.has(c.owner)),
+          args,
+        ),
+      }
     case 'actions':
       return {
         ...info,
         ...page(
           instance.actions.list.flatMap((a) =>
             a.bindings
-              .filter((b) => !owner || b.partId === owner)
+              .filter(
+                (b) =>
+                  (!owner || b.partId === owner) &&
+                  (!q ||
+                    matches.has(b.partId) ||
+                    [a.id, a.name, b.partId, b.property].some((v) => v.toLowerCase().includes(q))),
+              )
               .map((b) => ({
                 id: a.id,
                 name: a.name,
@@ -191,13 +215,59 @@ export function inspectInstance(instance: GameInstance, job: Job, args: Producti
       return {
         ...info,
         ...page(
-          [...((job.summary?.warnings as string[]) ?? []), ...((job.summary?.diagnostics as object[]) ?? [])],
+          [
+            ...((job.summary?.warnings as string[]) ?? []),
+            ...((job.summary?.diagnostics as object[]) ?? []),
+          ].filter((v) => !q || JSON.stringify(v).toLowerCase().includes(q)),
           args,
         ),
       }
   }
 }
-export async function inspectJob(job: Job, args: ProductionRequest, signal: AbortSignal) {
+// Cache the decoded immutable source only. Each request gets a fresh pose,
+// including after conflicting or cancelled queries. Evict on job release,
+// project change, inactivity or a different result.
+export class InspectionCache {
+  private entry?: { job: Job; blob: Blob; source: GameSource }
+  private pending?: Job
+  private timer?: ReturnType<typeof setTimeout>
+  invalidate(projectId: string) {
+    if ((this.entry?.job ?? this.pending)?.projectId !== projectId) this.forget()
+  }
+  forget(id?: string) {
+    if (id && this.entry?.job.id !== id && this.pending?.id !== id) return
+    clearTimeout(this.timer)
+    this.entry?.source.dispose()
+    this.entry = undefined
+    this.pending = undefined
+  }
+  async get(job: Job, blob: Blob, signal: AbortSignal) {
+    if (this.pending) invalid('Wait for the current model inspection to finish.')
+    if (this.entry?.blob !== blob || this.entry.job !== job) {
+      this.forget()
+      this.pending = job
+      try {
+        const source = await loadGameAsset(blob, { signal })
+        if (this.pending !== job || job.artifact?.blob !== blob || signal.aborted) {
+          source.dispose()
+          invalid('Inspection cancelled or result released. Choose a retained job.')
+        }
+        this.entry = { job, blob, source }
+      } finally {
+        if (this.pending === job) this.pending = undefined
+      }
+    }
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.forget(), 30000)
+    return this.entry.source
+  }
+}
+export async function inspectJob(
+  job: Job,
+  args: ProductionRequest,
+  signal: AbortSignal,
+  cache?: InspectionCache,
+) {
   const blob = job.artifact?.blob
   if (job.format !== 'game' || job.status !== 'complete' || !blob)
     invalid('Choose a completed Game export job.')
@@ -208,6 +278,9 @@ export async function inspectJob(job: Job, args: ProductionRequest, signal: Abor
     measurement: 'encoded',
   }
   signal.throwIfAborted()
+  if (args.resultId !== undefined && args.resultId !== job.id + '.' + base.sha256)
+    invalid('The result identity changed. Read the job result again.')
+  if (job.artifact?.blob !== blob) invalid('Result released. Start a new export.')
   if (job.options.profile === 'clip') {
     const file = await loadGameClip(blob, { signal })
     return {
@@ -216,20 +289,27 @@ export async function inspectJob(job: Job, args: ProductionRequest, signal: Abor
       timing: { name: file.timing.name, duration: file.timing.duration },
       fingerprint: file.fingerprint,
       ...page(
-        file.channels.map((c) => ({ id: c.id, property: c.property, keys: c.times.length })),
+        file.channels
+          .filter(
+            (c) =>
+              (!args.owner || c.id === args.owner) &&
+              (!args.query || (c.id + ' ' + c.property).toLowerCase().includes(args.query.toLowerCase())),
+          )
+          .map((c) => ({ id: c.id, property: c.property, keys: c.times.length })),
         args,
       ),
     }
   }
-  const source = await loadGameAsset(blob, { signal })
+  const source = cache ? await cache.get(job, blob, signal) : await loadGameAsset(blob, { signal })
   let instance: GameInstance | undefined
   try {
+    signal.throwIfAborted()
     instance = source.instantiate()
     const data = inspectInstance(instance, job, args)
     if (job.artifact?.blob !== blob) invalid('Result released. Start a new export.')
     return { ...base, ...data, fingerprint: source.report.fingerprint, cost: source.report.levels }
   } finally {
     instance?.dispose()
-    source.dispose()
+    if (!cache) source.dispose()
   }
 }

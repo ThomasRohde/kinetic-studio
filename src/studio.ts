@@ -200,8 +200,7 @@ export class Studio {
       if (previous !== this.doc) {
         if (this.joint && (previous.id !== this.doc.id || !this.doc.selection.includes(this.joint.id)))
           this.joint = undefined
-        this.production.jobs.invalidate()
-        this.production.transfer.invalidate()
+        this.production.invalidate()
         // A competing edit can win while a replacement is staging geometry.
         // Its autosave must survive even if the project switch then fails.
         if (this.acceptedWorkingCopy) {

@@ -153,7 +153,10 @@ export function inspectPlan(doc: SceneDocument, options: Settings, scope: Motion
         'Requires the matching 2.4 rig, hierarchy, wardrobe and source assets. Bone and shape channels use a Kinetic motion file. No model geometry is included.',
       )
     warnings.push(
-      'Living surfaces use sampled joint transforms and morph weights. Wind uses the Studio runtime. Other viewers show still foliage. Instanced plants require EXT_mesh_gpu_instancing.',
+      'Living surfaces use sampled joint transforms and morph weights. Wind uses the Studio runtime. Other viewers show still foliage. ' +
+        (options.optimization?.instancing === 'off'
+          ? 'Portable plant placements use individual draws and shared buffers.'
+          : 'Instanced plants require EXT_mesh_gpu_instancing.'),
     )
     if (bundle || collision)
       warnings.push(

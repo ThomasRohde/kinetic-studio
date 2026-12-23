@@ -113,10 +113,32 @@ await run('Scoped rebuild and cabinet dimensions', {}, async (s, events) => {
   events.push('job substitution refused')
   const bytes = await receive(s, r, 'crane.zip', events)
   assert.equal(bytes.readUInt32LE(0), 0x04034b50)
+  let lostAt, resumedAt
+  const unreliable = {
+    ...s,
+    request: async (job, args) => {
+      const reply = await s.request(job, args)
+      if (args.byteOffset && lostAt === undefined) {
+        lostAt = args.byteOffset
+        throw Object.assign(Error('Lost reply'), { code: 'ECONNRESET' })
+      }
+      if (lostAt && resumedAt === undefined) resumedAt = args.byteOffset
+      return reply
+    },
+  }
+  const copy = path.join(out, 'retried.zip')
+  const replay = await collect(unreliable, r, copy)
+  assert.equal(replay.retries, 1)
+  assert.equal(resumedAt, lostAt)
+  assert(bytes.equals(await readFile(copy)))
+  events.push({ lostAt, resumedAt, retries: replay.retries, identical: true })
   const previous = await readFile(path.join(out, 'crane.zip'))
   await assert.rejects(collect(s, r, path.join(out, 'crane.zip')), /exist/i)
   assert.equal(fingerprint(previous), fingerprint(await readFile(path.join(out, 'crane.zip'))))
-  await assert.rejects(collect(s, r, path.join(out, 'abort.zip'), { signal: AbortSignal.abort() }))
+  const abort = new AbortController()
+  await assert.rejects(
+    collect(s, r, path.join(out, 'abort.zip'), { signal: abort.signal, afterChunk: () => abort.abort() }),
+  )
   await assert.rejects(stat(path.join(out, 'abort.zip')))
   const damaged = {
     ...s,
@@ -128,6 +150,15 @@ await run('Scoped rebuild and cabinet dimensions', {}, async (s, events) => {
   }
   await assert.rejects(collect(damaged, r, path.join(out, 'broken.zip')), /digest/i)
   await assert.rejects(stat(path.join(out, 'broken.zip')))
+  await assert.rejects(
+    collect(
+      { ...s, request: async (...args) => ({ ...(await s.request(...args)), mediaType: 'text/plain' }) },
+      r,
+      path.join(out, 'wrong-type.zip'),
+    ),
+    /inconsistent/i,
+  )
+  await assert.rejects(stat(path.join(out, 'wrong-type.zip')))
   events.push('cancellation, damaged output and existing destination preserved')
   const edited = await s.call('scene_apply', {
     ...s.stamp,
@@ -157,7 +188,9 @@ await run('Pinned and separately authorized clip', { allowPinned: true }, async 
   s.stamp.revision = edited.revision
   await assert.rejects(s.request(r.jobId, chunk(r)), /stale/i)
   const rec = await collect(s, r, path.join(out, 'lift.json'), { pinned: true })
-  assert.equal(rec.source.revision, 0)
+  const approved = JSON.parse(await readFile(gantry, 'utf8'))
+  assert.equal(rec.source.projectId, approved.id)
+  assert.equal(rec.source.revision, approved.revision)
   const file = JSON.parse(await readFile(path.join(out, 'lift.json'), 'utf8'))
   assert.equal(file.actions[0].id, 'crane.lift')
   events.push('public timeline edit', 'stale denied', 'explicitly pinned', rec)
@@ -177,6 +210,22 @@ await run('WAV', { format: 'wav', input: field }, async (s, events) => {
   const file = await receive(s, r, 'sound.wav', events)
   assert.equal(file.toString('ascii', 0, 4), 'RIFF')
   assert.equal(file.toString('ascii', 8, 12), 'WAVE')
+})
+await run('Loss of tab', {}, async (s, events) => {
+  const { result } = await s.build(bundle)
+  const file = path.join(out, 'lost.zip')
+  let audit
+  await assert.rejects(
+    collect(s, result, file, {
+      afterChunk: () => s.close(),
+      receipt: (r) => {
+        audit = r
+      },
+    }),
+  )
+  assert(!audit.complete && audit.bytes === 49152 && audit.retries === 0)
+  await assert.rejects(stat(file))
+  events.push('lost tab aborted', audit)
 })
 await writeFile(path.join(out, 'receipts.json'), JSON.stringify(summary, null, 2))
 console.log('Native delivery receipts', out)

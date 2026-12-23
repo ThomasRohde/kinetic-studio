@@ -97,7 +97,14 @@ export async function detail(input: ExportScene, source: Piece[], level: DetailL
   const omit = [...(options.suppressIds ?? [])]
   for (const n of doc.nodes) {
     const s = n.semantic
-    if (s?.lod === 'preserve' || s?.interactionId || s?.independent || s?.point || s?.jointAxis)
+    if (
+      s?.lod === 'preserve' ||
+      s?.interactionId ||
+      s?.independent ||
+      s?.point ||
+      s?.jointAxis ||
+      (options.optimization && s?.collision && s.collision !== 'none')
+    )
       important.push(n.id)
     if (s?.lod === 'near' || (s?.lod === 'medium' && level === 'distant')) omit.push(n.id)
   }

@@ -56,11 +56,19 @@ export const gameActionSchema = z.strictObject({
 })
 export type GameAction = z.output<typeof gameActionSchema>
 const budget = z.int().min(1).max(Number.MAX_SAFE_INTEGER)
+const severity = z.enum(['warn', 'block'])
 const levelBudget = z.strictObject({
   modelDraws: budget.optional(),
   triangles: budget.optional(),
   geometryBytes: budget.optional(),
-  onExceeded: z.enum(['warn', 'block']).optional(),
+  onExceeded: severity.optional(),
+  severity: z
+    .strictObject({
+      modelDraws: severity.optional(),
+      triangles: severity.optional(),
+      geometryBytes: severity.optional(),
+    })
+    .optional(),
 })
 export const optimizationSchema = z.strictObject({
   policy: z.enum(['balanced', 'low-draw', 'low-memory']).default('balanced'),

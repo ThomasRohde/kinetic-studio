@@ -148,6 +148,9 @@ export async function collect(
     format,
     recipient: s.recipient,
     bytes: 0,
+    retries: 0,
+    chunks: 0,
+    maxChunkBytes: 0,
     sha256: a.sha256,
     complete: false,
   }
@@ -156,7 +159,17 @@ export async function collect(
   let handle
   try {
     check(
-      a.totalBytes > 0 && a.totalBytes <= maxBytes && a.maxByteLength > 0 && a.maxByteLength <= 49152,
+      a.version === 1 &&
+        typeof a.mediaType === 'string' &&
+        a.mediaType.length > 0 &&
+        /^[0-9a-f]{64}$/.test(a.sha256) &&
+        Number.isSafeInteger(a.totalBytes) &&
+        a.totalBytes === result.bytes &&
+        a.totalBytes > 0 &&
+        a.totalBytes <= maxBytes &&
+        Number.isSafeInteger(a.maxByteLength) &&
+        a.maxByteLength > 0 &&
+        a.maxByteLength <= 49152,
       'Invalid output bounds.',
     )
     check(format === s.format && source.projectId === s.stamp.projectId, 'Different project or format.')
@@ -167,9 +180,30 @@ export async function collect(
       const offset = record.bytes
       const length = Math.min(a.maxByteLength, a.totalBytes - offset)
       const args = { byteOffset: offset, byteLength: length, resultId: a.resultId, pinned }
-      const r = await s.request(jobId, args)
+      // Only a transient transport loss can be retried. Never advance on an
+      // uncertain reply, renegotiate authority or substitute a different job.
+      let r
+      for (let attempt = 0; ; attempt++) {
+        try {
+          r = await s.request(jobId, args)
+          break
+        } catch (e) {
+          if (
+            attempt === 2 ||
+            record.retries === 6 ||
+            !(e.name === 'TimeoutError' || ['ETIMEDOUT', 'ECONNRESET'].includes(e.code))
+          )
+            throw e
+          record.retries++
+          await wait(150 * (attempt + 1), undefined, { signal })
+        }
+      }
+      signal?.throwIfAborted()
       check(
-        r.jobId === jobId &&
+        r.version === a.version &&
+          r.mediaType === a.mediaType &&
+          r.maxByteLength === a.maxByteLength &&
+          r.jobId === jobId &&
           r.projectId === source.projectId &&
           r.sourceRevision === source.revision &&
           r.resultId === a.resultId &&
@@ -188,6 +222,8 @@ export async function collect(
       await handle.writeFile(data)
       digest.update(data)
       record.bytes += length
+      record.chunks++
+      record.maxChunkBytes = Math.max(record.maxChunkBytes, length)
       if (afterChunk)
         await afterChunk({
           record: { ...record },
@@ -209,7 +245,13 @@ export async function collect(
     record.complete = true
     return record
   } catch (e) {
-    record.reason = e.code || e.name
+    record.reason =
+      e.details?.reason ||
+      e.code ||
+      (e.name === 'Error' &&
+      /^(Inconsistent result chunk|Output digest mismatch|Truncated chunk)/.test(e.message)
+        ? 'integrity'
+        : e.name)
     throw e
   } finally {
     if (handle) {
@@ -222,8 +264,8 @@ export async function collect(
 async function run() {
   const [flag, format, file, folder, name, settings, quota, minutes] = process.argv.slice(2)
   check(
-    flag === '--authorize' && file && folder && name,
-    'Usage: npm run collect -- --authorize game|project|wav INPUT OUTPUT_DIRECTORY FILENAME [OPTIONS.json] [MAX_BYTES] [MINUTES]',
+    (flag === '--authorize' || flag === '--deny') && file && folder && name,
+    'Usage: npm run collect -- --authorize|--deny game|project|wav INPUT OUTPUT_DIRECTORY FILENAME [OPTIONS.json] [MAX_BYTES] [MINUTES]',
   )
   check(
     /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$/.test(name) &&
@@ -238,6 +280,7 @@ async function run() {
   const s = await session({
     input,
     format,
+    authorize: flag === '--authorize',
     quota: quota ? Number(quota) : undefined,
     minutes: minutes ? Number(minutes) : undefined,
   })

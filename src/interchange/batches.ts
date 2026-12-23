@@ -28,7 +28,9 @@ function drawGroups(dest: Hierarchy['dest'], sources: Piece[], cap: number, all:
     const { geometry, material } = piece
     const independent =
       all || material.transparent || (material instanceof T.MeshPhysicalMaterial && material.transmission > 0)
-    const key = independent ? 'individual/' + draws : signature(piece, d.frame)
+    // A solid can itself have children. Keep its material editable even
+    // when an unprotected child uses precisely the same material.
+    const key = independent ? 'individual/' + draws : signature(piece, d.frame) + (d.separate ? '/owner' : '')
     const group = groups.get(key) ?? { frame: d.frame, parts: [], size: 0 }
     const local = piece.local.clone().premultiply(d.matrix)
     if (!fragments.has(geometry)) fragments.set(geometry, all ? [geometry] : fragment(geometry, cap))

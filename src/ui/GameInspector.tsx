@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Focus, Pause, Play } from 'lucide-react'
 import { useStudio } from './state'
 import { Modal } from './controls'
+import { GameOwner } from './GameOwner'
 import { errorMessage } from '../studio'
 import { active, bound, type Job } from '../production/jobs'
 import type { Display, Review, Style } from '../interchange/review'
@@ -179,7 +180,7 @@ function InspectorControls({ job, view, exit }: { job: Job; view: Review; exit: 
             <option value="materials">Materials</option>
             <option value="batches">Batch colors</option>
             <option value="instances">Instance colors</option>
-            {all.includes('collision') && <option value="overlay">Collision overlay</option>}
+            {(all.includes('collision') || view.manual) && <option value="overlay">Collision overlay</option>}
             {all.length > 1 && <option value="split">Split with full</option>}
           </select>
         </label>
@@ -190,6 +191,9 @@ function InspectorControls({ job, view, exit }: { job: Job; view: Review; exit: 
       </div>
       {state.style === 'split' && (
         <small>Left · full. Right · {state.level}. Choose a reduced or collision level to compare.</small>
+      )}
+      {view.manual && state.style === 'overlay' && !colliders.length && (
+        <small>Choose a part with a manual collider to show its shapes.</small>
       )}
       <div className="gameCounts">
         <span>{metrics.draws} draws</span>
@@ -210,6 +214,40 @@ function InspectorControls({ job, view, exit }: { job: Job; view: Review; exit: 
           </div>
         ))}
         <small>Decoded geometry is estimated from distinct buffer views and instance matrices.</small>
+        {details.decisions && (
+          <>
+            <div>
+              {details.decisions.rigidDraws} rigid batches · {details.decisions.instances} instances in{' '}
+              {details.decisions.instanceDraws} draws
+            </div>
+            <div>
+              Instance matrices · {details.decisions.instanceBytes.toLocaleString()} bytes. Estimated savings
+              against expanded geometry · {details.decisions.avoidedExpansionBytes.toLocaleString()} bytes.
+            </div>
+            {details.decisions.examples.map((e, i) => (
+              <details key={i}>
+                <summary>
+                  {e.owner} × {e.count} · {e.selected} · {e.reason}
+                </summary>
+                <div>Estimated buffer bytes for this group alone</div>
+                <div>
+                  {e.count} individual draws · {e.costs.separateBytes.toLocaleString()} bytes, or{' '}
+                  {e.costs.sharedBytes.toLocaleString()} shared
+                </div>
+                <div>1 rigid batch · {e.costs.batchBytes.toLocaleString()} bytes</div>
+                <div>
+                  1 instanced draw · {e.costs.instancedBytes.toLocaleString()} bytes including matrices
+                </div>
+                <div>Instance ranges · {e.costs.instanceRangeBytes.toLocaleString()} bytes of JSON</div>
+                <div>Combined culling span (frame mm) · {vec(e.costs.spanMm)}</div>
+              </details>
+            ))}
+            <small>
+              Excluded by transform, material, uniqueness or policy ·{' '}
+              {Object.values(details.decisions.excluded).join(' / ')}
+            </small>
+          </>
+        )}
       </details>
       <label>
         Search owners
@@ -298,6 +336,7 @@ function InspectorControls({ job, view, exit }: { job: Job; view: Review; exit: 
               </div>
             </div>
           ))}
+          <GameOwner key={owner.id} id={owner.id} job={job} />
           <details>
             <summary>{surfaces.length} source ranges</summary>
             {!surfaces.length && (

@@ -67,6 +67,7 @@ export class Production {
   readonly saved = new StudyCheckpoints()
   private recovering?: Promise<void>
   private disposed = false
+  private inspection?: import('../interchange/inspection').InspectionCache
   review?: { job?: Job; format?: Product; options?: Record<string, unknown> }
   constructor(private studio: Studio) {
     this.jobs = new ProductionJobs(
@@ -74,12 +75,15 @@ export class Production {
       this.run,
       () => studio.notify(),
       async (id) => {
-        this.transfer.forgetId(id)
         try {
           await this.saved.remove(id)
         } catch (error) {
           if (this.jobs.get(id).checkpoint) throw error
         }
+      },
+      (id) => {
+        this.transfer.forgetId(id)
+        this.inspection?.forget(id)
       },
     )
   }
@@ -216,8 +220,11 @@ export class Production {
       throw new SceneError('stale', 'Switch to the owning project to manage this result.')
     switch (action) {
       case 'inspect': {
-        const { inspectJob } = await import('../interchange/inspection')
-        const info = await inspectJob(job, args, signal)
+        const { inspectJob, InspectionCache } = await import('../interchange/inspection')
+        signal.throwIfAborted()
+        if (this.disposed || s.doc.id !== doc.id)
+          throw new SceneError('stale', 'Project changed before inspection.')
+        const info = await inspectJob(job, args, signal, (this.inspection ??= new InspectionCache()))
         if (s.doc.id !== doc.id) throw new SceneError('stale', 'Project changed during inspection.')
         return { ...batchStatus(job, s), inspection: info }
       }
@@ -276,8 +283,14 @@ export class Production {
     }
     throw new SceneError('not_found', 'This job has no downloadable output. Check its status.')
   }
+  invalidate() {
+    this.jobs.invalidate()
+    this.transfer.invalidate()
+    this.inspection?.invalidate(this.studio.doc.id)
+  }
   dispose() {
     this.transfer.revoke()
+    this.inspection?.forget()
     this.disposed = true
     this.jobs.dispose()
     this.saved.close()

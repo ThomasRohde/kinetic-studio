@@ -213,9 +213,10 @@ dialog::backdrop {
   border-color: #68dbbd3b;
   color: var(--mint);
 }
-.gallerySwitch small {
+.gallerySwitch .gameExample {
   margin-left: auto;
-  color: var(--muted);
+  color: var(--mint);
+  border-color: #68dbbd3b;
 }
 dialog.wide:has(.productionGrid) {
   width: min(94vw, clamp(650px, 150dvh - 446px, 940px));
@@ -292,13 +293,13 @@ dialog:has(.productionGrid) .actions {
   margin: 0 auto 0 0;
 }
 @media (max-width: 660px) {
-  .gallerySwitch small {
-    display: none;
-  }
   .gallerySwitch button {
     flex: 1;
     padding: 0 4px;
     min-height: 40px;
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 1.25;
   }
   dialog:has(.productionGrid) .dialogBody {
     padding: 14px;

@@ -67,7 +67,7 @@ export function budgetIssues(options: GameOptions, levels: Measured[], bytes: nu
         m.draws,
         l.modelDraws,
         'Review protected owners and materials or choose low-draw.',
-        l.onExceeded,
+        l.severity?.modelDraws ?? l.onExceeded,
       )
       compare(
         m.level,
@@ -75,7 +75,7 @@ export function budgetIssues(options: GameOptions, levels: Measured[], bytes: nu
         m.geometryBytes,
         l.geometryBytes,
         'Enable auto instancing or choose low-memory.',
-        l.onExceeded,
+        l.severity?.geometryBytes ?? l.onExceeded,
       )
       compare(
         m.level,
@@ -83,7 +83,7 @@ export function budgetIssues(options: GameOptions, levels: Measured[], bytes: nu
         m.triangles,
         l.triangles,
         'Reduce source tessellation or revise the level limit.',
-        l.onExceeded,
+        l.severity?.triangles ?? l.onExceeded,
       )
     }
   }

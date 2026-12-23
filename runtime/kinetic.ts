@@ -2,7 +2,7 @@ import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import type { Model, Part, SourceRange, Trs, XYZ } from './format'
 import { entryLimit } from './archive'
-import { values, validTrs, validateTiming } from './checks'
+import { values, validTrs, validateTiming, capabilities } from './checks'
 
 /** These examples work with self-contained Kinetic GLB files. Do not fetch
  * remote buffers or images when the user drops a local model. */
@@ -63,6 +63,9 @@ function validRange(g: T.BufferGeometry, x: unknown): x is SourceRange {
     !Array.isArray(x) ||
     typeof x[0] !== 'string' ||
     x.length < 5 ||
+    x.length > 6 ||
+    !x[2] ||
+    !x[4] ||
     !x.slice(1, 5).every((n) => Number.isInteger(n) && n >= 0)
   )
     return false
@@ -88,23 +91,24 @@ export function indexAsset(asset: GLTF) {
     !Number.isInteger(model.source.version) ||
     !/^sha256:[a-f0-9]{64}$/.test(model.fingerprint)
   )
-    throw Error('This example needs a GLB exported by Kinetic Studio 2.3.')
+    throw Error('Choose a Kinetic Studio game GLB with a supported model version.')
   if (model.timing) validateTiming(model.timing)
-  if (
-    model.capabilities &&
-    (model.capabilities.version !== 1 ||
-      !Array.isArray(model.capabilities.required) ||
-      model.capabilities.required.some((c) => !['actions/1', 'instance-owners/1'].includes(c)))
-  )
-    throw Error('Unsupported required game capability. Update the adapter or choose legacy export.')
+  capabilities(model.capabilities)
+  if (model.capabilities?.required.includes('actions/1') && !model.actions?.length)
+    throw Error('BINDING · Missing required action index.')
   if (model.parts.some((p) => !p)) throw Error('Missing Studio part metadata.')
   const parts = new Map(model.parts.map((part) => [part.id, part]))
+  if (new Set(model.sockets.map((s) => s?.id)).size !== model.sockets.length)
+    throw Error('Duplicate socket ID.')
   if (
     model.parts.some(
       (p) =>
         typeof p.id !== 'string' ||
         typeof p.name !== 'string' ||
         !validTrs(p.rest) ||
+        (p.semantic?.point !== undefined && !values(p.semantic.point, 3)) ||
+        (p.semantic?.jointAxis !== undefined &&
+          (!values(p.semantic.jointAxis, 3) || !p.semantic.jointAxis.some(Boolean))) ||
         (p.baked && !validTrs(p.baked)) ||
         (p.parentId !== null && !parts.has(p.parentId)),
     ) ||
@@ -115,7 +119,8 @@ export function indexAsset(asset: GLTF) {
         !parts.has(s.targetId) ||
         !values(s.position, 3) ||
         !values(s.rotation, 3) ||
-        !values(s.axis, 3),
+        !values(s.axis, 3) ||
+        !s.axis.some(Boolean),
     )
   )
     throw Error('Invalid Studio part or socket metadata. Re-export the complete model.')
@@ -148,12 +153,29 @@ export function indexAsset(asset: GLTF) {
     if (o instanceof T.SkinnedMesh) o.frustumCulled = false
     if (
       !Array.isArray(sourceRanges) ||
+      !sourceRanges.length ||
       !sourceRanges.every((r) => validRange(o.geometry, r) && parts.has(r[0]))
     )
       throw Error('A mesh is missing its Studio source ranges. Export the model again.')
     if (kineticShadows) [o.castShadow, o.receiveShadow] = kineticShadows
     if (o.userData.kineticInstances && (!(o instanceof T.InstancedMesh) || o.count !== sourceRanges.length))
       throw Error('Instance owner count differs from EXT_mesh_gpu_instancing. Re-export without instancing.')
+    const g = o.geometry,
+      count = g.attributes.position.count,
+      end = (g.index?.count ?? count) / 3
+    let vertex = 0,
+      face = 0
+    for (const [, v, n, f, t] of sourceRanges) {
+      if (v !== vertex || f !== face) throw Error('Source ranges have a gap or overlap.')
+      if (o.userData.kineticInstances) {
+        if (n !== count || t !== end) throw Error('Incomplete instance source range.')
+      } else {
+        vertex += n
+        face += t
+      }
+    }
+    if (!o.userData.kineticInstances && (vertex !== count || face !== end))
+      throw Error('Incomplete source ranges.')
     surfaces.push({
       mesh: o,
       geometry: o.geometry,
@@ -168,6 +190,14 @@ export function indexAsset(asset: GLTF) {
     throw Error('The model has duplicate part IDs or no Studio camera.')
   if (anchors.size !== origins.size)
     throw Error('Missing Studio pivot frame. Use the original exported model.')
+  for (const p of parts.values()) {
+    let current = p
+    for (let depth = 0; current.parentId; depth++) {
+      if (depth >= 64) throw Error('Cyclic or excessively deep Studio hierarchy.')
+      current = parts.get(current.parentId)!
+    }
+    if (!anchors.has(current.id)) throw Error('Missing root frame ' + current.id)
+  }
   return { asset, model, parts, anchors, origins, surfaces, camera }
 }
 export type Rig = ReturnType<typeof indexAsset>
@@ -225,7 +255,14 @@ export function originalPart(rig: Rig, hit: T.Intersection) {
     : ranges.find((row) => row[3] <= i && i < row[3] + row[4])
   if (!range) return
   const part = rig.parts.get(range[0])
-  if (part) return { part, region: range[5], range }
+  if (part)
+    return {
+      part,
+      region: range[5],
+      range,
+      instanceId: hit.instanceId,
+      planting: hit.object.userData.planting?.[hit.instanceId ?? 0] as string | number | undefined,
+    }
 }
 
 export function subtree(rig: Rig, ids: string[]) {
@@ -282,7 +319,7 @@ export function setVisible(rig: Rig, accept: (id: string) => boolean) {
 }
 
 export function partBounds(rig: Rig, ids?: Set<string>) {
-  rig.asset.scene.updateMatrixWorld(true)
+  rig.asset.scene.updateWorldMatrix(true, true)
   const bounds = new T.Box3(),
     point = new T.Vector3()
   for (const { mesh, geometry: g, ranges } of rig.surfaces) {

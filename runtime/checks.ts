@@ -1,4 +1,15 @@
-import type { Timing, Trs } from './format'
+import type { Model, Timing, Trs } from './format'
+
+export function capabilities(c: Model['capabilities']) {
+  if (
+    c !== undefined &&
+    (!c ||
+      c.version !== 1 ||
+      !Array.isArray(c.required) ||
+      c.required.some((key) => !['actions/1', 'instance-owners/1'].includes(key)))
+  )
+    throw Error('Unsupported required game capability. Update the adapter or choose legacy export.')
+}
 
 export function values(row: unknown, size: number): row is number[] {
   return (

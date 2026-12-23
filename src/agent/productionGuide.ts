@@ -118,20 +118,44 @@ export function runtimeGuide(doc: SceneDocument) {
     detailLevels,
     collisionKinds,
     actionCount: doc.timeline.actions?.length ?? 0,
-    actions: doc.timeline.actions
-      ?.slice(0, 20)
-      .map((a) => ({
-        id: a.id,
-        name: a.name,
-        rangeSeconds: a.rangeSeconds,
-        playback: a.playback,
-        bindings: a.bindings.slice(0, 16),
-        total: a.bindings.length,
-      })),
+    actions: doc.timeline.actions?.slice(0, 20).map((a) => ({
+      id: a.id,
+      name: a.name,
+      rangeSeconds: a.rangeSeconds,
+      playback: a.playback,
+      bindings: a.bindings.slice(0, 16),
+      total: a.bindings.length,
+    })),
     author:
       'Read timeline_control before editing. scene_apply command {op:"timeline",patch:{actions:[...]}} replaces the list atomically. Preserve other definitions. Each has id, name, rangeSeconds:[in,out], bindings:[{partId,property:"position"|"quaternion"|"scale"|"deformation"}], playback:"normalized"|"once"|"loop", stop:"hold"|"rest". Sample motion before choosing channels. Set actionIds in game options, only one for a standalone clip. Omit for legacy export.',
     optimize:
-      'options.optimization supports policy balanced, low-draw or low-memory, instancing auto or off, budgets with optional full, medium, distant or collision limits {modelDraws,triangles,geometryBytes}, deliveryBytes and onExceeded warn or block. Blocked outputs require new settings and a new job. Protect future material overrides with separateIds.',
+      'options.optimization supports policy balanced, low-draw or low-memory, instancing auto or off, budgets with optional full, medium, distant or collision limits {modelDraws,triangles,geometryBytes}, deliveryBytes and onExceeded warn or block. Each level may override onExceeded or individual severity, e.g. {modelDraws:330,severity:{modelDraws:"block"}}. Blocked outputs require new settings and a new job. Use separateIds for a single export. To keep future material overrides independent, preserve semantic fields and update semantic.independent via scene_apply. Record the reason in semantic.custom with key game.use.',
+    gantry: {
+      yard: 'Top-level frames remain independently movable. Group fixed repeated parts under one parent with a shared material. Export once with instancing off and once with auto. Compare cost, culling bounds and the retained owners in both results.',
+      build: {
+        ...request,
+        options: {
+          profile: 'bundle',
+          actionIds: ['crane.travel', 'crane.lift'],
+          collisionIds: ['power_box'],
+          optimization: {
+            policy: 'balanced',
+            instancing: 'auto',
+            budgets: { full: { modelDraws: 330, severity: { modelDraws: 'warn' } } },
+          },
+        },
+      },
+      playback: {
+        action: 'inspect',
+        jobId: 'REPLACE_WITH_JOB_ID',
+        section: 'owners',
+        owner: 'load',
+        poses: [
+          { id: 'crane.travel', phase: 0.6 },
+          { id: 'crane.lift', phase: 0.25 },
+        ],
+      },
+    },
     inspect:
       'After result, project_export action inspect uses jobId, level, section owners, surfaces, actions, colliders or diagnostics, optional owner or search query, poses:[{id,phase}], offset and limit (24 max). Owner-local Z-up mm. World Y-up metres. Review source stamp and digest. Use scene_capture for the editor and Inspect result in Studio for delivered images.',
     delivery:

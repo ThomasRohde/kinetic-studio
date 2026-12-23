@@ -34,6 +34,7 @@ const close = (a: number, b: number) => Math.abs(a - b) < Math.max(1e-5, Math.ab
 function validateAction(a: GameAction) {
   if (
     !a ||
+    typeof a.id !== 'string' ||
     !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(a.id) ||
     typeof a.name !== 'string' ||
     !a.name.trim() ||
@@ -41,7 +42,13 @@ function validateAction(a: GameAction) {
     !a.animation ||
     !Array.isArray(a.bindings) ||
     !a.bindings.length ||
-    a.bindings.length > 36003 ||
+    a.bindings.length > 12000 ||
+    a.bindings.some(
+      (b) =>
+        !b ||
+        typeof b.partId !== 'string' ||
+        !['position', 'quaternion', 'scale', 'deformation'].includes(b.property),
+    ) ||
     a.reference !== 'export-start' ||
     !['loop', 'once', 'normalized'].includes(a.playback) ||
     !['rest', 'hold'].includes(a.stop) ||
@@ -57,9 +64,13 @@ function validateAction(a: GameAction) {
 }
 function bind(rig: Rig, external?: MotionFile) {
   const byName = new Map<string, T.Object3D>()
+  const ambiguous = new Set<string>()
   rig.asset.scene.traverse((node) => {
-    byName.set(node.uuid, node)
-    if (node.name) byName.set(node.name, node)
+    for (const id of [node.uuid, node.name]) {
+      if (!id) continue
+      if (byName.has(id) && byName.get(id) !== node) ambiguous.add(id)
+      byName.set(id, node)
+    }
   })
   const clips = external ? [bindMotion(rig, external).clip] : rig.asset.animations
   const model = external ?? rig.model
@@ -78,7 +89,9 @@ function bind(rig: Rig, external?: MotionFile) {
     if (action && mask.size !== action.bindings.length) fail('ACTION', 'Duplicate binding in ' + action.id)
     for (const t of clip.tracks) {
       const dot = t.name.lastIndexOf('.')
-      const node = byName.get(t.name.slice(0, dot))
+      const label = t.name.slice(0, dot)
+      if (ambiguous.has(label)) fail('BINDING', 'Ambiguous node label ' + label)
+      const node = byName.get(label)
       const property = t.name.slice(dot + 1) as MotionProperty
       if (!node || !['position', 'quaternion', 'scale', 'morphTargetInfluences'].includes(property))
         return fail('BINDING', 'Cannot bind ' + t.name + ' to an exported transform.')
@@ -160,7 +173,7 @@ function bind(rig: Rig, external?: MotionFile) {
         fail('ACTION', 'Missing or ambiguous animation for ' + a.id)
       compile(found[0], a)
     }
-  } else if (clips[0]) compile(clips[0])
+  } else if (clips[0] && !(rig.model.level === 'collision' && named)) compile(clips[0])
   return poses
 }
 
@@ -176,7 +189,14 @@ export class GameActions {
       for (const [id, p] of poses) {
         const prior = this.poses.get(id)
         if (prior) {
-          if (JSON.stringify(prior.action) !== JSON.stringify(p.action))
+          const expected =
+            rig.model.level === 'collision'
+              ? {
+                  ...prior.action,
+                  bindings: prior.action.bindings.filter((b) => b.property !== 'deformation'),
+                }
+              : prior.action
+          if (JSON.stringify(expected) !== JSON.stringify(p.action))
             fail('BINDING', 'Different masks across levels for ' + id)
           prior.channels.push(...p.channels)
         } else this.poses.set(id, p)

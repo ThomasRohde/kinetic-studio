@@ -5,6 +5,7 @@ import type { Model } from '../../runtime/format'
 import { packGlb } from './glb'
 import { hierarchy, uniqueNames } from './hierarchy'
 import { assemble } from './batches'
+import { portableInstances } from './portable'
 import { outputLimit, type Settings } from './plan'
 import type { Piece } from './geometry'
 import type { Take } from './animation'
@@ -38,7 +39,10 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
     level === 'collision' &&
     model.actions?.some((a) => a.bindings.some((b) => b.property === 'deformation'))
   ) {
-    exported.actions = model.actions.filter((a) => a.bindings.every((b) => b.property !== 'deformation'))
+    exported.actions = model.actions
+      .map((a) => ({ ...a, bindings: a.bindings.filter((b) => b.property !== 'deformation') }))
+      .filter((a) => a.bindings.length)
+    if (!exported.actions.length) exported.capabilities = undefined
   }
   const h = hierarchy(doc, scope, exported, options, frame, take, all)
   const mapped = pieces.some((p) => p.material.normalMap)
@@ -60,6 +64,7 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
     level !== 'collision' && input.living?.length
       ? await (await import('../living/bake')).bakeLiving(input, h, level)
       : undefined
+  let restore: undefined | (() => void)
   try {
     if (actor) {
       stats.draws += actor.draws
@@ -77,6 +82,7 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
     }
     if (!stats.draws)
       throw Error('This export has no geometry. Review visibility, suppression and collision filters.')
+    if (actor && options.optimization?.instancing === 'off') restore = portableInstances(h.scene, signal)
     addAnimations(h, exported, signal)
     uniqueNames(h.scene)
     const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js')
@@ -101,6 +107,7 @@ export async function encodeScene(input: ExportScene, pieces: Piece[], level: No
       livingTriangles: actor?.triangles ?? 0,
     }
   } finally {
+    restore?.()
     actor?.dispose()
   }
 }

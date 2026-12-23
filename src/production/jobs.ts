@@ -129,6 +129,7 @@ export class ProductionJobs {
     private run: JobRunner,
     private notify: () => void,
     private removeCheckpoint?: (id: string) => Promise<void>,
+    private onForget?: (id: string) => void,
   ) {}
   private tick() {
     if (this.stopped) return
@@ -154,6 +155,7 @@ export class ProductionJobs {
     const i = this.list.indexOf(job)
     if (i < 0) return
     this.list.splice(i, 1)
+    this.onForget?.(job.id)
     void clean(job.artifact)
     job.artifact = undefined
     job.output = undefined

@@ -1,5 +1,6 @@
 import type { Model } from './format'
 import { readArchive, type EntryName } from './archive'
+import { capabilities } from './checks'
 export type Level = NonNullable<Model['level']>
 export const levels: Level[] = ['full', 'medium', 'distant', 'collision']
 
@@ -18,6 +19,10 @@ export async function unpackGame(blob: Blob, signal?: AbortSignal) {
     !Array.isArray(record.files)
   )
     throw Error('Unsupported runtime package. Open an individual GLB.')
+  capabilities(record.capabilities)
+  if (record.levels.some((r: { level: Level }) => !r || !levels.includes(r.level)))
+    throw Error('Unknown detail level in bundle manifest.')
+  if (record.files.some((x: unknown) => !x || typeof x !== 'object')) throw Error('Invalid manifest entry.')
   const variants = new Map<Level, Blob>(),
     recommendations = new Map<Level, number>(),
     errors = new Map<Level, number>()

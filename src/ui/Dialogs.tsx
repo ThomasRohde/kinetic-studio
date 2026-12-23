@@ -239,7 +239,14 @@ function Examples() {
         <button aria-pressed={!living} onClick={() => setLiving(false)}>
           Machines &amp; studies
         </button>
-        <small>Open an editable copy</small>
+        <button
+          className="gameExample"
+          disabled={s.loading || !!request}
+          onClick={() => start('gantry')}
+          title="Open the editable gantry with independent game actions"
+        >
+          Game Ready · Gantry
+        </button>
       </div>
       {living ? (
         <div className="productionGrid" role="group" aria-label="Living Worlds productions">
@@ -527,7 +534,7 @@ function About({ studio: s }: { studio: Studio }) {
     <>
       <div className="about">
         <img src={import.meta.env.BASE_URL + 'kinetic.svg'} alt="" />
-        Kinetic Studio <small>2.4.1</small>
+        Kinetic Studio <small>2.5.0</small>
       </div>
       <p>
         Local 3D modeling with Sculta 0.4.7, Three.js r187, Rapier 0.21.0 and SDT. Projects stay in this

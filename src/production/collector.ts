@@ -14,10 +14,12 @@ export async function collectInput(studio: Studio) {
     if (!response.ok) throw Error('Missing local collector ' + name)
     return response
   }
-  const { scope, sha256 } = (await (await get('grant')).json()) as { scope: Scope; sha256: string }
+  const { scope, sha256 } = (await (await get('grant')).json()) as { scope: Scope | null; sha256: string }
   const input = await (await get('input')).blob()
   if ((await digest(input)) !== sha256) throw Error('Input changed. Check the authorized file.')
   const project = await importProject(input, studio.assets)
-  await studio.open({ ...project, id: crypto.randomUUID(), revision: 0 })
+  // The runner supplies a disposable browser context per input. Preserve the
+  // approved stamp so independent rebuilds stay traceable to that document.
+  await studio.open(project)
   if (scope) studio.production.transfer.authorize(scope)
 }

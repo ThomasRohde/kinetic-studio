@@ -20,6 +20,7 @@ import { unpackGame, type Level } from './package'
 import { proxyWorld, shapes, verifyBasis } from './spatial'
 
 export { GameActions } from './actions'
+export { pairActor } from './actorPose'
 export { setVisible } from './kinetic'
 export {
   originalPart,
@@ -101,6 +102,12 @@ export async function loadGameAsset(
           (pack && pack.fingerprint !== rig.model.fingerprint)
         )
           throw Error('BINDING · Wrong level or model fingerprint.')
+        if (
+          pack &&
+          level !== 'collision' &&
+          JSON.stringify(pack.record.actions) !== JSON.stringify(rig.model.actions)
+        )
+          throw Error('BINDING · Bundle action index does not match the model.')
         if (primary) {
           if (
             primary.parts.size !== rig.parts.size ||
@@ -341,7 +348,8 @@ export class GameInstance {
     return this.proxies.filter((p) => !id || p.id === id).map((p) => proxyWorld(this.collisionRig, p))
   }
   resolveHit(hit: T.Intersection) {
-    if (!hit.object.visible || !this.rig.surfaces.some((s) => s.mesh === hit.object)) return
+    if (!this.rig.surfaces.some((s) => s.mesh === hit.object)) return
+    for (let o: T.Object3D | null = hit.object; o; o = o.parent) if (!o.visible) return
     return originalPart(this.rig, hit)
   }
   setVisible(id: string, visible: boolean) {

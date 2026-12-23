@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { cost, type Piece } from './geometry'
+import { cost, triangles, type Piece } from './geometry'
 import type { GameOptions } from './schema'
 
 export type Policy = NonNullable<GameOptions['optimization']>
@@ -12,7 +12,43 @@ export function decisions() {
     rigidDraws: 0,
     retainedDraws: 0,
     excluded: { transform: 0, material: 0, unique: 0, policy: 0 },
-    examples: [] as { owner: string; count: number; reason: string; deltaBytes: number }[],
+    examples: [] as {
+      owner: string
+      count: number
+      reason: string
+      deltaBytes: number
+      selected: 'instance' | 'batch'
+      costs: ReturnType<typeof alternatives>
+    }[],
+  }
+}
+
+// Compare the repeat in isolation. Draws and bounds below exclude its
+// neighbours, which can still share a rigid batch under the selected plan.
+function alternatives(group: Piece[]) {
+  const g = group[0].geometry,
+    count = group.length
+  const vertices = g.attributes.position.count,
+    faces = triangles(g)
+  const shared = cost(g),
+    unique = shared * count
+  const merged =
+    unique - count * (g.index?.array.byteLength ?? 0) + faces * 3 * count * (vertices * count > 65535 ? 4 : 2)
+  const box = new T.Box3()
+  const ranges = group.map(({ owner, region, local }) => {
+    box.union(g.boundingBox!.clone().applyMatrix4(local))
+    return region ? [owner, 0, vertices, 0, faces, region] : [owner, 0, vertices, 0, faces]
+  })
+  return {
+    separateBytes: unique,
+    sharedBytes: shared,
+    batchBytes: merged,
+    instancedBytes: shared + 64 * count,
+    instanceRangeBytes: new TextEncoder().encode(JSON.stringify(ranges)).byteLength,
+    spanMm: box
+      .getSize(new T.Vector3())
+      .toArray()
+      .map((n) => Number(n.toFixed(3))),
   }
 }
 
@@ -90,7 +126,9 @@ export function instances(
         report.excluded.unique++
         continue
       }
-      const savings = cost(group[0].geometry) * (n - 1) - 64 * n
+      const { geometry: g } = group[0]
+      const batchIndexBytes = triangles(g) * 3 * (g.attributes.position.count * n > 65535 ? 4 : 2)
+      const savings = (cost(g) + batchIndexBytes - (g.index?.array.byteLength ?? 0)) * n - cost(g) - 64 * n
       const entire = n === parts.length
       const accept =
         policy.instancing === 'auto' &&
@@ -102,6 +140,8 @@ export function instances(
         report.examples.push({
           owner: group[0].owner,
           count: n,
+          selected: accept ? 'instance' : 'batch',
+          costs: alternatives(group),
           deltaBytes: -savings,
           reason: accept
             ? 'Shared geometry with exact, positive uniform TRS'

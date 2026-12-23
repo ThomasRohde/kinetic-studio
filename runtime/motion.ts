@@ -3,7 +3,7 @@ import { actorTracks } from './deformation'
 import { rotation, type Rig } from './kinetic'
 import type { MotionFile, Property, Timing, Trs } from './format'
 
-import { values, validTrs, validateTiming } from './checks'
+import { values, validTrs, validateTiming, capabilities } from './checks'
 
 function same(a: Trs, b: Trs) {
   return (['position', 'rotation', 'pivot', 'scale'] as const).every((k) =>
@@ -27,6 +27,7 @@ export async function readMotion(file: Blob): Promise<MotionFile> {
     )
   )
     throw Error('Choose a Kinetic motion file with the .kinetic.clip.json extension.')
+  capabilities(motion.capabilities)
   return motion
 }
 
@@ -35,6 +36,7 @@ export type Playable = { clip: T.AnimationClip; timing: Timing }
 /** Never use an imported string as a PropertyBinding path. Resolve by ID,
  * then bind to an actual object UUID and one of three allowed properties. */
 export function bindMotion(rig: Rig, file: MotionFile): Playable {
+  capabilities(file?.capabilities)
   if (
     file?.format !== 'kinetic-clip' ||
     ![1, 2].includes(file.version) ||

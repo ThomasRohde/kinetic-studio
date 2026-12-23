@@ -163,6 +163,27 @@ dialog.wide:has(.gameResult) {
 .gameShape strong {
   color: var(--mint);
 }
+.gameFacts details[open] {
+  display: grid;
+  gap: 7px;
+}
+.gameFacts fieldset {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+}
+.gameFacts fieldset label {
+  flex: 1 1 66px;
+  min-width: 0;
+}
+.gameFacts input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+}
+.gameLimit select {
+  width: 100%;
+  margin-bottom: 6px;
+}
 .gameClip pre,
 .gameReadings pre,
 .gameAuthor pre {

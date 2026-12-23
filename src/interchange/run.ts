@@ -205,7 +205,9 @@ export async function runExport(
       store(
         'motion.kinetic.clip.json',
         writeClip(
-          model,
+          // The companion represents the complete take. Named subsets
+          // belong to the GLBs and the bundle action index.
+          { ...model, actions: undefined, capabilities: undefined },
           take,
           signal,
           input.deformation,
@@ -235,7 +237,16 @@ export async function runExport(
       version: 1,
       options,
       actions: model.actions,
-      capabilities: model.capabilities,
+      capabilities:
+        model.capabilities || levels.some((l) => l.choices?.instances)
+          ? {
+              version: 1,
+              required: [
+                ...(model.capabilities?.required ?? []),
+                ...(levels.some((l) => l.choices?.instances) ? ['instance-owners/1'] : []),
+              ],
+            }
+          : undefined,
       source: model.source,
       fingerprint: model.fingerprint,
       frame: model.frame,
@@ -251,7 +262,7 @@ export async function runExport(
           }
         : undefined,
       files: entries,
-      warnings: [...warnings],
+      warnings: [...warnings, ...budgetIssues(options, levels, 0, doc.revision).map((i) => i.message)],
     }
     store('manifest.json', new Blob([JSON.stringify(manifest, null, 2)]))
     progress?.(0.95, 'Checking and packing runtime files')

@@ -23,7 +23,16 @@ function retained(doc: SceneDocument, scope: MotionScope, model: Model, options:
   const { nodes } = plan(doc)
   for (const n of doc.nodes) {
     const s = n.semantic
-    if (n.living || !n.parentId || s?.independent || s?.interactionId || s?.point || s?.jointAxis || s?.role)
+    if (
+      n.living ||
+      !n.parentId ||
+      s?.independent ||
+      s?.interactionId ||
+      s?.point ||
+      s?.jointAxis ||
+      s?.role ||
+      (options.optimization && s?.collision && s.collision !== 'none')
+    )
       keep.add(n.id)
   }
   for (const s of model.sockets) keep.add(s.targetId)
@@ -40,7 +49,7 @@ function retained(doc: SceneDocument, scope: MotionScope, model: Model, options:
   return keep
 }
 
-export type Destination = { frame: T.Group; matrix: T.Matrix4 }
+export type Destination = { frame: T.Group; matrix: T.Matrix4; separate?: boolean }
 export function hierarchy(
   doc: SceneDocument,
   scope: MotionScope,
@@ -60,6 +69,7 @@ export function hierarchy(
   const camera = makeCamera(frame.camera, options.aspect, take)
   scene.add(basis, camera)
   const keep = retained(doc, scope, model, options, all)
+  const separate = new Set(options.separateIds)
   const anchors = new Map<string, T.Object3D>()
   const dest = new Map<string, Destination>()
   for (const n of plan(doc).parentsFirst) {
@@ -83,7 +93,11 @@ export function hierarchy(
     anchor.add(origin)
     parent.frame.add(anchor)
     anchors.set(id, anchor)
-    dest.set(id, { frame: origin, matrix: new T.Matrix4() })
+    dest.set(id, {
+      frame: origin,
+      matrix: new T.Matrix4(),
+      separate: separate.has(id) || n.semantic?.independent,
+    })
   }
   const animations = take?.channels.length ? [bindTake(take, anchors, camera)] : []
   return { scene, anchors, animations, dest }
