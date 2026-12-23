@@ -32,7 +32,7 @@ import { AssetPool, importProject } from './assets'
 import { Workshop } from './surface/author'
 import { Simulation } from './simulation'
 import { SoundDesk } from './sound/desk'
-import { Unattended } from './unattended/session'
+import { hostFolder, Unattended } from './unattended/session'
 import { active } from './production/jobs'
 import { Library } from './projects/library'
 import { example, packaged } from './examples'
@@ -307,6 +307,8 @@ export class Studio {
       this.loading = false
       this.notify()
     }
+    const folder = hostFolder()
+    if (folder) this.unattended.startFromHost(folder)
     this.bridge = connectAgent({
       store: this.store,
       workshop: this.workshop,

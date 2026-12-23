@@ -12,6 +12,17 @@ An unattended session lets a connected agent model several assets while you are 
 
 Keep the tab open. A reload ends the session, because the folder permission and the site list stay in memory. **Stop session**, **Disable tools** and a loss of folder access also end it. Stopping cancels a download or save in progress. Files that are already saved stay in the folder.
 
+## A hidden plugin window
+
+The [Claude plugin](../plugin/README.md) can run Studio in a hidden window, for example in a cloud container. Nobody can choose a folder there, so the plugin starts the session itself. `status` then gives `startedBy: "host"`.
+
+- The plugin always uses its own folder, `~/.kinetic-studio/output`. The agent cannot choose another one.
+- The list of import sites is empty, so `asset_import` with `action: "url"` is refused.
+- The rules for names and existing files below apply. The plugin checks them again outside the page.
+- The session continues after a reload. Studio writes the log only when there is something to record.
+
+In a visible window, only you can start a session.
+
 ## What the agent can do
 
 | Step           | Call                                                                               | Rules                                                                                                                               |

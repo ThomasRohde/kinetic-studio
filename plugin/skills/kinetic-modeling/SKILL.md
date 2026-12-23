@@ -48,7 +48,7 @@ The user sees the model in the Studio window. They usually do not see the pictur
 Call `project_export` with `estimate`, then `start`, then `status` until the job is complete.
 
 - **Default:** `review` opens the export dialog, and the user downloads the file.
-- **With an unattended session:** if `project_session` is in the tool list and `status` shows an active session, `project_export` with `action: "save"` writes to the folder that the user chose. Only the user can start this session, in **File and projects → Unattended session…**.
+- **With an unattended session:** if `project_session` is in the tool list and `status` shows an active session, `project_export` with `action: "save"` writes to the session folder. In a visible window, only the user can start this session, in **File and projects → Unattended session…**. In a hidden window, it is always active: save there, and give the user the path from `folder` and `saved` in the response.
 
 Projects are saved in the Studio window's own browser profile. Ask the user to download a `.kinetic` file for work that they want to keep or open in another browser.
 

@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+- The [Claude plugin](plugin/README.md) can save models and projects with no person present. In a hidden window, it gives Studio one output folder, `~/.kinetic-studio/output`. A visible window keeps the present rule: you start the session.
+- The save response gives the folder.
+- The plugin explains at once why Studio cannot start: Chrome runs as root, or the page address does not agree with the base path of the build. `KINETIC_NO_SANDBOX=1` starts Chrome without its sandbox, for containers that you trust.
 - `sound_inspect` detail `check` measures [what an agent cannot hear](docs/sound.md#check-a-sound-that-you-cannot-hear): piercing, hollow and repeated sounds, clipping, silence, loudness and stereo faults, each with its time. It can draw one picture of the whole take, and it can check an imported recording.
 - [Contact voices](docs/sound.md#make-a-mechanism-sound-real) make a ratchet, gear, clock, latch, tap, spring or wing sound like real metal parts. A spring can get tighter while a key turns.
 - A mix can stand in a [cabinet, room, workshop or hall](docs/sound.md#place-it-in-a-room). The microphone can follow the camera.
 - Put up to eight stereo recordings on the timeline. They can make way for the machine.
 - Export the [time of every sound event](docs/sound.md#compose-with-the-mechanism), or one layer of the mix.
+- The plugin's `studio_import` tool puts a sound, image or model file from the computer into the open project.
 - Projects that use none of these keep their sound.
 
 ## [2.7.0 · Claude Plugin](docs/release-notes-2.7.md) · 2026-12-23

@@ -42,6 +42,7 @@ If two Claude sessions use Studio at the same time, the second one gets a separa
 - Projects stay on your computer in `~/.kinetic-studio`. Uninstalling the plugin does not delete them. Delete that folder to remove them.
 - The window loads Studio from GitHub Pages. Catalogue searches and imports can contact other sites, as in the normal app.
 - Studio pictures that Claude takes are also saved in `~/.kinetic-studio/pictures`, so that Claude can show them to you. The plugin keeps the newest 100.
+- In a hidden window, Claude can save models and projects in `~/.kinetic-studio/output` without asking. It cannot replace or delete a file that was there before, choose another folder or import from a web address. In a visible window, Claude can save files only after you start an [unattended session](../docs/unattended.md).
 - Claude receives the project details and pictures that it asks for.
 - The server opens no network port. It controls the browser through a private pipe.
 
@@ -55,6 +56,11 @@ Set these environment variables before you start Claude.
 | `KINETIC_STUDIO_URL` | Another Studio address, such as a local build                               |
 | `KINETIC_HOME`       | Another folder for projects and the saved tool list                         |
 | `KINETIC_HEADLESS`   | `1` runs with no visible window. This is automatic on Linux with no display |
+| `KINETIC_NO_SANDBOX` | `1` starts Chrome without its sandbox. Chrome needs this to run as root     |
+
+The Chrome sandbox protects your computer from harmful web pages. Set `KINETIC_NO_SANDBOX` only in a container that you trust.
+
+A local build must be served below its base path, such as `http://127.0.0.1:4173/kinetic-studio/`.
 
 ## Development
 

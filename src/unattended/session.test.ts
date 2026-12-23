@@ -59,6 +59,20 @@ describe('unattended session', () => {
     await vi.waitFor(async () => expect((await f.log()).ended.reason).toBe('Stopped by the owner.'))
   })
 
+  it('starts for a host with no sites, and writes a log only with the first entry', async () => {
+    const f = folder()
+    const s = new Unattended(() => {})
+    s.startFromHost(f.handle)
+    expect(s.status()).toMatchObject({ active: true, startedBy: 'host', sites: [], folder: 'assets' })
+    expect(() => s.permit('https://a.example/x.glb')).toThrow(/No sites are permitted/)
+    expect(f.disk.size).toBe(0)
+    await s.save(result('crate'))
+    expect(await f.log()).toMatchObject({ entries: [{ kind: 'save', name: 'crate.glb' }] })
+    s.stop()
+    await vi.waitFor(async () => expect((await f.log()).ended).toBeTruthy())
+    expect(f.disk.size).toBe(2)
+  })
+
   it('keeps existing files and records each save', async () => {
     const f = folder({ 'crate.glb': 'old' })
     const s = new Unattended(() => {})
@@ -70,6 +84,19 @@ describe('unattended session', () => {
     expect(await f.log()).toMatchObject({
       entries: [{ kind: 'save', name: 'crate 2.glb', bytes: 3, sha256: 'abc' }, { name: 'crate 3.glb' }],
     })
+  })
+
+  it('takes the next number when another window reserves the name first', async () => {
+    const f = folder()
+    const open = f.handle.getFileHandle.bind(f.handle)
+    f.handle.getFileHandle = async (name, options) => {
+      if (name === 'crate.glb' && options?.create) throw named('NoModificationAllowedError')
+      return open(name, options)
+    }
+    const s = new Unattended(() => {})
+    s.startFromHost(f.handle)
+    expect(await s.save(result('crate'))).toMatchObject({ name: 'crate 2.glb' })
+    expect(s.active).toBe(true)
   })
 
   it('leaves no partial file and ends when the browser withdraws access', async () => {
