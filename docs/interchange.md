@@ -1,5 +1,14 @@
 # Animated GLB and game assets
 
+## Game Ready additions
+
+See the [complete Gantry workflow](game-ready.md), [WebMCP requests](webmcp.md#game-jobs) and [measured comparison](game-ready-evidence.md). Runtime and bundle modes already merged compatible rigid parts in 2.4.1. New options are opt-in. Existing documents and requests can omit them.
+
+- Store up to 128 action definitions in `timeline.actions`. Supply distinct `actionIds` to an animated export. A standalone clip takes one ID. The ordinary take remains available. Each selected ID maps to an `action_<id>` animation and an explicit mask in the model's action index. A bone or morph action needs a visual model. Set the standalone deformation clip window to its exact range. Collision carries eligible rigid channels.
+- The [model types](../runtime/format.ts) distinguish the optional capability contract from the editable document and clip versions. Check required capabilities and glTF extensions first. The reader rejects unknown requirements. A bundle links the action index, model fingerprint, variants and entry hashes. Use a matching original model for an independent clip, including all frames needed by its masks.
+- Use `optimization` to choose a policy, instancing and budgets. Inspect each level after encoding. A repeated rigid draw uses `EXT_mesh_gpu_instancing` with owner mapping. Preserve the instance index in a hit. For plain consumers request `instancing: "off"` and verify dependencies. Retain switches and sockets explicitly when later material or transform changes are expected. Open source triangles remain traceable through ranges on merged surfaces.
+- The [schema](../src/interchange/schema.ts) defines the limits. Compare final geometry buffers, deliveries and actual visibility in the target application. A lower call count can increase submitted triangles at a close camera. The [player](runtime.md) and inspector use the same validated loader.
+
 Keep the editable project as the source for geometry, finishes, constraints and sound. Use the export panel to make a presentation or runtime copy. Full detail is the default. Hidden branches stay out of the mesh, including children of hidden groups. A hidden driver can still affect a visible part.
 
 ## Choose a deliverable

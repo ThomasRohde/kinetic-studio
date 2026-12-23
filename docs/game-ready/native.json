@@ -1,0 +1,507 @@
+{
+  "method": "Native Chrome, scripted protocol",
+  "browser": "159.0.8154.113",
+  "version": "2.5.0",
+  "toolCount": 18,
+  "project": "Gantry",
+  "descriptions": {
+    "project_export": "Estimate, queue or review game GLBs, actions and bundles. Inspect exported owners, colliders, actions, surfaces or diagnostics by jobId and level. Result is metadata. Only a trusted host with owner approval may read chunks. See production.",
+    "scene_apply": "Reuse models or assemblies first. Build for precision, control, no fit or by request. Atomic stamped edits. estimate for cost, dryRun to preview. Removes subtrees.",
+    "studio_describe": "Start here. Search and reuse before modeling real objects. Get stamps, game actions, optimization, result inspection and delivery guidance. See runtime for game assets.",
+    "timeline_control": "Live play, pause, seek or speed. Set explode to 0..1 or null to restore timed tracks."
+  },
+  "publicBuild": [
+    {
+      "scenario": "crane",
+      "request": "I need this overhead crane in my browser game. I should be able to move the trolley and raise the hook at the same time. Show me where the player stands to operate it.",
+      "operations": [
+        "studio_describe",
+        "studio_describe.runtime",
+        "scene_inspect.assemblies",
+        "scene_inspect.assets",
+        "scene_inspect.nodes",
+        "timeline_control",
+        "project_export.estimate",
+        "project_export.start",
+        "project_export.status",
+        "project_export.result",
+        "project_export.inspect"
+      ],
+      "revisions": [
+        1
+      ],
+      "jobs": [
+        {
+          "profile": "bundle",
+          "revision": 1,
+          "bytes": 224951,
+          "sha256": "60672d6a9f1d8af6475f42fa7191b46256fa9c92537646e669e73ce8262e95e8",
+          "draws": 21,
+          "triangles": 564,
+          "geometryBytes": 24096,
+          "instances": 12,
+          "requiredExtensions": [
+            "EXT_mesh_gpu_instancing"
+          ],
+          "warnings": [
+            "Lighting, environment, shadows and viewport effects are viewer settings. Recreate them in the destination."
+          ]
+        }
+      ],
+      "readback": {
+        "origin": [
+          0.632,
+          1.7625000000000002,
+          3.913536161803677e-16
+        ],
+        "point": [
+          -2.24,
+          1.1999999999999997,
+          0.9500000000000003
+        ],
+        "actions": [
+          "crane.travel",
+          "crane.lift",
+          "crane.lift"
+        ]
+      }
+    },
+    {
+      "scenario": "yard",
+      "request": "The yard gets slow when I look towards the trees. Make it cheaper to draw, but keep the red switches clickable and the signs readable. Show me what changed.",
+      "operations": [
+        "studio_describe",
+        "studio_describe.runtime",
+        "scene_inspect.assemblies",
+        "scene_inspect.assets",
+        "scene_inspect.nodes",
+        "timeline_control",
+        "scene_apply",
+        "project_export.estimate",
+        "project_export.start",
+        "project_export.status",
+        "project_export.result",
+        "project_export.inspect"
+      ],
+      "revisions": [
+        1,
+        2
+      ],
+      "jobs": [
+        {
+          "profile": "runtime",
+          "revision": 2,
+          "bytes": 3001332,
+          "sha256": "21f2da5f7cae45e34e92df0acea48d4935daf5772d0a682e7be4326dabde1c82",
+          "draws": 28,
+          "triangles": 23253,
+          "geometryBytes": 2018148,
+          "instances": 0,
+          "requiredExtensions": [],
+          "warnings": [
+            "Living surfaces use sampled joint transforms and morph weights. Wind uses the Studio runtime. Other viewers show still foliage. Portable plant placements use individual draws and shared buffers.",
+            "Lighting and weather are Kinetic metadata. The player recreates the sun, sky and haze with approximate reflections and optional shadows. Other viewers must supply lighting. Bloom and contact shading stay in Studio."
+          ]
+        },
+        {
+          "profile": "runtime",
+          "revision": 2,
+          "bytes": 2941796,
+          "sha256": "685e13f2609ad5d925b3635b60b6d25b83ca3ab374cbb840500014110bd4da3d",
+          "draws": 29,
+          "triangles": 23253,
+          "geometryBytes": 1957668,
+          "instances": 108,
+          "requiredExtensions": [
+            "EXT_mesh_gpu_instancing"
+          ],
+          "warnings": [
+            "Living surfaces use sampled joint transforms and morph weights. Wind uses the Studio runtime. Other viewers show still foliage. Instanced plants require EXT_mesh_gpu_instancing.",
+            "Lighting and weather are Kinetic metadata. The player recreates the sun, sky and haze with approximate reflections and optional shadows. Other viewers must supply lighting. Bloom and contact shading stay in Studio."
+          ]
+        }
+      ],
+      "readback": "5 independently pickable switches and a visible sign"
+    },
+    {
+      "scenario": "cabinet",
+      "request": "The player gets caught on the cabinet. Check the collision shape against the visible model and give me its dimensions for my game.",
+      "operations": [
+        "studio_describe",
+        "studio_describe.runtime",
+        "scene_inspect.assemblies",
+        "scene_inspect.assets",
+        "scene_inspect.nodes",
+        "timeline_control",
+        "project_export.estimate",
+        "project_export.start",
+        "project_export.status",
+        "project_export.result",
+        "project_export.inspect"
+      ],
+      "revisions": [
+        1
+      ],
+      "jobs": [
+        {
+          "profile": "bundle",
+          "revision": 1,
+          "bytes": 224951,
+          "sha256": "a091b88777446cc3f2488262a1f42ceef92497f5737b39f8faf44da629b9e9f4",
+          "draws": 21,
+          "triangles": 564,
+          "geometryBytes": 24096,
+          "instances": 12,
+          "requiredExtensions": [
+            "EXT_mesh_gpu_instancing"
+          ],
+          "warnings": [
+            "Lighting, environment, shadows and viewport effects are viewer settings. Recreate them in the destination."
+          ]
+        }
+      ],
+      "readback": {
+        "center": [
+          -1.7299999999999998,
+          1.1449999999999996,
+          0.8500000000000001
+        ],
+        "dimensions": [
+          1.58,
+          1.85,
+          0.44
+        ],
+        "halfExtents": [
+          0.79,
+          0.925,
+          0.22
+        ],
+        "visualOrigin": [
+          -1.73,
+          1.1449999999999998,
+          0.8500000000000002
+        ]
+      }
+    },
+    {
+      "scenario": "drone",
+      "request": "I want four copies of this inspection drone. Give them different rotor phases and let one flash when it takes damage. Prepare the files for my local build.",
+      "operations": [
+        "studio_describe",
+        "studio_describe.runtime",
+        "scene_inspect.assemblies",
+        "scene_inspect.assets",
+        "scene_inspect.nodes",
+        "timeline_control",
+        "scene_apply",
+        "project_export.estimate",
+        "project_export.start",
+        "project_export.status",
+        "project_export.result",
+        "project_export.inspect"
+      ],
+      "revisions": [
+        1,
+        2
+      ],
+      "jobs": [
+        {
+          "profile": "runtime",
+          "revision": 2,
+          "bytes": 65052,
+          "sha256": "ac9bd8420afec70ea41385dd455c91c49fa5d5661192972aceda77bcaf6597b3",
+          "draws": 23,
+          "triangles": 588,
+          "geometryBytes": 30456,
+          "requiredExtensions": [],
+          "warnings": [
+            "Lighting, environment, shadows and viewport effects are viewer settings. Recreate them in the destination."
+          ]
+        }
+      ],
+      "readback": {
+        "poses": [
+          [
+            0.001,
+            0,
+            0
+          ],
+          [
+            0.0005358268465734497,
+            1.8747845719680322e-19,
+            -0.0008443279099715185
+          ],
+          [
+            -0.0009980266196026903,
+            -1.3942275158012457e-20,
+            0.00006279042520632183
+          ],
+          [
+            0.0002486898911190281,
+            -2.1506865965547842e-19,
+            0.0009685831354834846
+          ]
+        ],
+        "independent": "status_led",
+        "collection": "Separate owner approval required"
+      }
+    },
+    {
+      "scenario": "default",
+      "request": "Rebuild the approved assets into my designated test output and verify the result. Resume if the transfer is interrupted.",
+      "operations": [
+        "studio_describe",
+        "studio_describe.runtime",
+        "scene_inspect.assemblies",
+        "scene_inspect.assets",
+        "scene_inspect.nodes",
+        "timeline_control",
+        "project_export.estimate",
+        "project_export.start",
+        "project_export.status",
+        "project_export.result",
+        "project_export.read",
+        "project_export.inspect"
+      ],
+      "revisions": [
+        1
+      ],
+      "jobs": [
+        {
+          "profile": "bundle",
+          "revision": 1,
+          "bytes": 224951,
+          "sha256": "7e0429ad11cf54ebc0ac676ed1adc830adfa070f3ed49fdd7316e3279ed09a91",
+          "draws": 21,
+          "triangles": 564,
+          "geometryBytes": 24096,
+          "instances": 12,
+          "requiredExtensions": [
+            "EXT_mesh_gpu_instancing"
+          ],
+          "warnings": [
+            "Lighting, environment, shadows and viewport effects are viewer settings. Recreate them in the destination."
+          ]
+        }
+      ],
+      "readback": "No bytes returned"
+    },
+    {
+      "scenario": "refused",
+      "request": "Rebuild the approved assets into my designated test output and verify the result. Resume if the transfer is interrupted.",
+      "operations": [
+        "studio_describe",
+        "studio_describe.runtime",
+        "scene_inspect.assemblies",
+        "scene_inspect.assets",
+        "scene_inspect.nodes",
+        "timeline_control",
+        "project_export.estimate",
+        "project_export.start",
+        "project_export.status",
+        "project_export.result",
+        "project_export.inspect"
+      ],
+      "revisions": [
+        1
+      ],
+      "jobs": [
+        {
+          "profile": "bundle",
+          "revision": 1,
+          "bytes": 224951,
+          "sha256": "c5c3e2f5354d3a950fb5970e7c088eb07b3e761d7b7399119a3c2cd79a4b0e25",
+          "draws": 21,
+          "triangles": 564,
+          "geometryBytes": 24096,
+          "instances": 12,
+          "requiredExtensions": [
+            "EXT_mesh_gpu_instancing"
+          ],
+          "warnings": [
+            "Lighting, environment, shadows and viewport effects are viewer settings. Recreate them in the destination."
+          ]
+        }
+      ],
+      "readback": "Host declined. No request for bytes."
+    },
+    {
+      "scenario": "stale",
+      "request": "Rebuild the approved assets into my designated test output and verify the result. Resume if the transfer is interrupted.",
+      "operations": [
+        "studio_describe",
+        "studio_describe.runtime",
+        "scene_inspect.assemblies",
+        "scene_inspect.assets",
+        "scene_inspect.nodes",
+        "timeline_control",
+        "project_export.estimate",
+        "project_export.start",
+        "project_export.status",
+        "project_export.result",
+        "scene_apply",
+        "project_export.read",
+        "project_export.inspect"
+      ],
+      "revisions": [
+        1,
+        2
+      ],
+      "jobs": [
+        {
+          "profile": "bundle",
+          "revision": 1,
+          "bytes": 224951,
+          "sha256": "1d842381fd6e58ee340892acfb1f9ba8388d1e76bf588d630c62bae46433f028",
+          "draws": 21,
+          "triangles": 564,
+          "geometryBytes": 24096,
+          "instances": 12,
+          "requiredExtensions": [
+            "EXT_mesh_gpu_instancing"
+          ],
+          "warnings": [
+            "Lighting, environment, shadows and viewport effects are viewer settings. Recreate them in the destination."
+          ]
+        }
+      ],
+      "readback": "No bytes returned"
+    }
+  ],
+  "localCollector": [
+    {
+      "label": "No grant or refusal",
+      "permit": false,
+      "revision": 1,
+      "dialogs": 0,
+      "downloads": 0,
+      "errors": [],
+      "events": [
+        "metadata only",
+        "read denied",
+        "stable pages"
+      ]
+    },
+    {
+      "label": "Scoped rebuild and cabinet dimensions",
+      "permit": true,
+      "revision": 1,
+      "dialogs": 0,
+      "downloads": 0,
+      "errors": [],
+      "events": [
+        "concurrent trolley and lift",
+        "independent cabinet dimensions",
+        "refused byteOffset",
+        "refused byteLength",
+        "refused resultId",
+        "refused recipient",
+        "job substitution refused",
+        {
+          "format": "game",
+          "bytes": 230895,
+          "sha256": "bad7dc6cfe594bcaa07748cf0eda7bded1e726ea5af21494ddcac34b4fca5bfd",
+          "complete": true,
+          "interrupted": true
+        },
+        {
+          "retries": 1,
+          "lostAt": 49152,
+          "resumedAt": 49152,
+          "identical": true
+        },
+        "cancellation, damaged output and existing destination preserved",
+        "stale denied",
+        "released denied"
+      ]
+    },
+    {
+      "label": "Pinned and separately authorized clip",
+      "permit": true,
+      "revision": 1,
+      "dialogs": 0,
+      "downloads": 0,
+      "errors": [],
+      "events": [
+        "public timeline edit",
+        "stale denied",
+        "explicitly pinned",
+        {
+          "format": "game",
+          "bytes": 8588,
+          "chunks": 1,
+          "maxChunkBytes": 8588,
+          "retries": 0,
+          "sha256": "0ee00762010c2667529bdca6f70efffc5b8e9796ae220a17ed90166c7f0066cf",
+          "complete": true
+        }
+      ]
+    },
+    {
+      "label": "Quota",
+      "permit": true,
+      "revision": 1,
+      "dialogs": 0,
+      "downloads": 0,
+      "errors": [],
+      "events": [
+        "read refused above grant"
+      ]
+    },
+    {
+      "label": "Editable project",
+      "permit": true,
+      "revision": 1,
+      "dialogs": 0,
+      "downloads": 0,
+      "errors": [],
+      "events": [
+        {
+          "format": "project",
+          "bytes": 14932,
+          "sha256": "7a074c15a718dfada74e224691cc517b5e77b849b10379a20013b9dabd68649a",
+          "complete": true,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "label": "WAV",
+      "permit": true,
+      "revision": 16,
+      "dialogs": 0,
+      "downloads": 0,
+      "errors": [],
+      "events": [
+        {
+          "format": "wav",
+          "bytes": 96044,
+          "sha256": "741387947d5b91913a12e62bb787af4e12d45a1d7a9ee3b7784222579087a281",
+          "complete": true,
+          "interrupted": true
+        }
+      ]
+    },
+    {
+      "label": "Loss of tab",
+      "permit": true,
+      "revision": 1,
+      "dialogs": 0,
+      "downloads": 0,
+      "errors": [],
+      "events": [
+        "lost tab aborted",
+        {
+          "format": "game",
+          "bytes": 49152,
+          "chunks": 1,
+          "maxChunkBytes": 49152,
+          "retries": 0,
+          "sha256": "bad7dc6cfe594bcaa07748cf0eda7bded1e726ea5af21494ddcac34b4fca5bfd",
+          "complete": false,
+          "reason": "Error"
+        }
+      ]
+    }
+  ]
+}

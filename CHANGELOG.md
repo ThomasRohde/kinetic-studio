@@ -1,5 +1,13 @@
 # Kinetic Studio changelog
 
+## [2.5.0 · Game Ready](docs/release-notes-2.5.md) · 2026-12-23
+
+- Game exports can instance repeated rigid geometry, protect individual owners and enforce per-level budgets. The report explains each sampled decision and the delivered cost.
+- Save independent action masks on the timeline and play, sample, reverse or crossfade named actions. Keep the original single-take workflow by omitting new fields.
+- Inspect the encoded job in Studio and WebMCP. Pick a source owner, compare levels, overlay colliders, edit the original box and rebuild after a stale revision.
+- Install the typed [Three.js adapter](adapter/README.md) from the release. The player, inspector and separate Gantry consumer share its reader.
+- Retrieve authorized game, editable project and WAV results in checked chunks. Manual review remains the default. See the [walkthrough](docs/game-ready.md) and [production evidence](docs/game-ready-evidence.md).
+
 ## Web update after 2.4.1 · 2026-12-22
 
 - The [agent workflow](docs/agent-guide.md#start-with-what-already-exists) starts with existing project assets and definitions, then visual model comparison. Parametric geometry remains available for precision and editable designs.

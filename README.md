@@ -1,8 +1,10 @@
 # Kinetic Studio
 
-**Kinetic Studio 2.4.1 · Living Worlds**
+**Kinetic Studio 2.5.0 · Game Ready**
 
-[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.4.1](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.4.1) · [Release notes and known limitations](docs/release-notes-2.4.1.md) · [Changelog](CHANGELOG.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/production-evidence.md)
+[Open Kinetic Studio](https://thomasrohde.github.io/kinetic-studio/) · [Download 2.5.0](https://github.com/ThomasRohde/kinetic-studio/releases/tag/v2.5.0) · [Release notes and known limitations](docs/release-notes-2.5.md) · [Changelog](CHANGELOG.md) · [Upgrade from 2.2](docs/migration.md) · [Agent guide](docs/agent-guide.md) · [Verification](docs/game-ready-evidence.md)
+
+Try [Gantry](https://thomasrohde.github.io/kinetic-studio/?example=gantry). Move the trolley and raise the hook independently. Inspect the exported cabinet, compare collision and detail, then run the same file in a clean Three.js application. Follow the [Game Ready walkthrough](docs/game-ready.md) for action masks, budgets and approved unattended collection. Get the [typed Three.js adapter](adapter/README.md) or review the [production measurements](docs/game-ready-evidence.md).
 
 Open [The Operator](https://thomasrohde.github.io/kinetic-studio/?example=operator), [Field Station](https://thomasrohde.github.io/kinetic-studio/?example=field), [The Herd](https://thomasrohde.github.io/kinetic-studio/?example=herd) or [Reclamation · Highline](https://thomasrohde.github.io/kinetic-studio/?example=highline). [Explore the guides](docs/release-notes-2.4.md#guides-and-compatibility) for people, animated models, nature, game delivery and recovery.
 

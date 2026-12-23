@@ -1,0 +1,8 @@
+asset,bytes,chunks,maxChunk,retries,revision,matchingSHA256,actions,protectedExplicit
+works,1961120,40,49152,0,4,1,0,70
+plant,1264208,26,49152,0,3,1,6,66
+grid,862756,18,49152,0,2,1,8,14
+grove,19402524,395,49152,1,4,1,1,0
+kit,872376,18,49152,0,2,1,2,5
+flight,588824,12,49152,0,3,1,2,0
+sentinel,897232,19,49152,0,2,1,8,50

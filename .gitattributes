@@ -7,3 +7,4 @@
 *.kinetic binary
 *.mp4 binary
 *.wav binary
+*.gz binary

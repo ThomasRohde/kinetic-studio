@@ -1,5 +1,9 @@
 # Building with an agent
 
+For a game request, use the [Gantry walkthrough](game-ready.md) and [native tool sequence](webmcp.md#game-jobs). Begin with the existing scene, reusable definitions, assets and rights. Compare suitable local and permitted online candidates visually. A precision mechanism can justify editable construction. Identify parts that must move, receive individual materials, carry attachments or answer picks before batching. Preserve existing actions when editing the timeline. Compare at least one close and one wide view of the delivered file.
+
+For “I need this crane in my game”, find travel, lift and the operator point. Layer the two poses and report the contact in game metres. Show any conflicts and cost warnings. Download remains an owner action. A trusted collector may receive the exact result under a separate, bounded grant. Never ask for a key or payload in chat. Report the source stamp, digest, measured outcome and whether a consumer verified the file.
+
 Open Kinetic Studio in a WebMCP-capable browser. Give your agent access to the studio tab. The editor and the agent share one live project. You can orbit, select a part or adjust a finish as the agent works. Watch the activity panel for the current batch, its outcome and any modeling errors.
 
 The [WebMCP reference](webmcp.md) lists all 18 tools. Pick a [starter prompt](migration-2.2.md#prompts-to-paste), try the [vehicle door](articulation.md) or follow [FIELD UNIT](field-unit.md) from an empty scene to a working robot.

@@ -91,7 +91,61 @@ Include the project stamp in every call below except `scene_history` with `actio
 | `timeline_control`   | Optional `time`, `playing`, `speed`, `explode`                             | Seek, play or pause, set speed from 0.05 to 8, or preview separation from 0 to 1. Send `explode: null` to restore timed tracks.                                                                                                                                                                                                                                     |
 | `camera_control`     | `action` plus `ids` or `patch`                                             | `frame` fits a list of IDs or the whole assembly. `set` commits an undoable camera patch.                                                                                                                                                                                                                                                                           |
 | `scene_history`      | `action` defaults to `list`, `limit` defaults to 8 (1–30)                  | Reports `undo` and `redo` stacks newest first. `undo` and `redo` operate on one entry and only when its actor is `agent`. Revisiting a project starts fresh undo history.                                                                                                                                                                                           |
-| `project_export`     | `action`, `format` and `options` or `jobId`, optional `offset` and `limit` | [Production jobs](production.md) for `project`, `glb`, `animated`, `game`, `sculta`, `png`, `wav`, `video` or `validation`. Default action `review` opens a dialog. `estimate` and `start` take a format. `list` returns current-project jobs. Manage a job with `status`, `result`, `review`, `cancel`, `resume` or `release`. Only a user action starts delivery. |
+| `project_export` | `action`, `format` and `options` or `jobId` | [Production jobs](production.md) for `project`, `glb`, `animated`, `game`, `sculta`, `png`, `wav`, `video` or `validation`. Default `review` opens a dialog. Use `estimate`, `start`, `list`, `status`, `result`, `inspect`, `cancel`, `resume` or `release` as appropriate. `read` needs a separate transfer grant. |
+
+### Game jobs
+
+Start with `studio_describe({})`, then `studio_describe({topic:"runtime"})`. Inspect assets, assemblies and nodes through `scene_inspect`. Use `timeline_control` with the current stamp to read the full timeline. For an edit, merge by stable ID into the existing list. The `scene_apply` command `{op:"timeline",patch:{actions:mergedList}}` replaces the list atomically. Save related changes together. Use the resulting project ID and revision on the next call.
+
+Here is one entry from Gantry. The property is a local channel on an animated target. For rotation use `quaternion`. A rig can expose `deformation`. To control a parent and child independently, give them disjoint masks.
+
+```json
+{
+  "id": "crane.lift", "name": "Lift and reeve",
+  "rangeSeconds": [0, 4], "playback": "normalized", "stop": "hold",
+  "reference": "export-start",
+  "bindings": [
+    { "partId": "load", "property": "position" },
+    { "partId": "cable", "property": "scale" }
+  ]
+}
+```
+
+For an untouched Gantry example, estimate this `project_export` request. Replace the illustrative stamp with the active values.
+
+```json
+{
+  "projectId": "gantry", "revision": 1, "action": "estimate", "format": "game",
+  "options": {
+    "profile": "bundle", "fps": 24,
+    "actionIds": ["crane.travel", "crane.lift"],
+    "collisionIds": ["power_box", "gate0", "gate2"],
+    "optimization": {
+      "policy": "balanced", "instancing": "auto",
+      "budgets": {
+        "full": { "modelDraws": 180, "triangles": 40000, "severity": { "triangles": "block" } },
+        "deliveryBytes": 8388608, "onExceeded": "warn"
+      }
+    }
+  }
+}
+```
+
+When feasible, submit with `action:"start"`. Poll `status` by job ID. Retrieve `result` on completion and check stamp, warnings, per-level costs, required extensions and `artifact`. Substitute its result ID and the original job ID below.
+
+```json
+{
+  "projectId": "gantry", "revision": 1, "action": "inspect",
+  "jobId": "<jobId>", "resultId": "<artifact.resultId>",
+  "level": "full", "section": "owners", "owner": "load",
+  "poses": [{"id":"crane.travel","phase":0.6},{"id":"crane.lift","phase":0.25}],
+  "offset": 0, "limit": 12
+}
+```
+
+Expect a load origin near [0.632, 1.7625, 0] m. Repeat with `query:"hoist"` in place of `owner` to find the point [-2.24, 1.20, 0.95] m. Use `section:"colliders"`, `level:"collision"` and `owner:"power_box"` for the cabinet. Other sections are `surfaces`, `actions` and `diagnostics`. The actions section has one row per binding. Group by action ID to count controls. Pages return at most 24 items. Keep the same filters, pose, level, result ID and digest. Stop if the snapshot changes. Inspect the source using `scene_capture` and compare the artifact in **Inspect result**. Use `review` for interactive collection.
+
+Only a trusted consumer may request `read`. It supplies the stamp, job ID, result ID, recipient, private grant key, byte offset and length. Request 1–49,152 bytes sequentially. Check each range and the final digest. On denial stop or return to review. See [production](production.md#inspect-and-collect), the [local runner](../scripts/game-ready/collect.mjs) and [native journeys](../tests/host/game-ready.mjs). No grant, path or payload belongs in an agent transcript.
 
 ### Finishes and image transport
 

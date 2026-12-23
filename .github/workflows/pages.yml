@@ -27,8 +27,17 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
+        env:
+          KINETIC_GANTRY: '1'
+      - run: npm run test:game-metrics
+      - run: npm run adapter:pack
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+      - name: Install and exercise the released adapter in an independent consumer
+        run: npm run adapter:verify -- .test/adapter/gantry.zip --physics
+        env:
+          KINETIC_INSTALL_ONLINE: '1'
+          KINETIC_BROWSER: chromium
       - name: Install independent media decoders for export tests
         run: sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run test:browser

@@ -54,6 +54,14 @@ Start with `studio_describe` and `{"topic":"production"}`. Its examples contain 
 - For `complete` or `partial` read `{"action":"result","jobId":"…","offset":0,"limit":20}`. Inspect `source`, `stale`, `summary`, `coverage` and `downloadReady`. Page readings and unresolved items separately through their counts with limits from 1 to 100. A file result is metadata. Use `review` with the job ID for the user to collect it. The tool never starts a download or picks a destination.
 - Use `cancel`, `resume` or `release` with just stamps and `jobId`. A stale result remains evidence for its own revision. Refresh stamps after edits and start a fresh measurement. Only the owning project can manage its job through the agent interface.
 
+## Inspect and collect
+
+For a completed game job, `project_export` action `inspect` reads the encoded result. Choose a level and request a page of owners, surfaces, actions, colliders or diagnostics. Use the same job ID, digest and source revision across pages. See the [native requests](webmcp.md#game-jobs).
+
+Interactive review and ordinary downloads work without a grant. For an eligible completed `game`, `wav` or `project` file up to 128 MiB, `result.artifact` gives the version, result ID, media type, byte count, SHA-256 and read limit. Possession of this metadata grants no access. The [authorized local runner](game-ready.md#3--collect-the-approved-job) supports a separate recipient, time, format and byte allowance. The published editor has no runner bootstrap. The Jobs panel can authorize or revoke an exact file. Authorize the editable project separately from its rendered output.
+
+Read one chunk at a time through the host adapter. Each response is bound to the same job and artifact. Continue from `nextByteOffset` or repeat an earlier range after a lost response. Verify all metadata, final length and SHA-256 before making a file visible. A stale revision needs explicit pinned permission and `pinned: true` on the read. A scope change, different identity, expiration, release or revocation requires stopping. Start from zero after rebuilding. No grant survives reload. Failed, partial, running and cancelled jobs cannot be collected. Byte retries and study checkpoints are independent.
+
 ## Recovery and capacity
 
 One heavy job executes per tab. Four requests can be active, including queued jobs. The tab keeps up to twelve entries, budgeting 512 MiB of memory results and 6 GiB of private files across projects. Active requests reserve their estimates. Studio checks the actual size again on completion. Finished entries expire after two hours. An open delivery or release transaction pins its entry until that operation returns. Reloading closes the in-memory queue.

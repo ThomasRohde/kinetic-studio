@@ -1,5 +1,11 @@
 # Runtime player and integration
 
+For new games use [the supported Three.js package](../adapter/README.md) and [Gantry integration guide](game-ready.md). Install the tagged archive with Three 0.187.0. It exposes the same reader as the player without an editor dependency. Keep the raw contracts below for direct integrations and other engines.
+
+Use `loadGameAsset` for a Studio GLB or ZIP, `source.instantiate()` per actor and `instance.update(seconds)` on your clock. The instance owns pose, material overrides and filtered views. Shared resources survive until the last instance and source are released. Read `source.report` before replacing a live asset. Force a delivered level or use projected error and hysteresis. Use `resolveHit` with a complete Three intersection, including the instance index. Use `colliders()` to get world shapes after updating the pose.
+
+With named actions, enumerate `instance.actions.list`. Do not start every animation or infer a mask from array order. The original complete take can coexist with named glTF animations. Use an explicit policy for conflicting channels. The package checks action indices, relationships between bundle levels and optional entry digests. A legacy bundle can be readable without embedded hashes. Verify the outer file separately.
+
 Open the runtime page at `/kinetic-studio/runtime/` on the local Vite server after `npm run dev`. The page has its own Three.js entry point and uses local files. It has no dependency on an open editor, a Studio document, the modeling kernel or a physics engine.
 
 ## Try it with the original example
@@ -166,6 +172,8 @@ Static meshes use reduced geometry. A moving triangle mesh becomes convex. This 
 Proxy offsets, size, radius, length and height are in owner-local millimetres. XYZ rotation uses degrees. A box stores full extents. A capsule's `length` is its straight span, excluding hemispheres. Cylinders and capsules point along local Z before the shape rotation. Surface shapes use their corresponding range labels `proxy-0`, `proxy-1` and so on. The integer indexes `colliders`. A single shape can span more than one fragment.
 
 [physics.ts](../runtime/physics.ts) is a separate optional adapter. It accepts an initialized Rapier module and creates body and collider descriptors in Y-up metres. It reconstructs triangles from original ranges, handles compound ownership and converts the axial orientation and half extents. The player ships without importing Rapier at runtime. The example below uses the version pinned in this project's package manifest.
+
+Rapier's `halfExtents()` are local to the collider. The body can carry the change of basis. Rotate the eight signed corners by the collider's world rotation and add its world translation before comparing them with `instance.colliders(id)[0].corners`. The [standalone physics check](../scripts/game-ready/physics.mjs) does this for the Gantry cabinet.
 
 ```ts
 import R from '@dimforge/rapier3d-compat'
