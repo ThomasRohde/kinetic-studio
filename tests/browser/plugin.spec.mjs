@@ -1,12 +1,13 @@
 // Runs the Claude plugin's server against this build, in its own browser.
 import { expect, test } from '@playwright/test'
 import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
 import { createInterface } from 'node:readline'
 import { existsSync } from 'node:fs'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { registrar } from '../../plugin/server/registrar.mjs'
-import { go } from './ui.mjs'
+import { choose, go } from './ui.mjs'
 
 test('Claude plugin serves the live tools and keeps the project', async ({ baseURL, playwright }, info) => {
   test.skip(process.platform === 'win32', 'The browser wrapper is a shell script.')
@@ -93,6 +94,118 @@ test('Claude plugin serves the live tools and keeps the project', async ({ baseU
     const exit = new Promise((resolve) => child.on('exit', resolve))
     child.stdin.end()
     expect(await exit).toBe(0)
+  }
+})
+
+// Speak to the plugin's server as Claude does, with a hidden window.
+function hidden(env) {
+  const child = spawn(process.execPath, ['plugin/server/index.mjs'], {
+    env: { ...process.env, KINETIC_HEADLESS: '1', KINETIC_NO_SANDBOX: '1', ...env },
+    stdio: ['pipe', 'pipe', 'inherit'],
+  })
+  const waiting = new Map()
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const message = JSON.parse(line)
+    waiting.get(message.id)?.(message.result)
+  })
+  let next = 0
+  return {
+    call: async (name, input = {}) => {
+      const result = await new Promise((resolve) => {
+        waiting.set(++next, resolve)
+        const params = { name, arguments: input }
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: next, method: 'tools/call', params }) + '\n')
+      })
+      return JSON.parse(result.content[0].text)
+    },
+    stop: async () => {
+      const exit = new Promise((resolve) => child.on('exit', resolve))
+      child.stdin.end()
+      expect(await exit).toBe(0)
+    },
+  }
+}
+
+test('A hidden plugin window saves models to its own folder with no person', async ({
+  baseURL,
+  page,
+  playwright,
+}, info) => {
+  const home = info.outputPath('home')
+  const output = path.join(home, 'output')
+  const { call, stop } = hidden({
+    KINETIC_HOME: home,
+    KINETIC_CHROME: playwright.chromium.executablePath(),
+    KINETIC_STUDIO_URL: baseURL,
+  })
+  try {
+    expect(await call('studio_window', { action: 'new' })).toMatchObject({ visible: false, output })
+    const start = await call('studio_describe')
+    expect(start.unattendedSession).toMatchObject({ active: true, startedBy: 'host', folder: output })
+    expect(existsSync(output)).toBe(false)
+    const gear = { kind: 'gear', teeth: 24, module: 1, height: 5, bore: 3 }
+    const { projectId, revision } = await call('scene_apply', {
+      projectId: start.projectId,
+      revision: start.revision,
+      commands: [
+        { op: 'create', node: { id: 'driver', name: 'Driver', geometry: gear } },
+        { op: 'motion', motion: { id: 'turn', kind: 'spin', targetId: 'driver', speed: 45 } },
+      ],
+    })
+    const save = (format, name) =>
+      call('project_export', { projectId, revision, action: 'save', format, name })
+    expect(await save('animated', '../driver')).toMatchObject({ ok: false })
+    expect(await save('animated', 'driver')).toMatchObject({ saved: 'driver.glb', folder: output })
+    expect(await save('project', 'driver')).toMatchObject({ saved: 'driver.kinetic.json' })
+
+    // Reloading the page must connect the folder again and keep both files.
+    await call('studio_window', { action: 'new' })
+    const again = await call('studio_describe')
+    const empty = { projectId: again.projectId, revision: again.revision }
+    const second = { ...empty, action: 'save', format: 'project', name: 'driver' }
+    expect(await call('project_export', second)).toMatchObject({ saved: 'driver 2.kinetic.json' })
+    expect(
+      await call('asset_import', { ...empty, action: 'url', media: 'model', url: 'https://a.example/x.glb' }),
+    ).toMatchObject({ ok: false, code: 'permission' })
+  } finally {
+    await stop()
+  }
+  const glb = await readFile(path.join(output, 'driver.glb'))
+  const model = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString())
+  expect(glb.readUInt32LE(8)).toBe(glb.length)
+  expect(model.animations.length).toBeGreaterThan(0)
+  expect(JSON.stringify(model.nodes)).toContain('Driver')
+  await go(page)
+  const chooser = page.waitForEvent('filechooser')
+  await choose(page, 'File and projects', 'Import project file')
+  await (await chooser).setFiles(path.join(output, 'driver.kinetic.json'))
+  await expect(page.getByRole('treeitem', { name: /Driver/ })).toBeVisible()
+})
+
+test('A Studio build with another base path gets a clear error at once', async ({ playwright }, info) => {
+  const server = createServer(async (request, response) => {
+    if (request.url !== '/') return response.writeHead(404).end('Not found')
+    response.setHeader('content-type', 'text/html').end(await readFile('dist/index.html'))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const at = 'http://127.0.0.1:' + server.address().port
+  try {
+    for (const [route, message] of [
+      ['/', /\/kinetic-studio\/.*another base path/],
+      ['/missing/', /HTTP 404/],
+    ]) {
+      const { call, stop } = hidden({
+        KINETIC_HOME: info.outputPath('home'),
+        KINETIC_CHROME: playwright.chromium.executablePath(),
+        KINETIC_STUDIO_URL: at + route,
+      })
+      const began = Date.now()
+      expect((await call('studio_describe')).message).toMatch(message)
+      expect(Date.now() - began).toBeLessThan(20_000)
+      await stop()
+    }
+  } finally {
+    server.close()
   }
 })
 

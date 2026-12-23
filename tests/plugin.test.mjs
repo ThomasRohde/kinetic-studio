@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
@@ -8,6 +8,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { unzipSync } from 'three/addons/libs/fflate.module.js'
 import { packPlugin, site } from '../scripts/plugin/pack.ts'
 import { candidates, defaultBrowser, findBrowser, rememberBrowser } from '../plugin/server/browser.mjs'
+import { startError } from '../plugin/server/chrome.mjs'
+import { Output } from '../plugin/server/output.mjs'
 import { savePictures } from '../plugin/server/pictures.mjs'
 import { claimProfile } from '../plugin/server/profile.mjs'
 import { toolResult } from '../plugin/server/result.mjs'
@@ -24,6 +26,50 @@ it('loads Studio only from https or this computer', () => {
   )
   expect(() => siteUrl({ KINETIC_STUDIO_URL: 'http://example.com/' })).toThrow('https')
   expect(() => siteUrl({ KINETIC_STUDIO_URL: 'file:///tmp/' })).toThrow('https')
+})
+
+it('explains why the browser did not start', () => {
+  const root =
+    '[1:1] ERROR: Running as root without --no-sandbox is not supported. See https://crbug.com/638180.'
+  expect(startError(1, root).message).toMatch(/root.*KINETIC_NO_SANDBOX=1/)
+  expect(startError(1, 'FATAL: No usable sandbox!').message).toMatch(/KINETIC_NO_SANDBOX=1/)
+  expect(startError(127, 'a\nlibnss3.so: cannot open\n').message).toBe(
+    'Exit code 127. libnss3.so: cannot open',
+  )
+  expect(startError(1, '').message).toBe('Exit code 1.')
+})
+
+it('writes only new files with plain names to the output folder', async () => {
+  const folder = path.join(home, 'output')
+  const output = new Output(folder)
+  const bytes = Buffer.alloc(7 * 1024 * 1024, 'studio')
+  const read = async (offset, length) => bytes.subarray(offset, offset + length).toString('base64')
+  await expect(output.handle({ op: 'open', name: 'a.glb' })).rejects.toMatchObject({ name: 'NotFoundError' })
+  expect(existsSync(folder)).toBe(false)
+  await output.handle({ op: 'open', name: 'a.glb', create: true })
+  expect(await output.handle({ op: 'write', name: 'a.glb', size: bytes.length }, read)).toEqual({
+    size: bytes.length,
+  })
+  expect(readFileSync(path.join(folder, 'a.glb')).equals(bytes)).toBe(true)
+
+  // An older file stays, also when the page asks to create, write or remove it.
+  writeFileSync(path.join(folder, 'old.glb'), 'old')
+  expect(await output.handle({ op: 'open', name: 'old.glb', create: true })).toEqual({ size: 3 })
+  for (const op of ['write', 'remove'])
+    await expect(output.handle({ op, name: 'old.glb', size: 1 }, read)).rejects.toThrow('did not create')
+  expect(readFileSync(path.join(folder, 'old.glb'), 'utf8')).toBe('old')
+
+  for (const name of ['../x', 'a/b', 'a\\b', 'C:x', '..', '.x', 'con', 'nul.txt', 'x.', '', 'a\0', undefined])
+    await expect(output.handle({ op: 'open', name, create: true }), String(name)).rejects.toThrow('plain')
+
+  // A write that stops leaves the earlier content and no partial file.
+  const broken = async () => {
+    throw Error('closed')
+  }
+  await expect(output.handle({ op: 'write', name: 'a.glb', size: 9 }, broken)).rejects.toThrow('closed')
+  expect(readFileSync(path.join(folder, 'a.glb')).length).toBe(bytes.length)
+  await output.handle({ op: 'remove', name: 'a.glb' })
+  expect(readdirSync(folder)).toEqual(['old.glb'])
 })
 
 it('looks for Chrome before Edge in the usual Windows folders', () => {

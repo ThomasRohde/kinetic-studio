@@ -65,6 +65,7 @@ export function batchStatus(job: Job, studio: Studio) {
 type Receipt = {
   jobId: string
   saved: string
+  folder?: string
   bytes: number
   sha256: string
   sourceRevision: number
@@ -378,6 +379,7 @@ export class Production {
       receipt = {
         jobId: job.id,
         saved: file.name,
+        folder: session.folderName,
         bytes: file.bytes,
         sha256,
         sourceRevision: job.revision,

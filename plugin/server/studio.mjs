@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One Studio window, opened on the first call and reopened if the user closes it.
+import path from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { findBrowser, rememberBrowser } from './browser.mjs'
 import { Chrome } from './chrome.mjs'
+import { Output } from './output.mjs'
 import { claimProfile, home } from './profile.mjs'
 import { registrar } from './registrar.mjs'
 
@@ -55,7 +57,13 @@ export class Studio {
       const file = findBrowser(this.profile.folder, this.env)
       const noDisplay = process.platform === 'linux' && !this.env.DISPLAY && !this.env.WAYLAND_DISPLAY
       this.headless = this.env.KINETIC_HEADLESS === '1' || noDisplay
-      this.chrome = Chrome.launch(file, this.profile.folder, { headless: this.headless })
+      // Nobody can choose a folder in a hidden window, so the plugin supplies one.
+      // In a visible window, only the user can start a session that saves files.
+      this.output = this.headless ? new Output(path.join(home(this.env), 'output')) : undefined
+      this.chrome = Chrome.launch(file, this.profile.folder, {
+        headless: this.headless,
+        extra: this.env.KINETIC_NO_SANDBOX === '1' ? ['--no-sandbox'] : [],
+      })
       // Let the next session use these projects as soon as the browser stops.
       this.chrome.onEnd = this.profile.release
       await this.chrome.send('Target.setDiscoverTargets', { discover: true })
@@ -81,7 +89,7 @@ export class Studio {
       await this.#send('Page.enable')
       const { origin, pathname } = this.site
       await this.#send('Page.addScriptToEvaluateOnNewDocument', {
-        source: `(${registrar})(${JSON.stringify(origin)},${JSON.stringify(pathname)})`,
+        source: `(${registrar})(${[origin, pathname, this.output?.folder ?? null].map((v) => JSON.stringify(v)).join()})`,
       })
       await this.navigate(query)
       this.windows++
@@ -127,6 +135,51 @@ export class Studio {
     await this.#settle()
   }
 
+  /** Write the files that Studio saves. Ends when the page goes away. */
+  async #serveFiles() {
+    const { page, output } = this
+    for (;;) {
+      const request = await this.#evaluate('__kineticPlugin.nextFile()')
+      const { id } = request
+      let value, failure
+      try {
+        value = await output.handle(request, (offset, length) =>
+          this.#evaluate(`__kineticPlugin.readFile(${id},${offset},${length})`),
+        )
+      } catch (error) {
+        failure = { name: error.name, message: error.message }
+      }
+      if (this.page !== page) return
+      await this.#evaluate(
+        `__kineticPlugin.answerFile(${id},${JSON.stringify(value ?? null)},${JSON.stringify(failure ?? null)})`,
+      )
+    }
+  }
+
+  /** Explain an address that can never work, before the long wait ends. */
+  async #checkAddress() {
+    const found = await this.#evaluate(
+      `(() => {
+      if (document.readyState !== 'complete') return
+      const { responseStatus: status } = performance.getEntriesByType('navigation')[0] ?? {}
+      const script = document.querySelector('script[type=module][src]')?.getAttribute('src')
+      return { status, script: script && new URL(script, location.href).pathname }
+    })()`,
+    ).catch(() => undefined)
+    if (!found) return
+    const { href, pathname } = this.site
+    if (found.status >= 400)
+      throw Error('The Studio address ' + href + ' answered with HTTP ' + found.status + '.')
+    if (!found.script) throw Error('The page at ' + href + ' is not Kinetic Studio.')
+    // A build puts its code in assets/ directly below its base path.
+    const base = /^(.*\/)assets\/[^/]+$/.exec(found.script)?.[1]
+    if (base ? base !== pathname : !found.script.startsWith(pathname))
+      throw Error(
+        `The page at ${href} loads its code from ${found.script}, not from ${pathname}. ` +
+          'This Studio build has another base path. Serve it there and set KINETIC_STUDIO_URL to that address.',
+      )
+  }
+
   async #settle() {
     let count = 0
     for (const end = Date.now() + 45000; Date.now() < end; await wait(100)) {
@@ -134,8 +187,13 @@ export class Studio {
         if (!this.isOpen) throw error
       })
       // All tools register together. Two equal readings mean the list is complete.
-      if (tools?.length && tools.length === count) return this.onTools(tools)
+      if (tools?.length && tools.length === count) {
+        // A reload also ends here, and its page needs a new file service.
+        if (this.output) void this.#serveFiles().catch(() => {})
+        return this.onTools(tools)
+      }
       count = tools?.length ?? 0
+      if (!count) await this.#checkAddress()
     }
     const shown = await this.#evaluate('document.body?.innerText.trim().slice(0, 240)').catch(() => '')
     throw Error(

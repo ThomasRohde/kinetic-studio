@@ -875,7 +875,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'project_session',
-    'Unattended session status. next checkpoints this project and opens a new one. Only the owner can start a session.',
+    'Unattended session status. next checkpoints this project and opens a new one. Only the owner or a host with a hidden window can start a session.',
     false,
     z.strictObject({
       projectId: idSchema.optional(),
