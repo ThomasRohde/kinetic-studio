@@ -16,7 +16,7 @@ async function run(label, config, fn) {
   const s = await session({ input: gantry, ...config })
   const events = []
   try {
-    assert.equal(s.tools.length, 18)
+    assert.equal(s.tools.length, 19)
     assert(s.doc.gameReady && s.doc.discovery)
     const record = {
       label,

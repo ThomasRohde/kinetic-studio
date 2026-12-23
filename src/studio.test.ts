@@ -114,3 +114,30 @@ it('requires a current discard decision when storage is unavailable', async () =
   expect(studio.doc.id).toBe('new')
   expect(studio.sheet).toBeUndefined()
 })
+it('keeps a result that finishes while the next project waits for its checkpoint', async () => {
+  const session = studio.unattended
+  vi.spyOn(session, 'signal', 'get').mockReturnValue(new AbortController().signal)
+  vi.spyOn(session, 'started', 'get').mockReturnValue(1)
+  const gate = delayIO()
+  vi.spyOn(studio.library, 'save').mockReturnValue(gate.pending)
+  const release = vi.spyOn(studio.production.jobs, 'release')
+  const leave = (studio as unknown as { nextProject: (name: string, s: AbortSignal) => Promise<unknown> })
+    .nextProject
+  const leaving = expect(leave('Barrel', new AbortController().signal)).rejects.toMatchObject({
+    code: 'conflict',
+    details: { jobIds: ['late'] },
+  })
+  studio.production.jobs.list.push({
+    id: 'late',
+    projectId: 'old',
+    format: 'glb',
+    status: 'complete',
+    created: 2,
+    updated: Date.now(),
+    artifact: { blob: new Blob(['x']), name: 'Old.glb' },
+  } as never)
+  gate.release()
+  await leaving
+  expect(studio.doc.id).toBe('old')
+  expect(release).not.toHaveBeenCalled()
+})

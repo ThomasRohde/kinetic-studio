@@ -23,10 +23,11 @@ export function localSource(title: string, originalHash: string): ModelSource {
 
 // Do not replace rights when a new import has the same bytes. In particular,
 // a local "CC0" label must not clear a prior restriction on the same content.
-export function combineSources(existing: ModelAsset, incoming: ModelAsset): ModelAsset {
+export function combineSources<A extends ProjectAsset>(existing: A, incoming: A): A {
   if (existing.hash !== incoming.hash) invalid('Only identical bytes may be linked.')
-  const sources = [...existing.sources]
-  for (const s of incoming.sources) {
+  // Media with no record stays unconfirmed beside the new declaration.
+  const sources: MediaSource[] = [...(existing.sources ?? [localSource(existing.name, existing.hash)])]
+  for (const s of incoming.sources ?? []) {
     if (
       !sources.some(
         (x) =>

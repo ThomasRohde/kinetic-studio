@@ -1,6 +1,6 @@
 # WebMCP reference
 
-Kinetic Studio offers eighteen tools on the active project. Start with `studio_describe({})` and follow its discovery workflow before constructing recognizable objects. See the [agent guide](agent-guide.md) for a worked example and ready-to-use prompts. See [moving from 2.1](migration-2.2.md) for compact workflows, or [articulation](articulation.md) for complete hinge and inspection examples.
+Kinetic Studio offers nineteen tools on the active project. Start with `studio_describe({})` and follow its discovery workflow before constructing recognizable objects. See the [agent guide](agent-guide.md) for a worked example and ready-to-use prompts. See [moving from 2.1](migration-2.2.md) for compact workflows, or [articulation](articulation.md) for complete hinge and inspection examples.
 
 The [adapter](../src/agent/bridge.ts) owns browser registration, cancellation and teardown. The [tool handlers](../src/agent/tools.ts) call the same scene store, modeling worker and viewport services as the editor. There is no separate AI service or network endpoint to configure.
 
@@ -17,7 +17,7 @@ scene_inspect {"detail":"catalog","candidate":"Stag","clip":0,"time":0.4}
 
 - `candidates` contains reviewed bundled and remote models. A normal search uses local metadata. `offline:true` limits it to bundled files and takes precedence over `live`. Previewing a remote candidate downloads the selected variant for comparison.
 - `live:true` checks the pinned Khronos index. With a text query it also returns `providerLeads`, a separate page of review links. For example, `query:"chairs"` returns two references. Only text and licence filters apply to these links. Technical filters suppress them because measurements are unavailable. Each page has its own `next` offset. Links cannot be used as candidate keys.
-- Broader online search requires authorized tools outside Studio. Check licence and suitability independently. Only use authorized files through the model chooser or supported transfer. Never send a URL or path to `asset_import`.
+- Broader online search requires authorized tools outside Studio. Check licence and suitability independently. Only use authorized files through the model chooser or supported transfer. Never send a path to `asset_import`. It accepts a URL only in an [unattended session](unattended.md).
 - After visual comparison use `asset_import` with `action:"catalog"`, `candidate`, `projectId` and `revision` if the winner is new. Use the returned `id` as `assetId` in a `scene_apply` model instance with fresh stamps. Check the result with `scene_capture` and `scene_inspect` with `detail:"rights"` and the target `delivery`. See the [decision steps](agent-guide.md#start-with-what-already-exists) and `studio_describe` topic `assets` for alternatives.
 
 ## Call contract
@@ -91,7 +91,8 @@ Include the project stamp in every call below except `scene_history` with `actio
 | `timeline_control`   | Optional `time`, `playing`, `speed`, `explode`                             | Seek, play or pause, set speed from 0.05 to 8, or preview separation from 0 to 1. Send `explode: null` to restore timed tracks.                                                                                                                                                                                                                                     |
 | `camera_control`     | `action` plus `ids` or `patch`                                             | `frame` fits a list of IDs or the whole assembly. `set` commits an undoable camera patch.                                                                                                                                                                                                                                                                           |
 | `scene_history`      | `action` defaults to `list`, `limit` defaults to 8 (1–30)                  | Reports `undo` and `redo` stacks newest first. `undo` and `redo` operate on one entry and only when its actor is `agent`. Revisiting a project starts fresh undo history.                                                                                                                                                                                           |
-| `project_export` | `action`, `format` and `options` or `jobId` | [Production jobs](production.md) for `project`, `glb`, `animated`, `game`, `sculta`, `png`, `wav`, `video` or `validation`. Default `review` opens a dialog. Use `estimate`, `start`, `list`, `status`, `result`, `inspect`, `cancel`, `resume` or `release` as appropriate. `read` needs a separate transfer grant. |
+| `project_session` | `action` defaults to `status`, `name` for `next` | Read the [unattended session](unattended.md). `next` saves a checkpoint of this project and opens a new empty project. |
+| `project_export` | `action`, `format` and `options` or `jobId` | [Production jobs](production.md) for `project`, `glb`, `animated`, `game`, `sculta`, `png`, `wav`, `video` or `validation`. Default `review` opens a dialog. Use `estimate`, `start`, `list`, `status`, `result`, `inspect`, `cancel`, `resume` or `release` as appropriate. `read` needs a separate transfer grant. `save` needs an [unattended session](unattended.md). |
 
 ### Game jobs
 
@@ -173,12 +174,13 @@ Ask `studio_describe` for the `materials` topic to list preset IDs. A `material_
 
 A patch merges individual map slots and mapping fields. Use `null` on a slot to remove its map. Normal edits detach the target from a shared finish. `editShared: true` on a patch deliberately updates other owners. For a preset or copy, `shareAs` assigns a common ID. Include the source in the explicit targets if the source itself should join the new group. `reset` restores Sculta's appearance. See [channel semantics](mapping.md).
 
-Every `asset_import` action needs the project stamp. There is no network upload. PNG, JPEG and WebP files pass the same [validation and budgets](assets.md#limits) as user imports.
+Every `asset_import` action needs the project stamp. There is no network upload. The `url` action downloads from a permitted site in an [unattended session](unattended.md). PNG, JPEG and WebP files pass the same [validation and budgets](assets.md#limits) as user imports.
 
 | Action                      | Contract                                                                                                                                                                  |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `choose`                    | Opens **Images** and returns `pending: true`. A person or a host-authorized file chooser supplies the file. Re-inspect assets and selection afterwards.                   |
 | `walnut`                    | Fetches only the pinned original release sample and verifies its hash. This can run entirely through the site tools.                                                      |
+| `url`                       | [Unattended session](unattended.md) only. Give `url`, `media` and `source`. The site must be on the owner's list. |
 | `inline`                    | Small files only. Give `name` and `data` as raw padded base64, up to 192 KiB decoded.                                                                                     |
 | `begin`                     | For a byte-capable adapter. Give `name` and total byte `size`. Keep the returned `transferId`, `offset` and `maxBytes`.                                                   |
 | `append`                    | Send `transferId`, exact byte `offset` and `data`. Encode each slice independently. At most 49,152 raw bytes per call and 2,048 calls. Continue from the returned offset. |
@@ -341,7 +343,7 @@ Kinetic registers only in secure, top-level documents. Use HTTPS or loopback dur
 
 A registration error rolls back the inventory. Kinetic does not try another interface to bypass a rejection. Disabling access aborts the registration and invalidates old callbacks. An invocation's cancellation signal and the registration signal both reach staged work. Cancellation cannot reverse an already committed edit. Use the activity panel and history to check the outcome.
 
-The browser controls discovery, permissions, invocation and the agent's access to results. The tools operate on the active project only. There are no tools to enumerate browser storage, read arbitrary files, fetch arbitrary URLs, replace the entire project, run JavaScript, or publish assets. An agent can read project source, see the viewport on request, and make reversible changes including removal. Grant access accordingly.
+The browser controls discovery, permissions, invocation and the agent's access to results. The tools operate on the active project only. There are no tools to enumerate browser storage, read arbitrary files, fetch arbitrary URLs, replace the contents of an existing project, run JavaScript, or publish assets. An agent can read project source, see the viewport on request, and make reversible changes including removal. Grant access accordingly.
 
 ### Visual feedback
 

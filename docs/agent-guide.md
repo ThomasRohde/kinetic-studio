@@ -6,7 +6,7 @@ For “I need this crane in my game”, find travel, lift and the operator point
 
 Open Kinetic Studio in a WebMCP-capable browser, or use the [Claude plugin](../plugin/README.md), which opens a Studio window for Claude. Give your agent access to the studio tab. The editor and the agent share one live project. You can orbit, select a part or adjust a finish as the agent works. Watch the activity panel for the current batch, its outcome and any modeling errors.
 
-The [WebMCP reference](webmcp.md) lists all 18 tools. Pick a [starter prompt](migration-2.2.md#prompts-to-paste), try the [vehicle door](articulation.md) or follow [FIELD UNIT](field-unit.md) from an empty scene to a working robot.
+The [WebMCP reference](webmcp.md) lists all 19 tools. To model several assets with no person present, start an [unattended session](unattended.md). Pick a [starter prompt](migration-2.2.md#prompts-to-paste), try the [vehicle door](articulation.md) or follow [FIELD UNIT](field-unit.md) from an empty scene to a working robot.
 
 ## Start with what already exists
 

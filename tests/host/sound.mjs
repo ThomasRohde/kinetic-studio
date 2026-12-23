@@ -33,7 +33,7 @@ export async function run(host) {
   const { page, tools, callTool, out } = host
   const inventory = await tools()
   assert(inventory.every((t) => t.name))
-  assert.equal(inventory.length, 18)
+  assert.equal(inventory.length, 19)
   const info = await call('studio_describe', { topic: 'sound' })
   assert(info.presets.includes('brass'))
   let state = stamp(info)

@@ -1,0 +1,30 @@
+.unattendedStop {
+  gap: 6px;
+  color: #ffd7a1;
+  border: 1px solid #a9702f;
+  background: #3b2a16;
+}
+.unattendedStop svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+.sessionLog {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  list-style: none;
+}
+.sessionLog li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sessionLog b,
+.sessionLog small {
+  overflow-wrap: anywhere;
+}
