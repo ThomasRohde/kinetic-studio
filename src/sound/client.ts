@@ -3,6 +3,7 @@ import type { Studio } from '../studio'
 import type { RenderOptions, Request, Reply, Response } from './protocol'
 import { productionDuration, soundDuration } from './schema'
 import type { Bank } from './mix'
+import type { Recordings } from './tracks'
 import type { Measures } from './materials'
 
 export function requestFor(
@@ -12,7 +13,7 @@ export function requestFor(
   eventsOnly = false,
   cache = false,
   view?: Camera,
-  production?: 'stream' | 'measure',
+  production?: 'stream' | 'measure' | 'check' | 'cues',
 ) {
   const start = o.start ?? 0,
     duration = o.duration ?? doc.timeline.duration - start
@@ -31,18 +32,24 @@ export function requestFor(
         ' seconds. Choose a section or export a longer WAV or movie.',
     )
   const measures: Measures = Object.create(null)
-  const clips: Bank = new Map()
+  const clips: Bank = new Map(),
+    recordings: Recordings = new Map()
   const uses = new Set<string>()
   for (const s of doc.sound?.sources ?? []) {
     const d = studio.model.diagnostics(s.targetId)
     if (d) measures[s.targetId] = { size: d.size, volume: d.volume }
     if (s.clip) uses.add(s.clip.assetId)
   }
+  const music = new Set(
+    o.audition ? [] : (doc.sound?.tracks ?? []).filter((t) => !t.mute).map((t) => t.assetId),
+  )
   const request: Request = {
     mode: production ?? (eventsOnly ? 'events' : 'render'),
     doc,
     measures,
     clips,
+    recordings,
+    stem: o.stem,
     start,
     duration,
     rate: o.rate,
@@ -54,11 +61,12 @@ export function requestFor(
     explode: o.explode === undefined ? studio.view.timeline().explode : (o.explode ?? undefined),
   }
   return async () => {
-    if (!eventsOnly)
-      for (const a of doc.assets ?? [])
-        if (uses.has(a.id) && isAudio(a)) {
-          clips.set(a.id, await studio.assets.samples(a, o.signal))
-        }
+    if (!eventsOnly && production !== 'cues')
+      for (const a of doc.assets ?? []) {
+        if (!isAudio(a)) continue
+        if (uses.has(a.id)) clips.set(a.id, await studio.assets.samples(a, o.signal))
+        if (music.has(a.id)) recordings.set(a.id, await studio.assets.stereo(a, o.signal))
+      }
     o.signal.throwIfAborted()
     return request
   }

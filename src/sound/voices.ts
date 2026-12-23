@@ -1,10 +1,12 @@
 import { foleyHit, foleyLayer, type Cue } from './foley'
 import type { Hit, Score, Stream } from './events'
 import type { Mix } from './schema'
+import type { PlacedTrack } from './tracks'
 import type { Vec3 } from '../core/schema'
 import { controls, type Curve } from './curves'
 import { Pickup, motor, sampleVoice, sampleIndex, type MonoReader } from './sdt'
 import { friction } from './friction'
+import { contact, contactLead, contactOf } from './contact'
 
 export type Bank = Map<string, Float32Array>
 export interface Segment {
@@ -14,11 +16,13 @@ export interface Segment {
   path?: Curve
   /** Additional distance roll-off for small, quiet contacts (mm). */
   closeRange?: number
+  /** Set on a discrete hit. Reviews compare hits of one kind. */
+  hit?: { kind: Hit['kind']; pitched: boolean; clip: boolean }
   open: () => MonoReader
   /** Inspection of an individual dry source. The mixer uses open(). */
   readonly data: Float32Array
 }
-export type Stems = { parts: Segment[] }
+export type Stems = { parts: Segment[]; tracks?: PlacedTrack[] }
 function buffered(data: Float32Array): MonoReader {
   let i = 0
   return {
@@ -57,7 +61,15 @@ export function generate(
   cues.sort((a, b) => a.time - b.time)
   for (const cue of cues) {
     const { time } = cue
-    const put = (id: string, point: Vec3, render: () => MonoReader, path?: Curve, closeRange?: number) => {
+    const put = (
+      id: string,
+      point: Vec3,
+      render: () => MonoReader,
+      path?: Curve,
+      closeRange?: number,
+      hit?: Segment['hit'],
+      start = time,
+    ) => {
       let dry: Float32Array | undefined
       const open = () => {
         if (dry) return buffered(dry)
@@ -68,11 +80,12 @@ export function generate(
         return buffered(dry)
       }
       parts.push({
-        offset: sampleIndex(time),
+        offset: sampleIndex(start),
         id,
         point,
         path,
         ...(closeRange ? { closeRange } : {}),
+        ...(hit ? { hit } : {}),
         open,
         get data() {
           return dry ?? collect(render())
@@ -86,9 +99,15 @@ export function generate(
         const id = v.sourceId,
           inst = score.instruments.get(id)!,
           clip = inst.settings.clip
+        const info = (clip = false) => ({ kind: hit.kind, pitched: v.pitched, clip })
         if (clip)
-          put(id, hit.point, () =>
-            sampleVoice(bank.get(clip.assetId)!, inst, v.strength, score.duration - time),
+          put(
+            id,
+            hit.point,
+            () => sampleVoice(bank.get(clip.assetId)!, inst, v.strength, score.duration - time),
+            undefined,
+            undefined,
+            info(true),
           )
         // A single, finite SDT strike measures its own peak before playback.
         // Its ringing tail is released when the voice ends.
@@ -99,9 +118,29 @@ export function generate(
             () => foleyHit(hit.kind as Cue, v.hz, v.strength, seed),
             undefined,
             hit.kind === 'hoof' || hit.kind === 'grassStep' ? 14000 : undefined,
+            info(),
           )
-        else if (!clip || clip.layer)
-          put(id, hit.point, () => buffered((strikes ??= new Pickup(module)).strike(hit, v, inst, seed)))
+        else if ((!clip || clip.layer) && v.voice) {
+          // The slide comes first, so that the impact meets the tooth.
+          const lead = Math.min(contactLead(v.voice), time)
+          put(
+            id,
+            hit.point,
+            () => contact(contactOf(v, inst, seed, lead)),
+            undefined,
+            undefined,
+            info(),
+            time - lead,
+          )
+        } else if (!clip || clip.layer)
+          put(
+            id,
+            hit.point,
+            () => buffered((strikes ??= new Pickup(module)).strike(hit, v, inst, seed)),
+            undefined,
+            undefined,
+            info(),
+          )
       }
       continue
     }
@@ -133,5 +172,7 @@ export function generate(
         })
     }
   }
+  // The mixer starts voices in order of offset. A slide can move one ahead.
+  if (score.hits.some((h) => h.strikes.some((v) => v.voice))) parts.sort((a, b) => a.offset - b.offset)
   return { parts }
 }

@@ -1,3 +1,4 @@
+import { hasSound } from '../sound/schema'
 import { useEffect, useState } from 'react'
 import { Scan, RefreshCw } from 'lucide-react'
 import type { Camera, SceneDocument } from '../core/schema'
@@ -25,6 +26,7 @@ type Settings = GameOptions & {
   bits?: 16 | 24
   rate?: 44100 | 48000
   ids?: string[]
+  stem?: 'machine' | 'direct' | 'room' | 'soundtrack'
 }
 export function Choice<T extends string | number | boolean>({
   label,
@@ -227,7 +229,7 @@ export function SettingsPanel({
           />
         </div>
       )}
-      {(video || wav) && (
+      {(video || wav || format === 'cues') && (
         <div className="row gateRange">
           <span>Range</span>
           <NumberField
@@ -276,8 +278,8 @@ export function SettingsPanel({
             Include sound{' '}
             <input
               type="checkbox"
-              checked={o.includeSound ?? !!d.sound?.sources.length}
-              disabled={!d.sound?.sources.length && !o.includeSound}
+              checked={o.includeSound ?? hasSound(d)}
+              disabled={!hasSound(d) && !o.includeSound}
               onChange={(e) => patch({ includeSound: e.target.checked })}
             />
           </label>
@@ -332,6 +334,20 @@ export function SettingsPanel({
             value={o.bits ?? 16}
             change={(bits) => patch({ bits })}
           />
+          <label className="row">
+            Layer
+            <select
+              aria-label="Sound layer"
+              value={o.stem ?? ''}
+              onChange={(e) => patch({ stem: (e.target.value || undefined) as Settings['stem'] })}
+            >
+              <option value="">Whole mix</option>
+              <option value="machine">Machine with room</option>
+              <option value="direct">Machine without room</option>
+              <option value="room">Room only</option>
+              <option value="soundtrack">Soundtrack only</option>
+            </select>
+          </label>
           <small>Uncompressed stereo PCM · {+duration.toFixed(4)} seconds</small>
         </>
       )}

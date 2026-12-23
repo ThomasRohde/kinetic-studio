@@ -184,6 +184,7 @@ export function editExtension(doc: SceneDocument, cmd: ParsedCommand) {
     case 'acousticProfile':
     case 'sound':
     case 'mix':
+    case 'soundtrack':
       editSound(doc, cmd)
       break
     case 'asset':

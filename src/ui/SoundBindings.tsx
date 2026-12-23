@@ -6,6 +6,8 @@ import {
   type Binding,
   type SoundPatch,
   bindingKinds,
+  contactKinds,
+  contactTriggers,
   frictionMaterials,
 } from '../sound/schema'
 import { Group, IconButton, NumberField, TextField } from './controls'
@@ -279,6 +281,69 @@ export function SoundBindings({
                   commit={(v) => update({ note: v.toLowerCase() === 'auto' ? undefined : asNote(v) })}
                 />
               </label>
+            )}
+            {contactTriggers.some((k) => k === b.kind) && (
+              <label className="pair">
+                <span>Contact</span>
+                <select
+                  aria-label="Contact voice"
+                  value={b.voice ?? ''}
+                  onChange={(e) =>
+                    update(
+                      e.target.value
+                        ? { voice: e.target.value as Binding['voice'] }
+                        : { voice: undefined, tension: undefined },
+                    )
+                  }
+                >
+                  <option value="">Struck part</option>
+                  {contactKinds.map((k) => (
+                    <option value={k} key={k}>
+                      {k[0].toUpperCase() + k.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {b.voice && (
+              <div className="pair">
+                <span>Tension</span>
+                <div className="soundControls">
+                  <select
+                    aria-label="Tension source"
+                    value={Array.isArray(b.tension) ? 'drive' : 'fixed'}
+                    onChange={(e) => update({ tension: e.target.value === 'drive' ? [0, 360] : 0.5 })}
+                  >
+                    <option value="fixed">Fixed</option>
+                    <option value="drive">Follows drive</option>
+                  </select>
+                  {Array.isArray(b.tension) ? (
+                    <>
+                      <NumberField
+                        label="Slack at"
+                        value={b.tension[0]}
+                        suffix={units}
+                        commit={(v) => update({ tension: [v, (b.tension as number[])[1]] })}
+                      />
+                      <NumberField
+                        label="Tight at"
+                        value={b.tension[1]}
+                        suffix={units}
+                        commit={(v) => update({ tension: [(b.tension as number[])[0], v] })}
+                      />
+                    </>
+                  ) : (
+                    <NumberField
+                      label="Contact tension"
+                      value={b.tension ?? 0.5}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      commit={(tension) => update({ tension })}
+                    />
+                  )}
+                </div>
+              </div>
             )}
             {!speed && b.kind !== 'bed' && (
               <label className="pair">

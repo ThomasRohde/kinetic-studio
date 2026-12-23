@@ -18,7 +18,7 @@ import { useStudio, short } from './state'
 import { IconButton, Group, Slider, TextField, NumberField } from './controls'
 import { SoundBindings, asNote } from './SoundBindings'
 import { Recordings } from './Recordings'
-import { SoundStatus, MixPanel, LoopSection, EventList, Trace } from './SoundMixer'
+import { SoundStatus, MixPanel, SoundtrackPanel, LoopSection, EventList, Trace } from './SoundMixer'
 
 type Change = (p: SoundPatch | null, replace?: boolean) => unknown
 const overrides = Object.fromEntries(Object.keys(voiceFields.shape).map((k) => [k, null]))
@@ -499,6 +499,7 @@ export function SoundPanel() {
       {s.selected && !s.sound.picking && samples}
       <MixPanel />
       <EventList />
+      <SoundtrackPanel />
       <LoopSection />
       {!s.selected && !s.sound.picking && samples}
     </div>

@@ -13,6 +13,7 @@ import {
   productionDuration,
   soundDuration,
   type Binding,
+  type ContactKind,
   type FrictionMaterial,
 } from './schema'
 import { isContinuous } from './workload'
@@ -33,6 +34,10 @@ export interface Strike {
   weight: number
   hardness: number
   decay?: number
+  /** Contact voice, its tension from 0 to 1 and the tooth that meets it. */
+  voice?: ContactKind
+  tension?: number
+  tooth?: number
 }
 export interface Hit {
   time: number
@@ -252,6 +257,12 @@ function rotations(values: number[], hz: number, initial: Vec3) {
     return start + (travel[3 * b + axis] - start) * (tick - a)
   }
 }
+/** A fixed tension, or one that follows the driver from slack to tight. */
+function tensionAt({ tension = 0.5 }: Binding, value: number) {
+  if (typeof tension === 'number') return tension
+  const [slack, tight] = tension
+  return clamp((value - slack) / (tight - slack))
+}
 type Track = {
   voice: Instrument
   b: Binding
@@ -442,7 +453,7 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, optio
         }
         continue
       }
-      const play = (u: number) => {
+      const play = (u: number, tooth = 0) => {
         if (score.hits.length >= MAX_STRIKES) {
           score.dropped++
           return
@@ -456,6 +467,11 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, optio
         const strength = amp * (b.kind === 'pulse' || b.kind === 'turn' ? 1 : ratio) * (teeth ? 0.39 : 1)
         const strike = eventVoice(voice, strength, b.note)
         strike.decay = b.decay
+        if (b.voice) {
+          strike.voice = b.voice
+          strike.tooth = tooth
+          strike.tension = tensionAt(b, last ? last.value + u * (value - last.value) : value)
+        }
         score.hits.push({
           kind: b.kind,
           time: last ? last.time + u * (t - last.time) : t,
@@ -495,8 +511,12 @@ function mechanisms(score: Score, doc: SceneDocument, active: Set<string>, optio
       const first = delta > 0 ? Math.floor(start) + 1 : Math.ceil(start) - 1
       const count = Math.max(0, delta > 0 ? Math.floor(end) - first + 1 : first - Math.ceil(end) + 1)
       const room = Math.min(count, 24, MAX_STRIKES - score.hits.length)
-      for (let i = 0; i < room; i++)
-        play(clamp((phase + (first + i * Math.sign(delta)) * step - last.value) / delta))
+      // The same tooth comes back once each turn, with its own small faults.
+      const around = property === 'rotation' && b.kind !== 'pulse' ? Math.max(1, Math.round(360 / step)) : 12
+      for (let i = 0; i < room; i++) {
+        const n = first + i * Math.sign(delta)
+        play(clamp((phase + n * step - last.value) / delta), ((n % around) + around) % around)
+      }
       score.dropped += Math.min(Number.MAX_SAFE_INTEGER - score.dropped, count - room)
     }
   }

@@ -3,7 +3,7 @@ import { defaultGeometry, defaultOperation } from '../geometry/schema'
 
 import { wheel } from '../examples/wheel'
 import { recipes } from '../surface/recipes'
-import { presets, bindingKinds, frictionMaterials } from '../sound/schema'
+import { presets, bindingKinds, contactKinds, frictionMaterials, hasSound, spaces } from '../sound/schema'
 import { profilesGuide } from '../geometry/profiles'
 import { surfacesGuide, shotGuide, runtimeGuide } from './productionGuide'
 import { mechanicsGuide } from '../mechanics/guide'
@@ -136,7 +136,7 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
               height: 1080,
               fps: 24,
               quality: 'high',
-              includeSound: !!d.sound?.sources.length,
+              includeSound: hasSound(d),
             },
           },
           {
@@ -327,6 +327,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
       return {
         presets,
         bindingKinds,
+        contactKinds,
+        spaces,
         scope:
           'Start with sound_inspect. For edits copy projectId and revision, plus selectionRevision to use the current selection. sound_apply takes ids, setId or the current selection. Omit unchanged properties, send null on a field to remove its override. replace:true starts fresh. reset:true removes sources.',
         examples: [
@@ -363,6 +365,43 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           'foley (living contacts and wind, defaults true), ground (steel, gravel or grass), preset, note (24–9500 Hz or C1–B8), pitch (±36 semitones), gain (-80 to +12 dB), decay (0.014–7 s), damping, hardness, brightness, roughness, harmonicity, strike and velocity (0–1), threshold (mm/s), impact, roll, slip (0–4), mute, solo, profile, clip and up to 8 bindings. scale major, minor or pentatonic follows ID order. taper shortens high notes. copyFrom clones a source.',
         bindings:
           'gear teeth, motor angular velocity, tick interval in degrees, cross phase in mm, distance phase to otherId, turn at reversal, pulse interval in seconds, collision accent with otherId, travel linear speed, bed continuous. Optional driveId, property position or rotation, axis x/y/z, reference speed, phase, direction up/down/both, note and gain. Physical sounds need Run or a recent bake.',
+        machine:
+          'A gear, tick, turn, cross, distance or pulse binding plays a plain struck part. For a believable mechanism add voice: ratchet (pawl on teeth), gear (meshing teeth), escapement (clock), latch (catch or lock), tap (small metal contact), spring (creak of a coil under load), wing (rattle and air of thin metal feathers). Each hit then has its own slide, bounce and grit, and each tooth returns with the same small faults once a turn. Material, brightness and roughness of the source still shape it. note sets the lowest strong mode, decay the ring in seconds (0.005–0.1). tension from 0 to 1 is the load. A pair [slack, tight] follows the driver, for example [0, 1080] for three turns of a key, so that winding gets harder.',
+        realism: {
+          ids: ['ratchetWheel'],
+          patch: {
+            preset: 'steel',
+            gain: -3,
+            send: 2,
+            bindings: [
+              { kind: 'tick', axis: 'y', interval: 36, voice: 'ratchet', tension: [0, 1080] },
+              {
+                kind: 'tick',
+                axis: 'y',
+                interval: 180,
+                phase: 20,
+                voice: 'spring',
+                tension: [0, 1080],
+                gain: -11,
+              },
+            ],
+          },
+        },
+        place:
+          'mix.space cabinet, room, workshop or hall gives a natural tail, and room (0–1) its level. source send (-80 to +12 dB) moves one source nearer to or farther into that room. mix.perspective (0–1) moves the microphone with the camera: a close-up is loud, bright and dry, and a wide shot is quiet with more room. A long lens counts as close. reference is the apparent camera distance in mm that keeps the level, so set it to your medium shot. Start with perspective 0.5.',
+        soundtrack:
+          'Write music or ambience with your own tools, import the WAV (studio_import in the Claude plugin, or the assets topic with media audio), then scene_apply {op:"soundtrack", id:"music", patch:{assetId, at, start, end, gain, fadeIn, fadeOut, duck}}. It stays stereo, with no room and no camera. duck lowers it by up to that many dB while the machine is loud. patch:null removes it. First read sound_inspect detail cues, or save project_export format cues, for the exact time, level, pan, distance, tooth and tension of each hit. Then place your notes on the mechanism. project_export format wav options.stem gives one layer: machine, direct, room or soundtrack. direct, room and soundtrack add up to the mix before its soft limiter.',
+        film: [
+          'This order made soundtracks that a listener called excellent. The numbers come from those films, so treat them as a start.',
+          'Mechanism first, with no music. Give every visible contact a voice, and give a load that changes a tension pair. Add quiet creaks and small parts 9 to 20 dB below the main one. Set space, perspective about 0.5 and reference to the medium shot.',
+          'Take the tempo from the machine. Put notes on cues of a turning shaft, so that the tune slows down when the machine does. Move notes a few ms by chance, and vary their level.',
+          'Leave space. In a close-up of the mechanism, lower the music by 6 dB or more or let it stop, and set duck to about 5. Let the music grow in the wide shots, and let the last note end after the machine.',
+          'Give the hero sound a body. For a whistle or a bird, mix breath noise, two to four harmonics, small pitch changes and a room. Keep it below the music in the 2 to 5.5 kHz range, or it is piercing.',
+          'Fill the low range. Bells and small metal parts are thin, so add a cello or a plucked bass on the chord roots. Many listeners use small speakers that play little below 250 Hz, so give a bass part clear overtones from 250 to 1200 Hz.',
+          'Use separate tracks for music, the hero sound and the air of the place. Never use digital silence.',
+          'Measure with detail check. Aim for -20 to -16 LUFS, a true peak below -1.5 dBTP and no fault. Full mixes had tone.bass from -6 to -9 dB. One that lacked warmth had -11.',
+          'Ask the user one specific question about a short comparison at equal loudness. The user hears what you cannot.',
+        ],
         frictionMaterials,
         friction: {
           ids: ['hinge'],
@@ -390,6 +429,8 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
         ],
         batching:
           'For many sources send one scene_apply with sound, acousticProfile, mix and motion commands together. Each sound command takes ids and a sparse patch. Use replace:true for complete replacement or patch:null to remove. Bindings measure local axes, except distance measures world-space origins. For cross, turn and travel set property:rotation explicitly when measuring a hinge. They default to position. driveId reads another part while the sound follows its target.',
+        check:
+          'You cannot hear the result, so run sound_inspect detail check after each change. It names faults with their times: piercing, hollow or repeated machine hits, headroom, clipping, cutoff, gap, onesided and phase. It gives LUFS, true peak and the character of each source. picture:true adds one PNG with pitch, triggers, faults and loudness. time and duration select a section up to 120 s. assetId checks an imported WAV or MP3 in place of the mix, so you can compare with a real recording. A fault is a risk, not a rule. Keep an intended whistle or silence.',
         review:
           'Start with sound_inspect detail compact, then bindings for possible opposite-side mistakes. Use sources with includeAuthored:true to compare saved and resolved values. Activity gives 24 bins of triggers and sustained sources. For measured peaks, RMS, L/R balance and quiet ranges use sound_render with start and duration. For audio-aware clients inline:true returns a WAV block up to 3 s. Never paste media data into chat. Only use play:true on request after the user enables listening. project_export format wav or video opens review. Bake physical previews before exporting files.',
       }

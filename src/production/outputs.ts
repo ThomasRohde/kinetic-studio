@@ -10,6 +10,7 @@ import { gameOptionsSchema, type GameOptions } from '../interchange/schema'
 import { gamePreflight } from '../interchange/plan'
 import { moviePlan } from '../cinema/workload'
 import { audioPlan } from '../sound/workload'
+import { hasSound } from '../sound/schema'
 import { planStudy } from '../spatial/study'
 import { studySchema } from '../spatial/query'
 import type { Job, JobRunner, JobSeed, Product, Workload } from './jobs'
@@ -46,7 +47,9 @@ export const settings = {
     rate: z.union([z.literal(44100), z.literal(48000)]).default(48000),
     bits: z.union([z.literal(16), z.literal(24)]).default(16),
     camera: cameraSchema.optional(),
+    stem: z.enum(['machine', 'direct', 'room', 'soundtrack']).optional(),
   }),
+  cues: z.strictObject({ ...range }),
   sculta: z.strictObject({ ids: z.array(idSchema).max(12000).optional() }),
   validation: studySchema,
 }
@@ -58,6 +61,7 @@ export const productName: Record<Product, string> = {
   png: 'Still image',
   video: 'Movie',
   wav: 'Soundtrack',
+  cues: 'Sound events',
   sculta: 'Sculta source',
   validation: 'Clearance study',
 }
@@ -114,12 +118,11 @@ export function prepareWork(studio: Studio, format: Product, raw: unknown = {}):
     case 'video': {
       const input = settings.video.parse(options)
       const width = input.width ?? 1920,
-        includeSound = input.includeSound ?? !!doc.sound?.sources.length
+        includeSound = input.includeSound ?? hasSound(doc)
       options.includeSound = includeSound
       const movie = moviePlan(doc, width, { ...input, includeSound })
       const { blockers } = movie
-      if (includeSound && !doc.sound?.sources.length)
-        blockers.push('Add a source in Sound or export a silent movie.')
+      if (includeSound && !hasSound(doc)) blockers.push('Add a source in Sound or export a silent movie.')
       if (typeof VideoEncoder === 'undefined')
         blockers.push('WebCodecs is unavailable. Try animated GLB and WAV.')
       if (includeSound && typeof AudioEncoder === 'undefined')
@@ -142,12 +145,27 @@ export function prepareWork(studio: Studio, format: Product, raw: unknown = {}):
     }
     case 'wav': {
       const audio = audioPlan(doc, settings.wav.parse(options))
-      if (!doc.sound?.sources.length) audio.blockers.push('Add a source in Sound to export audio.')
+      if (!hasSound(doc)) audio.blockers.push('Add a source in Sound to export audio.')
       estimate = {
         ...audio,
         nodes,
         feasible: !audio.blockers.length,
         strategies: ['Use a shorter range, or mute unused sources.', '16-bit PCM produces a smaller file.'],
+      }
+      break
+    }
+    case 'cues': {
+      const audio = audioPlan(doc, settings.cues.parse(options))
+      if (!doc.sound?.sources.length) audio.blockers.push('Add a source in Sound to list its events.')
+      estimate = {
+        nodes,
+        sources: audio.sources,
+        feasible: !audio.blockers.length,
+        estimatedBytes: 4096 + audio.sources * 24000,
+        workingBytes: audio.workingBytes,
+        warnings: [],
+        blockers: audio.blockers,
+        strategies: ['The JSON file gives the time, level and side of every hit. No sound is rendered.'],
       }
       break
     }
@@ -335,7 +353,25 @@ export async function makeOutput(
         signal,
         progress: (value) => progress(value, 'Rendering stereo PCM'),
       })
-      return out({ blob, ext: 'wav' })
+      return out({ blob, ext: 'wav' }, input.stem ? ' - ' + input.stem : '')
+    }
+    case 'cues': {
+      const cues = await studio.sound.cues(doc, {
+        ...settings.cues.parse(options),
+        rate: 48000,
+        explode: explode ?? null,
+        signal,
+        progress: (value) => progress(value, 'Listing sound events'),
+      })
+      const summary = {
+        hits: cues.hits.reduce((n, row) => n + row.time.length, 0),
+        motion: cues.motion.length,
+      }
+      return out(
+        { blob: new Blob([JSON.stringify(cues)], { type: 'application/json' }), ext: 'cues.json' },
+        '',
+        summary,
+      )
     }
     case 'sculta': {
       const source = exportSculta(doc, {

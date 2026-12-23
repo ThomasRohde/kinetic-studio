@@ -1,3 +1,4 @@
+import { hasSound } from '../sound/schema'
 import { DeliveryRights } from './DeliveryRights'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -6,6 +7,7 @@ import {
   Image,
   Film,
   AudioLines,
+  ListMusic,
   Code2,
   Clapperboard,
   Download,
@@ -84,6 +86,13 @@ const tabs = [
     'Render the master mix. Include enough time for the final notes to decay.',
   ],
   [
+    'cues',
+    'Sound events',
+    'JSON',
+    ListMusic,
+    'List the time, level and side of every hit, for music or another sound program.',
+  ],
+  [
     'sculta',
     'Sculta-Pipe',
     'Source',
@@ -100,8 +109,7 @@ const tabs = [
   ['jobs', 'Jobs', 'Files & studies', ListChecks, ''],
 ] as const
 function defaults(s: Studio, format: Tab): Options {
-  if (format === 'video')
-    return { ...shotSize(s.shotGuides.gate), includeSound: !!s.doc.sound?.sources.length }
+  if (format === 'video') return { ...shotSize(s.shotGuides.gate), includeSound: hasSound(s.doc) }
   if (format === 'png')
     return {
       ...shotSize(s.shotGuides.gate),

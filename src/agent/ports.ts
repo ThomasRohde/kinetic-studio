@@ -2,7 +2,7 @@ import type { SceneStore } from '../core'
 import type { Geometry } from '../geometry/schema'
 import type { GeometryDiagnostics } from '../geometry/protocol'
 
-export const exportFormats = ['project', 'glb', 'animated', 'png', 'video', 'wav', 'sculta'] as const
+export const exportFormats = ['project', 'glb', 'animated', 'png', 'video', 'wav', 'cues', 'sculta'] as const
 export type ExportFormat = (typeof exportFormats)[number]
 export interface TimelineState {
   time: number

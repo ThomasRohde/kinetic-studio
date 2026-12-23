@@ -50,6 +50,11 @@ export const frictionMaterials = [
   'belt',
 ] as const
 export type FrictionMaterial = (typeof frictionMaterials)[number]
+/** What touches what. A contact voice replaces the plain struck part. */
+export const contactKinds = ['ratchet', 'gear', 'escapement', 'latch', 'tap', 'spring', 'wing'] as const
+export type ContactKind = (typeof contactKinds)[number]
+/** Triggers that a contact voice can sound. */
+export const contactTriggers = ['gear', 'tick', 'turn', 'cross', 'distance', 'pulse'] as const
 export const bindingKinds = [
   'gear',
   'motor',
@@ -79,6 +84,11 @@ export const bindingSchema = z.strictObject({
   reference: z.number().min(0.001).max(1e7).optional(),
   material: z.enum(frictionMaterials).optional(),
   pressure: amount.optional(),
+  voice: z.enum(contactKinds).optional(),
+  /** 0 slack to 1 tight, or the driver values that are slack and tight. */
+  tension: z
+    .union([unit, z.tuple([z.number().min(-1e7).max(1e7), z.number().min(-1e7).max(1e7)])])
+    .optional(),
 })
 const clip = z.strictObject({
   assetId: id,
@@ -94,6 +104,7 @@ const fields = {
   foley: z.boolean(),
   ground: z.enum(['steel', 'gravel', 'grass']),
   gain,
+  send: gain,
   mute: z.boolean(),
   solo: z.boolean(),
   impact: amount,
@@ -112,16 +123,48 @@ function sparse<T extends Record<string, z.ZodType>>(shape: T) {
 export const sourcePatch = sparse(fields)
 const source = z.strictObject(fields).partial().extend({ targetId: id })
 const profile = voiceFields.extend({ id })
-export const mixSchema = z
-  .strictObject({ gain, room: unit, spatial: unit, seed: z.int().min(0).max(0x7fffffff), mute: z.boolean() })
-  .partial()
+/** Places with a natural tail. Without one, the mix keeps its short echoes. */
+export const spaces = ['cabinet', 'room', 'workshop', 'hall'] as const
+export type Space = (typeof spaces)[number]
+const mixFields = {
+  gain,
+  room: unit,
+  spatial: unit,
+  seed: z.int().min(0).max(0x7fffffff),
+  mute: z.boolean(),
+  space: z.enum(spaces),
+  /** How much the microphone moves with the camera, from 0 to 1. */
+  perspective: unit,
+  /** Apparent camera distance in mm that keeps the level of a source. */
+  reference: z.number().min(1).max(1e7),
+}
+export const mixSchema = z.strictObject(mixFields).partial()
+/** A finished stereo recording on the timeline, such as music or ambience. */
+const trackFields = z.strictObject({
+  assetId: id,
+  /** Timeline seconds at which it starts. */
+  at: z.number().min(0).max(600).optional(),
+  /** Trim inside the recording, in seconds. */
+  start: z.number().min(0).max(120).optional(),
+  end: z.number().positive().max(120).optional(),
+  gain: gain.optional(),
+  fadeIn: z.number().min(0).max(60).optional(),
+  fadeOut: z.number().min(0).max(60).optional(),
+  /** Decibels that a loud machine pushes this recording down. */
+  duck: z.number().min(0).max(24).optional(),
+  mute: z.boolean().optional(),
+})
+const track = trackFields.extend({ id })
+export type SoundTrack = z.infer<typeof track>
 export const MAX_SOURCES = 256,
-  MAX_PROFILES = 64
+  MAX_PROFILES = 64,
+  MAX_TRACKS = 8
 export const soundSchema = z.strictObject({
   version: z.literal(1),
   sources: z.array(source).max(MAX_SOURCES),
   profiles: z.array(profile).max(MAX_PROFILES).optional(),
   mix: mixSchema.optional(),
+  tracks: z.array(track).max(MAX_TRACKS).optional(),
 })
 export const soundCommands = [
   z.strictObject({
@@ -130,7 +173,12 @@ export const soundCommands = [
     patch: sourcePatch.nullable(),
     replace: z.boolean().optional(),
   }),
-  z.strictObject({ op: z.literal('mix'), patch: mixSchema }),
+  z.strictObject({ op: z.literal('mix'), patch: sparse(mixFields) }),
+  z.strictObject({
+    op: z.literal('soundtrack'),
+    id,
+    patch: sparse(trackFields.shape).nullable(),
+  }),
   z.strictObject({ op: z.literal('acousticProfile'), id, patch: voiceFields.nullable() }),
 ] as const
 export type AcousticSource = z.infer<typeof source>
@@ -138,6 +186,8 @@ export type Voice = z.infer<typeof voiceFields>
 export type SoundPatch = z.infer<typeof sourcePatch>
 export type Binding = z.infer<typeof bindingSchema>
 export type Sound = z.infer<typeof soundSchema>
+/** Whether a project makes any sound: a part, or a recording by itself. */
+export const hasSound = (doc: { sound?: Sound }) => !!(doc.sound?.sources.length || doc.sound?.tracks?.length)
 export type Preset = (typeof presets)[number]
 export type Mix = z.infer<typeof mixSchema>
 export type SoundCommand = z.infer<(typeof soundCommands)[number]>
@@ -151,4 +201,6 @@ export const MAX_STRIKES = 8192
 export const MAX_SUSTAINS = 8192
 export const MAX_CURVE_POINTS = 160000
 export const MAX_DRIVER_STEPS = 12_000_000
+/** Apparent distance in mm at which perspective changes nothing. */
+export const DEFAULT_REFERENCE = 600
 export const baseRate = 48000

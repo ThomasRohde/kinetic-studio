@@ -5,6 +5,11 @@ import { generate, mixBlocks, mixdown, type Stems } from './mix'
 import { controls } from './curves'
 import wasmURL from './sdt.wasm?url'
 import type { Mix } from './schema'
+import { checkMix, type Fault } from './check'
+import { reviewSources } from './review'
+import { soundPicture } from './picture'
+import { placeTracks } from './tracks'
+import { cueSheet } from './cues'
 
 const send = (reply: Reply, transfer: Transferable[] = []) => postMessage(reply, { transfer })
 let cached: { score: Score; stems: Stems; mix: Mix } | undefined
@@ -39,6 +44,12 @@ function summary(score: Score): Summary {
     voices: Array.from(score.instruments.values()),
   }
 }
+/** Report timeline seconds, also when the check covers a later section. */
+function shift(faults: Fault[], start: number) {
+  return faults.map((f) =>
+    f.from === undefined ? f : { ...f, from: +(f.from + start).toFixed(2), to: +(f.to! + start).toFixed(2) },
+  )
+}
 function pull(start: number) {
   if (!production) throw Error('This audio render has finished. Start a new take.')
   const result = production.next()
@@ -58,6 +69,12 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
       pull(start)
       return
     }
+    if (q.mode === 'recording') {
+      const review = { ...checkMix(q), sources: [] }
+      const picture = q.picture ? await soundPicture(q, review) : undefined
+      send({ review: { ...review, picture }, ms: performance.now() - start })
+      return
+    }
     let last = 0
     const notify = (progress: number) => {
       const t = performance.now()
@@ -66,7 +83,8 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
         send({ progress })
       }
     }
-    const control = { strict: true, progress: (f: number) => notify(0.1 + 0.9 * f) }
+    const stem = q.mode === 'remix' ? undefined : q.stem
+    const control = { stem, strict: true, progress: (f: number) => notify(0.1 + 0.9 * f) }
     let info: Summary | undefined
     if (q.mode !== 'remix') {
       const { doc } = q
@@ -79,6 +97,10 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
         send({ info, ms: performance.now() - start })
         return
       }
+      if (q.mode === 'cues') {
+        send({ cues: cueSheet(doc, score, q), ms: performance.now() - start })
+        return
+      }
       if (score.dropped)
         throw Error('The soundtrack exceeded the event budget. Thin dense triggers or shorten this range.')
       if (!q.audition && doc.physics?.enabled && doc.physics.bake?.acoustic?.overflow)
@@ -89,6 +111,7 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
       send({ progress: 0.1 })
       const module = await load()
       const stems = generate(score, module, mix, q.clips, q.cache)
+      if (!q.audition) stems.tracks = placeTracks(doc.sound?.tracks, q.recordings)
       if (q.mode === 'measure') {
         const samples = Math.round(q.rate * q.duration)
         const meter = energyMeter(q.rate, samples)
@@ -102,6 +125,18 @@ onmessage = async ({ data: q }: MessageEvent<Request>) => {
           measured: { ...next.value, samples, rate: q.rate, energy: meter.finish() },
           ms: performance.now() - start,
         })
+        return
+      }
+      if (q.mode === 'check') {
+        const pcm = mixdown(score, stems, mix, q.view, q, control)
+        const { sources, faults } = reviewSources(score, stems, q)
+        const take = checkMix(pcm)
+        // A section can end while a note rings. Only the end of the film is a cut.
+        if (q.until < doc.timeline.duration - 0.001)
+          take.faults = take.faults.filter((f) => f.kind !== 'cutoff')
+        const review = { ...take, faults: shift([...take.faults], q.start).concat(faults), sources }
+        const picture = q.picture ? await soundPicture(pcm, review, { hits: score.hits, ...q }) : undefined
+        send({ review: { ...review, picture }, ms: performance.now() - start })
         return
       }
       if (q.mode === 'stream') {

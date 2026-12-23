@@ -1,8 +1,11 @@
 import type { Camera, SceneDocument } from '../core'
 import type { Hit, Stream } from './events'
 import type { Instrument, Measures } from './materials'
-import type { AudioResult, Bank } from './mix'
+import type { AudioResult, Bank, Stem } from './mix'
+import type { Recordings } from './tracks'
+import type { CueSheet } from './cues'
 import type { Block } from './resample'
+import type { Review } from './review'
 
 export interface Summary {
   duration: number
@@ -15,10 +18,13 @@ export interface Summary {
 }
 export type Request =
   | {
-      mode: 'events' | 'render' | 'stream' | 'measure'
+      mode: 'events' | 'cues' | 'render' | 'stream' | 'measure' | 'check'
+      picture?: boolean
       doc: SceneDocument
       measures: Measures
       clips: Bank
+      recordings: Recordings
+      stem?: Stem
       audition?: string
       frictionIndex?: number
       view?: Camera
@@ -30,6 +36,8 @@ export type Request =
       duration: number
     }
   | { mode: 'remix'; view?: Camera }
+  /** Check a recording that Studio did not mix. */
+  | { mode: 'recording'; left: Float32Array; right: Float32Array; rate: number; picture: boolean }
   | { mode: 'next' }
 export type Reply = { error: string } | { progress: number } | Response
 export type Measurement = Omit<AudioResult, 'left' | 'right'> & { samples: number }
@@ -38,6 +46,8 @@ export type Response = {
   info?: Summary
   block?: Block
   measured?: Measurement
+  review?: Review
+  cues?: CueSheet
   ms: number
 }
 export interface RenderOptions {
@@ -49,6 +59,7 @@ export interface RenderOptions {
   audition?: string
   frictionIndex?: number
   view?: Camera
+  stem?: Stem
   /** null pins the project timeline. Omission samples the live override. */
   explode?: number | null
 }

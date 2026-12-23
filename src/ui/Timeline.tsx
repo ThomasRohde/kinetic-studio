@@ -1,3 +1,4 @@
+import { hasSound } from '../sound/schema'
 import { LivingLane } from './LivingLane'
 import { livingRows } from '../living/schedule'
 import { resolvedMaterial } from '../core/materials'
@@ -350,7 +351,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
   const seek = useSeek()
   const count = rows.length + recorded.length + actorRows.length
   const windowed = count > 60
-  const top = offset - 27 - (s.doc.sound?.sources.length ? 28 : 0)
+  const top = offset - 27 - (hasSound(s.doc) ? 28 : 0)
   const first = windowed ? Math.max(0, Math.min(count - 1, Math.floor(top / 28) - 6)) : 0
   const end = windowed ? Math.min(count, Math.ceil((top + height) / 28) + 6) : count
   const selected = s.selected
@@ -487,7 +488,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
               )
             })}
           {end < count && <div aria-hidden style={{ height: (count - end) * 28 }} />}
-          {!count && !s.doc.sound?.sources.length && (
+          {!count && !hasSound(s.doc) && (
             <div className="empty tracksEmpty">
               {only
                 ? 'No tracks on selection.'
@@ -496,7 +497,7 @@ export function Timeline({ collapse }: { collapse: () => void }) {
           )}
           <div
             className="playArea"
-            style={count || s.doc.sound?.sources.length ? undefined : { bottom: 'auto', height: 27 }}
+            style={count || hasSound(s.doc) ? undefined : { bottom: 'auto', height: 27 }}
           >
             {loop && loopRange && (
               <span

@@ -97,6 +97,7 @@ const command = z.looseObject({
     'removeAsset',
     'sound',
     'mix',
+    'soundtrack',
     'acousticProfile',
     'defineAssembly',
     'undefineAssembly',
@@ -444,7 +445,7 @@ export function tools(ports: AgentPorts): Tool[] {
   }
   add(
     'studio_describe',
-    'Start here. Search and reuse before modeling real objects. Get stamps, game actions, optimization, result inspection and delivery guidance. See runtime for game assets.',
+    'Start here. Search and reuse before modeling real objects. Get stamps and guidance on actions, optimization, inspection and delivery. See runtime for game assets.',
     true,
     z.strictObject({ topic: z.enum(topics).default('overview') }),
     ({ topic }) => {
@@ -545,7 +546,7 @@ export function tools(ports: AgentPorts): Tool[] {
   )
   add(
     'sound_inspect',
-    'Inspect sources, bindings, events, streams or levels by ID or selection.',
+    'Inspect sources, bindings, events, streams or levels. check finds faults you cannot hear.',
     true,
     soundQuery,
     (args, signal) => inspectSound(ports, args, signal),

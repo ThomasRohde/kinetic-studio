@@ -1,15 +1,18 @@
 import { z } from 'zod'
-import { idSchema, type SceneDocument } from '../core/schema'
+import { idSchema, isAudio, type SceneDocument } from '../core/schema'
 import { invalid } from '../core/errors'
 import {
   sourcePatch,
   presets,
+  contactKinds,
+  spaces,
   frictionMaterials,
   productionDuration,
   soundDuration,
   voiceFields,
   MAX_SOURCES,
   type SoundCommand,
+  hasSound,
 } from '../sound/schema'
 import { audioPlan } from '../sound/workload'
 import { timelineActivity, reviewBindings } from '../sound/metering'
@@ -93,6 +96,8 @@ export const soundQuery = z.strictObject({
       'levels',
       'profiles',
       'workload',
+      'check',
+      'cues',
     ])
     .default('summary'),
   ids: ids.optional(),
@@ -100,8 +105,10 @@ export const soundQuery = z.strictObject({
   offset: z.int().min(0).max(8192).default(0),
   limit: z.int().min(1).max(40).default(12),
   includeAuthored: z.boolean().optional(),
-  time: z.number().min(0).optional().describe('Levels time or start for events, streams and workload.'),
+  time: z.number().min(0).optional().describe('Time or start.'),
   duration: z.number().positive().optional(),
+  assetId: idSchema.optional().describe('Recording to check.'),
+  picture: z.boolean().optional().describe('With check, add a PNG.'),
 })
 const unavailable = { ok: false, code: 'unavailable', message: 'Sound is unavailable in this editor.' }
 function timeline(doc: SceneDocument, selectionRevision: number) {
@@ -115,7 +122,7 @@ export async function inspectSound(
   const doc = ports.preview?.() ?? ports.store.getSnapshot(),
     desk = ports.sound
   const { detail, selected, time, limit, offset } = args
-  if (detail === 'presets') return { presets, frictionMaterials }
+  if (detail === 'presets') return { presets, frictionMaterials, contactKinds, spaces }
   if (detail === 'workload') {
     if (selected || args.ids) invalid('Workload covers the whole output mix. Omit ids and selected.')
     const plan = audioPlan(doc, { start: time, duration: args.duration })
@@ -130,7 +137,32 @@ export async function inspectSound(
       tip: 'Stereo WAV byte counts by sample rate and bit depth. Continuous voice-seconds include the prefix. Triggered voices are evaluated during synthesis.',
     }
   }
-  if (args.duration !== undefined) invalid('Use duration with workload.')
+  if (detail === 'check') {
+    if (selected || args.ids)
+      invalid('The check covers the whole mix or one recording. Omit ids and selected.')
+    return desk ? checkSound(ports, args, signal) : unavailable
+  }
+  if (detail === 'cues') {
+    if (selected || args.ids) invalid('Cues cover the whole mix. Omit ids and selected.')
+    if (!desk) return unavailable
+    const start = time ?? 0
+    const cues = await desk.cues(doc, {
+      rate: 48000,
+      signal,
+      start,
+      duration: args.duration ?? doc.timeline.duration - start,
+    })
+    if (JSON.stringify(cues).length > 60000)
+      return {
+        ok: false,
+        code: 'invalid',
+        message:
+          'This list is too long for one answer. Read a shorter section with time and duration, or save the whole list with project_export format cues.',
+      }
+    return { ok: true, ...timeline(doc, ports.store.selectionRevision), cues }
+  }
+  if (args.assetId || args.picture) invalid('Use assetId and picture with detail check.')
+  if (args.duration !== undefined) invalid('Use duration with workload, check or cues.')
   if (!desk) return unavailable
   if (args.ids && selected) invalid('Use ids or selected.')
   const ids = selected ? doc.selection : args.ids
@@ -306,10 +338,73 @@ export async function inspectSound(
   return page(streams.filter((e) => e.end >= (time ?? 0) && (choose(e.sourceId) || choose(e.otherId))))
 }
 
+/** Faults and measurements for an agent that cannot listen. */
+async function checkSound(
+  ports: AgentPorts,
+  args: z.output<typeof soundQuery>,
+  signal: AbortSignal,
+): Promise<Result> {
+  const desk = ports.sound!,
+    { store } = ports,
+    { assetId, picture } = args
+  const doc = ports.preview?.() ?? store.getSnapshot()
+  const asset = assetId ? doc.assets?.find((a) => a.id === assetId) : undefined
+  if (assetId && !(asset && isAudio(asset))) invalid('Choose an imported audio recording.')
+  if (assetId && (args.time !== undefined || args.duration !== undefined))
+    invalid('A recording is checked in full. Omit time and duration.')
+  const start = args.time ?? 0,
+    duration = args.duration ?? Math.min(soundDuration, doc.timeline.duration - start)
+  if (
+    !asset &&
+    (duration < 0.1 || duration > soundDuration || start + duration > doc.timeline.duration + 1e-5)
+  )
+    invalid('Choose a section from 0.1 to ' + soundDuration + ' s inside the timeline.')
+  if (!asset && !hasSound(doc)) invalid('Add sound to a component, or check a recording with assetId.')
+  const review = await desk.check(doc, {
+    rate: 48000,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+    start,
+    duration,
+    picture,
+    asset: asset && isAudio(asset) ? asset : undefined,
+  })
+  const latest = store.getSnapshot()
+  if (latest.id !== doc.id || latest.revision !== doc.revision)
+    return { ok: false, code: 'stale', message: 'The sound changed during the check. Check it again.' }
+  const { picture: png, sources, faults, trace: _, ...levels } = review
+  const info = {
+    ok: true,
+    ...timeline(doc, store.selectionRevision),
+    ...(assetId ? { assetId } : { start }),
+    ...levels,
+    faultCount: faults.length,
+    faults: faults.slice(0, 40),
+    sources: assetId ? undefined : sources.slice(0, 40),
+    sourceCount: assetId ? undefined : sources.length,
+    ...(picture && !png
+      ? { tip: 'This browser cannot draw the picture. The measurements are complete.' }
+      : {}),
+    units:
+      'Times in seconds. Loudness in LUFS, curve one value for each second. truePeak in dBTP. tone in dB against the whole: bass 40-200 Hz, body 200-1000, presence 1000-5000, air 5000-18000. For each source: pitched 0 noisy to 1 pure tone, brightness in Hz, ring in ms to -20 dB, variation in dB between neighbouring hits.',
+  }
+  if (!png) return info
+  return {
+    content: [
+      { type: 'text', text: JSON.stringify(info) },
+      { type: 'image', mimeType: 'image/png', data: base64(new Uint8Array(png)) },
+    ],
+  }
+}
+function base64(bytes: Uint8Array) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384))
+  return btoa(binary)
+}
+
 export const renderFields = {
   start: z.number().min(0).max(productionDuration).default(0),
   duration: z.number().min(0.001).max(productionDuration).optional(),
-  play: z.boolean().default(false).describe('Only if the user has enabled sound. Never unlocks a speaker.'),
+  play: z.boolean().default(false).describe('Only if the user has enabled sound.'),
   inline: z.boolean().default(false).describe('Up to 3 s WAV. Only for audio-aware clients.'),
 }
 const request = z.strictObject(renderFields)
@@ -331,7 +426,8 @@ export async function renderSound(
     invalid('Choose a section inside the first ' + productionDuration + ' s.')
   if ((inline && duration > 3) || (play && duration > 10))
     invalid('Limit inline previews to 3 s and playback previews to 10 s.')
-  const locked = () => inline && !desk.shareClips && doc.sound?.sources.some((s) => s.clip)
+  const locked = () =>
+    inline && !desk.shareClips && (doc.sound?.tracks?.length || doc.sound?.sources.some((s) => s.clip))
   if (locked())
     return {
       ok: false,
@@ -391,11 +487,7 @@ export async function renderSound(
   let data = ''
   if (inline && 'left' in pcm) {
     const { encodeWav } = await import('../render/audio')
-    const bytes = new Uint8Array(await encodeWav(pcm.left, pcm.right, pcm.rate).arrayBuffer())
-    let binary = ''
-    for (let i = 0; i < bytes.length; i += 16384)
-      binary += String.fromCharCode(...bytes.subarray(i, i + 16384))
-    data = btoa(binary)
+    data = base64(new Uint8Array(await encodeWav(pcm.left, pcm.right, pcm.rate).arrayBuffer()))
   }
   signal.throwIfAborted()
   const latest = store.getSnapshot()

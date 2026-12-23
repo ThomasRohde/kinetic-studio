@@ -28,7 +28,7 @@ import type { AgentPorts, Result } from './ports'
 export const ids = z.array(idSchema).min(1).max(100)
 const offset = z.int().min(0).max(16_777_216).optional()
 export const inspection = z.strictObject({
-  ids: ids.optional().describe('Limit results to these nodes, or to tracks targeting these nodes.'),
+  ids: ids.optional().describe('Only these nodes, or tracks that target them.'),
   detail: z
     .enum([
       'summary',
@@ -104,12 +104,7 @@ export const inspection = z.strictObject({
     .describe('Sample time in seconds, up to timeline duration.'),
   explode: z.number().min(0).max(1).optional(),
   offset,
-  limit: z
-    .int()
-    .min(1)
-    .max(300)
-    .optional()
-    .describe('Tree defaults to 300. Others default to 30 and accept up to 100.'),
+  limit: z.int().min(1).max(300).optional().describe('Tree: 300. Others: 30, up to 100.'),
 })
 
 export const diagnostic = z.strictObject({
@@ -129,7 +124,7 @@ export const diagnostic = z.strictObject({
       'estimate',
     ])
     .default('summary')
-    .describe('Local solid measurements. source and definition return up to 6000 characters per call.'),
+    .describe('Local solid measurements. source and definition: up to 6000 characters.'),
   offset,
 })
 

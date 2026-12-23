@@ -1,13 +1,17 @@
 import { invalid } from '../core/errors'
 import type { SceneDocument, SceneNode } from '../core/schema'
 import {
+  contactTriggers,
   MAX_PROFILES,
   MAX_SOURCES,
   type AcousticSource,
   type SoundCommand,
   type Sound,
   type Voice,
+  type Mix,
   type SoundPatch,
+  type SoundTrack,
+  MAX_TRACKS,
 } from './schema'
 
 export function resolveVoice(sound: Sound | undefined, source: AcousticSource): AcousticSource {
@@ -19,7 +23,25 @@ export function resolveVoice(sound: Sound | undefined, source: AcousticSource): 
 export function editSound(doc: SceneDocument, cmd: SoundCommand) {
   const prev: Sound = doc.sound ?? { version: 1, sources: [] }
   if (cmd.op === 'mix') {
-    doc.sound = { ...prev, mix: { ...prev.mix, ...cmd.patch } }
+    const mix = { ...prev.mix, ...cmd.patch }
+    for (const [k, v] of Object.entries(mix)) if (v === null) Reflect.deleteProperty(mix, k)
+    doc.sound = { ...prev, mix: mix as Mix }
+  } else if (cmd.op === 'soundtrack') {
+    const tracks = [...(prev.tracks ?? [])]
+    const at = tracks.findIndex((t) => t.id === cmd.id)
+    if (cmd.patch === null) {
+      if (at < 0) invalid('Choose a recording on the timeline.')
+      tracks.splice(at, 1)
+    } else {
+      const next = { ...tracks[at], id: cmd.id } as SoundTrack
+      for (const [k, v] of Object.entries(cmd.patch)) {
+        if (v === null) Reflect.deleteProperty(next, k)
+        else if (v !== undefined) Reflect.set(next, k, v)
+      }
+      if (!next.assetId) invalid('Give a new soundtrack the assetId of an imported recording.')
+      tracks.splice(at < 0 ? tracks.length : at, 1, next)
+    }
+    doc.sound = { ...prev, tracks }
   } else if (cmd.op === 'acousticProfile') {
     const profiles = (prev.profiles ?? []).filter((p) => p.id !== cmd.id)
     if (cmd.patch) profiles.push({ id: cmd.id, ...cmd.patch })
@@ -65,6 +87,16 @@ export function checkSound(doc: SceneDocument, nodes: Map<string, SceneNode>) {
   if (profiles.size !== (sound.profiles?.length ?? 0) || profiles.size > MAX_PROFILES)
     invalid('Use up to 64 distinct acoustic profiles.')
   if (sound.sources.length > MAX_SOURCES) invalid('Use up to 256 sound sources.')
+  const tracks = sound.tracks ?? []
+  if (tracks.length > MAX_TRACKS || new Set(tracks.map((t) => t.id)).size !== tracks.length)
+    invalid('Use up to 8 recordings on the timeline, each with its own ID.')
+  for (const { id, assetId, start = 0, end } of tracks) {
+    const sample = doc.assets?.find((a) => a.id === assetId)
+    if (!sample || !('duration' in sample))
+      invalid('Missing recording “' + assetId + '” for soundtrack “' + id + '”. Remove the track first.')
+    if (start >= (end ?? sample.duration) || (end ?? 0) > sample.duration + 0.00001)
+      invalid('The start of soundtrack “' + id + '” must precede its end within the recording.')
+  }
   for (const source of sound.sources) {
     const { targetId, profile, clip } = source
     if (!nodes.has(targetId) || targets.has(targetId))
@@ -85,6 +117,11 @@ export function checkSound(doc: SceneDocument, nodes: Map<string, SceneNode>) {
       if (friction && !binding.material) invalid('Choose the friction material.')
       if (!friction && (binding.material || binding.pressure !== undefined))
         invalid('Use material and pressure with a friction binding.')
+      if (binding.voice && !contactTriggers.some((k) => k === binding.kind))
+        invalid('Use a contact voice with a ' + contactTriggers.join(', ') + ' binding.')
+      if (binding.tension !== undefined && !binding.voice) invalid('Use tension with a contact voice.')
+      if (Array.isArray(binding.tension) && binding.tension[0] === binding.tension[1])
+        invalid('Tension needs two different driver values, first slack and then tight.')
       const drive = friction ? (binding.driveId ?? targetId) : targetId
       if (binding.otherId && (!nodes.has(binding.otherId) || binding.otherId === drive))
         invalid('Choose a different existing body for the sound partner.')

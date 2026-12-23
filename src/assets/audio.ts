@@ -151,7 +151,7 @@ export async function inspectAudio(input: Blob, signal?: AbortSignal): Promise<A
 
 /** The offline context never connects to a device. Decode only complete,
  * preflighted files. Stereo sources are centred before spatial placement. */
-async function decodeAudio(context: OfflineAudioContext, record: AudioDataRecord, signal?: AbortSignal) {
+async function decodeStereo(context: OfflineAudioContext, record: AudioDataRecord, signal?: AbortSignal) {
   const bytes = await record.blob.arrayBuffer()
   signal?.throwIfAborted()
   const buffer = await context
@@ -169,16 +169,18 @@ async function decodeAudio(context: OfflineAudioContext, record: AudioDataRecord
     frames > MAX_AUDIO_SECONDS * AUDIO_RATE
   )
     malformed()
-  const samples = new Float32Array(frames)
-  const left = buffer.getChannelData(0)
-  const right = record.channels === 2 ? buffer.getChannelData(1) : left
-  const length = Math.min(buffer.length, frames)
-  for (let i = 0; i < length; i++) {
-    const value = (left[i] + right[i]) * 0.5
-    if (!Number.isFinite(value)) malformed()
-    samples[i] = Math.min(1, Math.max(-1, value))
+  const channel = (index: number) => {
+    const samples = new Float32Array(frames)
+    samples.set(buffer.getChannelData(index).subarray(0, frames))
+    if (!samples.every(Number.isFinite)) malformed()
+    return samples
   }
-  return samples
+  const left = channel(0)
+  return { left, right: record.channels === 2 ? channel(1) : left }
+}
+async function decodeAudio(context: OfflineAudioContext, record: AudioDataRecord, signal?: AbortSignal) {
+  const { left, right } = await decodeStereo(context, record, signal)
+  return left.map((v, i) => Math.min(1, Math.max(-1, (v + right[i]) * 0.5)))
 }
 
 /** Undo and recovery retain encoded blobs only. Keep at most one project's
@@ -206,15 +208,24 @@ export class AudioSamples {
     return data
   }
 
+  private decoder() {
+    if (typeof OfflineAudioContext === 'undefined')
+      invalid('Audio decoding is unavailable. Try a browser with Web Audio support.')
+    return (this.context ??= new OfflineAudioContext(1, 1, AUDIO_RATE))
+  }
+
+  /** Both original channels, not cached. The caller owns the samples. */
+  stereo(record: AudioDataRecord, signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    return decodeStereo(this.decoder(), record, signal)
+  }
+
   // Called on the pool's serial queue. Recheck after waiting for any earlier job.
   async load(record: AudioDataRecord, signal?: AbortSignal) {
     signal?.throwIfAborted()
     const existing = this.get(record.hash)
     if (existing) return existing
-    if (typeof OfflineAudioContext === 'undefined')
-      invalid('Audio decoding is unavailable. Try a browser with Web Audio support.')
-    this.context ??= new OfflineAudioContext(1, 1, AUDIO_RATE)
-    const data = await decodeAudio(this.context, record, signal)
+    const data = await decodeAudio(this.decoder(), record, signal)
     while (this.cache.size >= MAX_ASSETS || this.frames + data.length > MAX_TOTAL_AUDIO_SECONDS * AUDIO_RATE)
       this.forget(this.cache.keys().next().value!)
     this.cache.set(record.hash, data)

@@ -2,9 +2,10 @@ import type { Studio } from '../studio'
 import type { SceneDocument } from '../core'
 import { SceneError } from '../core/errors'
 import { Renderer, requestFor } from './client'
-import type { Summary, RenderOptions } from './protocol'
+import type { Request, Summary, RenderOptions } from './protocol'
+import type { AudioAsset } from '../core/schema'
 import type { AudioResult } from './mix'
-import { baseRate, soundDuration } from './schema'
+import { baseRate, hasSound, soundDuration } from './schema'
 import { audioPlan } from './workload'
 import type { Block } from './resample'
 import type { TimelineState } from '../agent'
@@ -182,7 +183,7 @@ export class SoundDesk {
     this.studio.notify()
   }
   disable = (keepEvents = true) => {
-    const needEvents = keepEvents && !!this.prior?.sound?.sources.length && !this.summary
+    const needEvents = keepEvents && !!this.prior && hasSound(this.prior) && !this.summary
     this.generation++
     this.remixQueued = false
     clearTimeout(this.debounce)
@@ -326,8 +327,8 @@ export class SoundDesk {
     this.prior = scene
     if (old?.assets !== scene.assets) this.shareClips = false
     this.priorExplode = this.studio.view.timeline().explode
-    if (!scene.sound?.sources.length) {
-      if (old?.sound?.sources.length) this.stopScore()
+    if (!hasSound(scene)) {
+      if (old && hasSound(old)) this.stopScore()
       return
     }
     if (!changed && !force && (!camera || !this.enabled)) {
@@ -356,7 +357,7 @@ export class SoundDesk {
     }
     this.remixQueued = false
     if (
-      scene.sound.mix?.mute ||
+      scene.sound?.mix?.mute ||
       (old?.sound !== scene.sound &&
         old?.sound?.sources.some((s) => {
           const fresh = scene.sound?.sources.find((v) => v.targetId === s.targetId)
@@ -378,7 +379,7 @@ export class SoundDesk {
       this.clear()
       this.liveBuffer = undefined
     }
-    if (previousMix?.mute && !scene.sound.mix?.mute) this.clear()
+    if (previousMix?.mute && !scene.sound?.mix?.mute) this.clear()
     if (changed) {
       this.auditionJob?.abort()
       hush(this.single)
@@ -568,6 +569,46 @@ export class SoundDesk {
         throw Error('Could not measure the full stereo output. Render again.')
       o.progress?.(1)
       return measured
+    } finally {
+      worker.dispose()
+      this.renderJob = undefined
+    }
+  }
+  /** The time of every hit, without any synthesis. */
+  async cues(doc: SceneDocument, o: RenderOptions) {
+    const worker = new Renderer()
+    try {
+      const request = await requestFor(this.studio, doc, o, false, false, o.view, 'cues')()
+      const { cues } = await worker.call(request, o.signal, o.progress)
+      o.signal.throwIfAborted()
+      if (!cues) throw Error('Could not list the sound events. Try again.')
+      return cues
+    } finally {
+      worker.dispose()
+    }
+  }
+  /** Measure what a listener would notice, for the mix or for a recording. */
+  async check(doc: SceneDocument, o: RenderOptions & { picture?: boolean; asset?: AudioAsset }) {
+    if (this.renderJob)
+      throw new SceneError('conflict', 'A sound export is running. Finish or cancel it first.')
+    const task = (this.renderJob = new AbortController())
+    const signal = AbortSignal.any([o.signal, task.signal])
+    const worker = new Renderer()
+    try {
+      const picture = !!o.picture
+      const request: Request = o.asset
+        ? {
+            mode: 'recording',
+            ...(await this.studio.assets.stereo(o.asset, signal)),
+            rate: baseRate,
+            picture,
+          }
+        : await requestFor(this.studio, doc, { ...o, signal }, false, false, o.view, 'check')()
+      if (request.mode === 'check') request.picture = picture
+      const { review } = await worker.call(request, signal, o.progress)
+      signal.throwIfAborted()
+      if (!review) throw Error('Could not check this sound. Try again.')
+      return review
     } finally {
       worker.dispose()
       this.renderJob = undefined

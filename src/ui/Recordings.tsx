@@ -140,7 +140,10 @@ export function Recordings({
             <IconButton
               icon={Trash2}
               label="Delete recording"
-              disabled={s.doc.sound?.sources.some((v) => v.clip?.assetId === sample.id)}
+              disabled={
+                s.doc.sound?.sources.some((v) => v.clip?.assetId === sample.id) ||
+                s.doc.sound?.tracks?.some((t) => t.assetId === sample.id)
+              }
               onClick={() => remove(sample.id)}
             />
           </div>

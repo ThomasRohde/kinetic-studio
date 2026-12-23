@@ -52,6 +52,7 @@ export function activeDependencies(doc: SceneDocument) {
   }
   if (doc.sound && !doc.sound.mix?.mute) {
     const solo = doc.sound.sources.some((s) => s.solo)
+    for (const t of doc.sound.tracks ?? []) if (!t.mute) ids.add(t.assetId)
     for (const s of doc.sound.sources) if (s.clip && !s.mute && (!solo || s.solo)) ids.add(s.clip.assetId)
   }
   return ids

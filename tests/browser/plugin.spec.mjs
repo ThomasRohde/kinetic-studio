@@ -10,6 +10,26 @@ import { registrar } from '../../plugin/server/registrar.mjs'
 import { Studio } from '../../plugin/server/studio.mjs'
 import { choose, go } from './ui.mjs'
 
+/** A quiet stereo WAV, larger than one inline import. */
+function tone(seconds, rate = 48000) {
+  const n = seconds * rate,
+    out = Buffer.alloc(44 + n * 4)
+  out.write('RIFF')
+  out.writeUInt32LE(36 + n * 4, 4)
+  out.write('WAVEfmt ', 8)
+  out.writeUInt32LE(16, 16)
+  out.writeUInt16LE(1, 20)
+  out.writeUInt16LE(2, 22)
+  out.writeUInt32LE(rate, 24)
+  out.writeUInt32LE(rate * 4, 28)
+  out.writeUInt16LE(4, 32)
+  out.writeUInt16LE(16, 34)
+  out.write('data', 36)
+  out.writeUInt32LE(n * 4, 40)
+  for (let i = 0; i < n * 2; i++) out.writeInt16LE(Math.round(3000 * Math.sin(i / 40)), 44 + i * 2)
+  return out
+}
+
 test('Claude plugin serves the live tools and keeps the project', async ({ baseURL, playwright }, info) => {
   test.skip(process.platform === 'win32', 'The browser wrapper is a shell script.')
   // Test runners often lack Chrome's sandbox. The plugin itself never turns it off.
@@ -50,7 +70,7 @@ test('Claude plugin serves the live tools and keeps the project', async ({ baseU
     expect(await call('studio_window', { action: 'new' })).toMatchObject({ ok: true })
     const { tools } = await ask('tools/list')
     const saved = JSON.parse(await readFile('plugin/server/tools.json', 'utf8'))
-    expect(tools.slice(1), 'Run npm run plugin:tools').toEqual(saved)
+    expect(tools.slice(2), 'Run npm run plugin:tools').toEqual(saved)
     expect(notices).toEqual([])
 
     const start = await call('studio_describe')
@@ -65,6 +85,24 @@ test('Claude plugin serves the live tools and keeps the project', async ({ baseU
     const shot = await call('scene_capture', { inline: true, width: 240, height: 160 })
     expect(shot.blocks.map((block) => block.type)).toEqual(['text', 'image', 'text'])
     expect(shot.blocks[2].text).toContain('pictures')
+
+    // Music made on this computer goes to the project without a copy in the chat.
+    const music = info.outputPath('music.wav')
+    await writeFile(music, tone(2))
+    const stamp = { projectId: start.projectId, revision: made.revision }
+    const added = await call('studio_import', { ...stamp, path: path.resolve(music) })
+    expect(added, JSON.stringify(added)).toMatchObject({ ok: true, assets: [{ name: 'music.wav' }] })
+    const placed = await call('scene_apply', {
+      projectId: start.projectId,
+      revision: added.revision,
+      commands: [{ op: 'soundtrack', id: 'music', patch: { assetId: added.assets[0].id } }],
+    })
+    expect(placed).toMatchObject({ ok: true })
+    for (const file of ['music.wav', info.outputPath('missing.wav'), path.resolve('package.json')])
+      expect(await call('studio_import', { ...stamp, path: file })).toMatchObject({
+        ok: false,
+        code: 'invalid',
+      })
 
     // A new project must wait for autosave, and closing must not lose work.
     expect(await call('studio_window', { action: 'new' })).toMatchObject({ ok: true })
