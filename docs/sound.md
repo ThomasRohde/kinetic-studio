@@ -44,6 +44,39 @@ Loudness follows ITU-R BS.1770-4 with its gates. True peak uses four-times inter
 
 The limits come from two films and a blind listening test with six ratchets. The three clips that the listener called hollow measured 0.66 to 0.74 pitch share, and the other three 0.10 to 0.20. The listener named the same two piercing passages as the check, within one second. Four other soundtracks gave no fault. A fault is a risk and not a rule. Keep an intended whistle, tuned bar or silence.
 
+### Make a mechanism sound real
+
+A struck bar has a few clear tones. A pawl on a ratchet does not. Rough faces meet at many points within one to three milliseconds, and the thin parts around them answer with dozens of short, uneven modes. A trigger binding with a `voice` uses this [contact model](../src/sound/contact.ts) in place of the struck part.
+
+| Voice | What it models |
+| --- | --- |
+| `ratchet` | A pawl climbs a tooth, drops and bounces |
+| `gear` | Teeth that roll into contact, with little free fall |
+| `escapement` | Unlock, impulse and drop of a clock |
+| `latch` | A catch that lifts and then falls home |
+| `tap` | One small, hard contact |
+| `spring` | Coils that stick and let go under load |
+| `wing` | Thin metal feathers that rattle in the air that they move |
+
+The slide starts before the tooth, so that the impact meets the exact time of the motion. Material, `brightness` and `roughness` of the source shape the contact. `note` sets the lowest strong mode and `decay` the ring in seconds. `tension` is the load, from 0 slack to 1 tight. A pair such as `[0, 1080]` follows the driver, so a key gets harder to turn. Each tooth has its own small faults, and they return once a turn. Two hits are never copies.
+
+The burst and the body of the ratchet were set against a recording of a real one. Peak to average level is 15.7 dB for the voice and 15.1 to 16.1 dB for the recording. A project without `voice` keeps its earlier sound.
+
+### Place it in a room
+
+`mix.space` selects `cabinet`, `room`, `workshop` or `hall`. Each is a [network of sixteen delays](../src/sound/space.ts) with early reflections and a tail that loses its treble first. `room` sets the level of that answer, and `send` on a source moves one part farther into it. Without `space`, the mix keeps its short echoes.
+
+`mix.perspective` moves the microphone with the camera. A close-up becomes loud, bright and dry. A wide shot becomes quiet, soft and full of room. A long lens counts as close, because the viewer sees a close-up. `reference` is the apparent distance in millimetres that changes nothing. Set it to the medium shot.
+
+### Compose with the mechanism
+
+Studio does not write music. An agent or a person writes it elsewhere, with the exact times of the machine.
+
+1. Read `sound_inspect` with `detail:"cues"`, or export **Sound events**. The JSON lists the time, level, side, distance, tooth and tension of each hit, and the speed of each sustained part.
+2. Write the music on those times and import the WAV.
+3. Place it with the `soundtrack` command. It keeps both channels, and neither the room nor the camera changes it. `at`, `start`, `end`, `gain`, `fadeIn` and `fadeOut` place it. `duck` lowers it by up to that many decibels while the machine is loud. A project holds up to eight.
+4. Export a WAV with `stem` to finish the mix elsewhere. `direct`, `room` and `soundtrack` add up to the mix before its soft limiter. `machine` is the first two together.
+
 ## Bounds and trade-offs
 
 | Resource | Bound |

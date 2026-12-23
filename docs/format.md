@@ -218,6 +218,10 @@ The outer JSON remains version 2. Legacy version 1 loads as version 2 without ne
 
 Add the section to the example above using its actual part ID. The [sound schema](../src/sound/schema.ts) validates 256 source IDs, 64 shared profiles, eight bindings per source, optional recording trims and mix parameters. A profile holds only a voice. Local fields override it. Omit a local field to inherit it. Commands distinguish clearing an override with `null` from leaving it alone. Removing a part also removes references from sound bindings. In-use profiles and media must first be detached.
 
+### Machine sound, places and soundtracks
+
+A trigger binding can hold `voice` and `tension`. A source can hold `send`. The mix can hold `space`, `perspective` and `reference`. `sound.tracks` holds up to eight recordings with `id`, `assetId`, `at`, `start`, `end`, `gain`, `fadeIn`, `fadeOut`, `duck` and `mute`. Each of these promotes the document to version 4. The nested sound version stays 1. A project without them keeps its version and its sound.
+
 `physics.bake.acoustic` has its own version 1 with a pair table, packed observations and explicit overflow. See [field units and storage limits](physics-sound.md). Old recordings lacking this section retain their poses. Run and accept a new take to capture pressure and velocity. Changing sound alone preserves both sections. Live preview IDs, speaker activation, tool sharing permission, decoded samples, worker outputs and undo history are transient.
 
 ## Commands, history and recovery

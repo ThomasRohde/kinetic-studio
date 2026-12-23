@@ -238,7 +238,7 @@ export function MixPanel() {
       </label>
       <Slider label="Room" value={mix.room ?? 0.22} commit={(room) => update({ room })} />
       <Slider
-        label="Microphone follows camera"
+        label="Camera distance"
         value={mix.perspective ?? 0}
         commit={(perspective) => update({ perspective })}
       />
