@@ -325,19 +325,28 @@ export function verify(request: Request, cache = new PoseCache(), live?: import(
       }
       if (pairs) {
         for (const [index, [a, b]] of pairs.entries()) {
-          let best: Finding | undefined
+          let best: Finding | undefined, seat: Finding | undefined
+          const report = (row: Finding) =>
+            add({
+              ...row,
+              ...(study ? { index } : {}),
+              ...(row.a !== a || row.b !== b ? { targets: [a, b] } : {}),
+            })
           for (const A of members(a))
             for (const B of members(b)) {
               const row = check(A, B, best)
-              if (row && (!best || row.gap < best.gap || (row.gap === best.gap && worse(row, best))))
-                best = row
+              if (!row) continue
+              // A summary learns the depth later, so each crossing gets its own line.
+              const crossing = summary && row.state === 'intersection'
+              if (crossing) report(row)
+              // A seated part is the nearest one, but it must not hide the others.
+              if (row.state === 'fit' || (crossing && row.fit)) {
+                if (!seat || worse(row, seat)) seat = row
+              } else if (!best || row.gap < best.gap || (row.gap === best.gap && worse(row, best))) best = row
             }
-          if (best)
-            add({
-              ...best,
-              ...(study ? { index } : {}),
-              ...(best.a !== a || best.b !== b ? { targets: [a, b] } : {}),
-            })
+          // The seat holds the assemblies together, so nothing is detached.
+          if (seat && (!best || best.state === 'detached' || best.severity !== 'warning')) best = seat
+          if (best && !(summary && best.state === 'intersection')) report(best)
         }
       } else {
         const ids = scope.selected

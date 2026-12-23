@@ -253,6 +253,43 @@ describe('Multi-time ground and clearance reports', () => {
     expect(r.pairs).toMatchObject([{ state: 'detached', severity: 'warning', time: 2, positions: 3 }])
     expect(r.pairs![0].gap).toBeGreaterThan(1)
   })
+  it('does not let a held fit hide another part of the same assembly', () => {
+    const geometry = { kind: 'box' as const, width: 2, height: 2, depth: 2 }
+    const part = (id: string, parentId: string, x: number, y: number) => ({
+      op: 'create' as const,
+      node: { id, name: id, parentId, position: [x, y, 0] as Vec3, geometry },
+    })
+    const build = (gap: number) =>
+      applyCommands(createDocument('Seat'), [
+        { op: 'create', node: { id: 'left', name: 'Left' } },
+        { op: 'create', node: { id: 'right', name: 'Right' } },
+        { op: 'create', node: { id: 'empty', name: 'Empty' } },
+        part('plug', 'left', 0, 0),
+        part('arm', 'left', 0, 9),
+        part('socket', 'right', 1.7, 0),
+        part('wall', 'right', 2 + gap, 9),
+        { op: 'fit', fit: { id: 'seat', a: 'plug', b: 'socket', kind: 'press', overlap: 0.5 } },
+        // This group has no solids. The check passes over its fit.
+        { op: 'fit', fit: { id: 'old', a: 'empty', b: 'wall', kind: 'pin' } },
+      ])
+    for (const detail of ['pairs', 'positions'] as const) {
+      const run = (gap: number) => {
+        const r = inspect(
+          {
+            time: 0,
+            interference: { mode: 'mesh', detail, pairs: [['left', 'right']], clearance: 0.2, maxGap: 0.3 },
+          },
+          build(gap),
+        ).interference!
+        return detail === 'pairs' ? r.pairs! : r.findings
+      }
+      const names = { a: 'arm', b: 'wall', targets: ['left', 'right'], severity: 'warning' }
+      expect(run(-0.4)).toMatchObject([{ ...names, state: 'intersection', overlap: 0.4 }])
+      expect(run(0.1)).toMatchObject([{ ...names, state: 'close', gap: 0.1 }])
+      // The seat still joins the assemblies.
+      expect(run(5).filter((f) => f.severity === 'warning')).toEqual([])
+    }
+  })
   it('does not call a fit held when the depth budget ends early', () => {
     const scene = applyCommands(doc, [
       { op: 'fit', fit: { id: 'seat', a: 'step', b: 'machine', kind: 'press', overlap: 0.9 } },

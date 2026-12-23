@@ -100,7 +100,7 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number, plann
   const bodies = new Set(solids)
   const sets = new Map<string, string[]>()
   let groups: Map<string, string[]> | undefined
-  function members(id: string) {
+  function members(id: string, empty = false) {
     if (!nodes.has(id)) invalid('Unknown validation target “' + id + '”. Inspect detail tree.')
     const cached = sets.get(id)
     if (cached) return cached
@@ -123,6 +123,7 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number, plann
       }
     }
     const result = groups.get(id) ?? []
+    if (!result.length && empty) return result
     if (!result.length) invalid('“' + id + '” has no solids. Choose a populated assembly or solid.')
     sets.set(id, result)
     return result
@@ -178,8 +179,9 @@ export function scopeFor(doc: SceneDocument, q: SpatialQuery, now: number, plann
   const fits = new Map<string, Fit>()
   if (spec)
     for (const fit of doc.fits ?? [])
-      for (const a of members(fit.a))
-        for (const b of members(fit.b)) {
+      // A group keeps its fit after its last solid is removed.
+      for (const a of members(fit.a, true))
+        for (const b of members(fit.b, true)) {
           if (a === b || !selected.has(a) || !selected.has(b)) continue
           fits.set(pairKey(a, b), fit)
           if (fits.size > 8192)
