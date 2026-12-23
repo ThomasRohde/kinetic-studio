@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { existsSync } from 'node:fs'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -76,6 +77,16 @@ test('Claude plugin serves the live tools and keeps the project', async ({ baseU
     ])
     expect(joined.ok).toBe(true)
     expect((await call('studio_describe')).projectId).not.toBe(restored.projectId)
+
+    // Closing waits for a call that is still opening the window.
+    await call('studio_window', { action: 'close' })
+    const [described, closed] = await Promise.all([
+      call('studio_describe'),
+      call('studio_window', { action: 'close' }),
+    ])
+    expect(described.ok).toBe(true)
+    expect(closed).toMatchObject({ ok: true, open: false })
+    expect(existsSync(path.join(env.KINETIC_HOME, 'profile.lock'))).toBe(false)
   } finally {
     const exit = new Promise((resolve) => child.on('exit', resolve))
     child.stdin.end()

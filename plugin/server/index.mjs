@@ -101,14 +101,34 @@ async function manageWindow({ action, example } = {}) {
   }
 }
 
+// Tool calls can run side by side. A window action waits for every earlier call,
+// and later calls wait for it, so it never loads or closes a page in use.
+const pending = new Set()
+let windowReady
+function inOrder(isWindow, task) {
+  const work = (isWindow ? Promise.all(pending) : Promise.resolve(windowReady)).then(task)
+  const settled = work.then(
+    () => {},
+    () => {},
+  )
+  pending.add(settled)
+  void settled.then(() => pending.delete(settled))
+  if (isWindow) windowReady = settled
+  return work
+}
+
 const running = new Map()
 async function callTool(id, { name, arguments: input }) {
   const control = new AbortController()
   running.set(id, control)
-  const windows = studio.windows
+  const isWindow = name === windowTool.name
+  let windows
   try {
-    const value =
-      name === windowTool.name ? await manageWindow(input) : await studio.call(name, input, control.signal)
+    const value = await inOrder(isWindow, () => {
+      control.signal.throwIfAborted()
+      windows = studio.windows
+      return isWindow ? manageWindow(input) : studio.call(name, input, control.signal)
+    })
     const result = toolResult(value)
     result.content.push(...savePictures(result.content, home()))
     if (studio.windows > windows && studio.profile?.slot > 1)
