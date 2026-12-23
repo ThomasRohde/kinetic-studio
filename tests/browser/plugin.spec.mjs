@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { registrar } from '../../plugin/server/registrar.mjs'
+import { Studio } from '../../plugin/server/studio.mjs'
 import { choose, go } from './ui.mjs'
 
 test('Claude plugin serves the live tools and keeps the project', async ({ baseURL, playwright }, info) => {
@@ -180,6 +181,36 @@ test('A hidden plugin window saves models to its own folder with no person', asy
   await choose(page, 'File and projects', 'Import project file')
   await (await chooser).setFiles(path.join(output, 'driver.kinetic.json'))
   await expect(page.getByRole('treeitem', { name: /Driver/ })).toBeVisible()
+})
+
+test('A hidden window that reloads by itself still saves', async ({ baseURL, playwright }, info) => {
+  const studio = new Studio({
+    env: {
+      ...process.env,
+      KINETIC_HEADLESS: '1',
+      KINETIC_NO_SANDBOX: '1',
+      KINETIC_HOME: info.outputPath('home'),
+      KINETIC_CHROME: playwright.chromium.executablePath(),
+      KINETIC_STUDIO_URL: baseURL,
+    },
+  })
+  const evaluate = (expression) =>
+    studio.chrome.send('Runtime.evaluate', { expression, returnByValue: true }, studio.page)
+  const save = async () => {
+    const { projectId, revision } = await studio.call('studio_describe')
+    const file = { action: 'save', format: 'project', name: 'spare' }
+    return studio.call('project_export', { projectId, revision, ...file })
+  }
+  try {
+    expect(await save()).toMatchObject({ saved: 'spare.kinetic.json' })
+    await evaluate('window.old = true, setTimeout(() => location.reload())')
+    // The new page must be complete before the next call.
+    const loaded = '!window.old && !!globalThis.__kineticPlugin?.list().length'
+    await expect.poll(async () => (await evaluate(loaded).catch(() => {}))?.result.value).toBe(true)
+    expect(await save()).toMatchObject({ saved: 'spare 2.kinetic.json' })
+  } finally {
+    await studio.close()
+  }
 })
 
 test('A Studio build with another base path gets a clear error at once', async ({ playwright }, info) => {
