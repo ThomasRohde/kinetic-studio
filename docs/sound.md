@@ -40,6 +40,8 @@ An agent usually has no ears. `sound_inspect` with `detail:"check"` gives it the
 | `cutoff`, `gap` | A tail that stops, or a hole in the sound | Level just before the end, or more than 0.5 s below −68 dBFS inside the take |
 | `onesided`, `phase` | Sound on one side, or lost on a phone | Channel balance over 4 dB, or a correlation below −0.2 |
 
+`tone` gives the level of bass (40–200 Hz), body (200–1,000 Hz), presence (1–5 kHz) and air (5–18 kHz) against the whole take. It is a measurement and not a fault. Three full film soundtracks had bass from −6 to −9 dB. One that lacked warmth had −11 dB.
+
 Loudness follows ITU-R BS.1770-4 with its gates. True peak uses four-times interpolation. `picture:true` adds a PNG with pitch, triggers, faults and loudness on one time axis. `assetId` checks an imported recording in place of the mix, for example a soundtrack from another tool or a real machine to compare with.
 
 The limits come from two films and a blind listening test with six ratchets. The three clips that the listener called hollow measured 0.66 to 0.74 pitch share, and the other three 0.10 to 0.20. The listener named the same two piercing passages as the check, within one second. Four other soundtracks gave no fault. A fault is a risk and not a rule. Keep an intended whistle, tuned bar or silence.
@@ -74,6 +76,7 @@ Studio does not write music. An agent or a person writes it elsewhere, with the 
 
 1. Read `sound_inspect` with `detail:"cues"`, or export **Sound events**. The JSON lists the time, level, side, distance, tooth and tension of each hit, and the speed of each sustained part.
 2. Write the music on those times and import the WAV.
+   The `film` part of the agent guide (`studio_describe` topic `sound`) gives the order of work that made good soundtracks.
 3. Place it with the `soundtrack` command. It keeps both channels, and neither the room nor the camera changes it. `at`, `start`, `end`, `gain`, `fadeIn` and `fadeOut` place it. `duck` lowers it by up to that many decibels while the machine is loud. A project holds up to eight.
 4. Export a WAV with `stem` to finish the mix elsewhere. `direct`, `room` and `soundtrack` add up to the mix before its soft limiter. `machine` is the first two together.
 

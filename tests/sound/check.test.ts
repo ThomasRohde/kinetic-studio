@@ -49,6 +49,15 @@ describe('faults in a finished take', () => {
     )
     expect(kinds(stereo(x))).toEqual([])
   })
+  it('measures how much of a take is bass, body, presence and air', () => {
+    const { tone } = checkMix(
+      stereo(fill(2, (t) => fade(t, 2) * 0.1 * (Math.sin(tau * 100 * t) + Math.sin(tau * 3000 * t)))),
+    )
+    expect(tone.bass).toBeCloseTo(-3, 0)
+    expect(tone.presence).toBeCloseTo(-3, 0)
+    expect(tone.body).toBeLessThan(-30)
+    expect(tone.air).toBeLessThan(-30)
+  })
   it('names the time of a piercing tone, and not of the same tone when it is quiet', () => {
     const take = (level: number) => {
       const n = noise()

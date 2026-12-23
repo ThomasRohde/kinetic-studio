@@ -179,6 +179,29 @@ function piercing({ left, right, rate }: Pair, programme: number): Fault[] {
       advice: 'A clear tone between 2 and 5.5 kHz leads the mix. Lower it, soften it or add breath to it.',
     }))
 }
+/** Level of four pitch ranges against the whole take. An author who cannot
+ * hear can compare a thin mix with a full one. */
+function tone({ left, right, rate }: Pair) {
+  const tool = new Spectrum(4096),
+    window = hann(4096),
+    width = rate / 4096
+  const limits = [40, 200, 1000, 5000, 18000]
+  const sums = [0, 0, 0, 0]
+  let total = 0
+  for (const side of [left, right])
+    for (let at = 0; at < side.length; at += 4096) {
+      const power = tool.measure((i) => side[at + i] ?? 0, window)
+      for (let i = 1; i < power.length; i++) {
+        const band = limits.findLastIndex((hz) => i * width >= hz)
+        total += power[i]
+        if (band >= 0 && band < 4) sums[band] += power[i]
+      }
+    }
+  const [bass, body, presence, air] = sums.map((v) =>
+    total ? round(10 * Math.log10(v / total + 1e-8), 1) : null,
+  )
+  return { bass, body, presence, air }
+}
 function edges({ left, right, rate }: Pair): Fault[] {
   const out: Fault[] = []
   const n = left.length,
@@ -278,6 +301,8 @@ export function checkMix(pcm: Pair) {
     truePeak: round(level.peak, 1),
     balance: round(balance, 1)!,
     correlation: round(correlation)!,
+    /** dB of 40-200, 200-1000, 1000-5000 and 5000-18000 Hz against the whole. */
+    tone: tone(pcm),
     /** One loudness value per second, null for silence. */
     curve: level.short.filter((_, i) => i % 10 === 0).map((v) => (v > -70 ? round(v, 0) : null)),
     /** Loudness of each second in steps of 0.1 s, for the picture. */

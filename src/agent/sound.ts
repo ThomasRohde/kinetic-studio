@@ -385,7 +385,7 @@ async function checkSound(
       ? { tip: 'This browser cannot draw the picture. The measurements are complete.' }
       : {}),
     units:
-      'Times in seconds. Loudness in LUFS, curve one value for each second. truePeak in dBTP. For each source: pitched 0 noisy to 1 pure tone, brightness in Hz, ring in ms to -20 dB, variation in dB between neighbouring hits.',
+      'Times in seconds. Loudness in LUFS, curve one value for each second. truePeak in dBTP. tone in dB against the whole: bass 40-200 Hz, body 200-1000, presence 1000-5000, air 5000-18000. For each source: pitched 0 noisy to 1 pure tone, brightness in Hz, ring in ms to -20 dB, variation in dB between neighbouring hits.',
   }
   if (!png) return info
   return {

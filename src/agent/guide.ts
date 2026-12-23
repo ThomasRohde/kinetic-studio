@@ -391,6 +391,17 @@ export function guide(topic: (typeof topics)[number], d: SceneDocument) {
           'mix.space cabinet, room, workshop or hall gives a natural tail, and room (0–1) its level. source send (-80 to +12 dB) moves one source nearer to or farther into that room. mix.perspective (0–1) moves the microphone with the camera: a close-up is loud, bright and dry, and a wide shot is quiet with more room. A long lens counts as close. reference is the apparent camera distance in mm that keeps the level, so set it to your medium shot. Start with perspective 0.5.',
         soundtrack:
           'Write music or ambience with your own tools, import the WAV (studio_import in the Claude plugin, or the assets topic with media audio), then scene_apply {op:"soundtrack", id:"music", patch:{assetId, at, start, end, gain, fadeIn, fadeOut, duck}}. It stays stereo, with no room and no camera. duck lowers it by up to that many dB while the machine is loud. patch:null removes it. First read sound_inspect detail cues, or save project_export format cues, for the exact time, level, pan, distance, tooth and tension of each hit. Then place your notes on the mechanism. project_export format wav options.stem gives one layer: machine, direct, room or soundtrack. direct, room and soundtrack add up to the mix before its soft limiter.',
+        film: [
+          'This order made soundtracks that a listener called excellent. The numbers come from those films, so treat them as a start.',
+          'Mechanism first, with no music. Give every visible contact a voice, and give a load that changes a tension pair. Add quiet creaks and small parts 9 to 20 dB below the main one. Set space, perspective about 0.5 and reference to the medium shot.',
+          'Take the tempo from the machine. Put notes on cues of a turning shaft, so that the tune slows down when the machine does. Move notes a few ms by chance, and vary their level.',
+          'Leave space. In a close-up of the mechanism, lower the music by 6 dB or more or let it stop, and set duck to about 5. Let the music grow in the wide shots, and let the last note end after the machine.',
+          'Give the hero sound a body. For a whistle or a bird, mix breath noise, two to four harmonics, small pitch changes and a room. Keep it below the music in the 2 to 5.5 kHz range, or it is piercing.',
+          'Fill the low range. Bells and small metal parts are thin, so add a cello or a plucked bass on the chord roots. Many listeners use small speakers that play little below 250 Hz, so give a bass part clear overtones from 250 to 1200 Hz.',
+          'Use separate tracks for music, the hero sound and the air of the place. Never use digital silence.',
+          'Measure with detail check. Aim for -20 to -16 LUFS, a true peak below -1.5 dBTP and no fault. Full mixes had tone.bass from -6 to -9 dB. One that lacked warmth had -11.',
+          'Ask the user one specific question about a short comparison at equal loudness. The user hears what you cannot.',
+        ],
         frictionMaterials,
         friction: {
           ids: ['hinge'],
