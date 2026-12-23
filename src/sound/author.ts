@@ -1,6 +1,7 @@
 import { invalid } from '../core/errors'
 import type { SceneDocument, SceneNode } from '../core/schema'
 import {
+  contactTriggers,
   MAX_PROFILES,
   MAX_SOURCES,
   type AcousticSource,
@@ -85,6 +86,11 @@ export function checkSound(doc: SceneDocument, nodes: Map<string, SceneNode>) {
       if (friction && !binding.material) invalid('Choose the friction material.')
       if (!friction && (binding.material || binding.pressure !== undefined))
         invalid('Use material and pressure with a friction binding.')
+      if (binding.voice && !contactTriggers.some((k) => k === binding.kind))
+        invalid('Use a contact voice with a ' + contactTriggers.join(', ') + ' binding.')
+      if (binding.tension !== undefined && !binding.voice) invalid('Use tension with a contact voice.')
+      if (Array.isArray(binding.tension) && binding.tension[0] === binding.tension[1])
+        invalid('Tension needs two different driver values, first slack and then tight.')
       const drive = friction ? (binding.driveId ?? targetId) : targetId
       if (binding.otherId && (!nodes.has(binding.otherId) || binding.otherId === drive))
         invalid('Choose a different existing body for the sound partner.')

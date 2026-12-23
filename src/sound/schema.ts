@@ -50,6 +50,11 @@ export const frictionMaterials = [
   'belt',
 ] as const
 export type FrictionMaterial = (typeof frictionMaterials)[number]
+/** What touches what. A contact voice replaces the plain struck part. */
+export const contactKinds = ['ratchet', 'gear', 'escapement', 'latch', 'tap', 'spring', 'wing'] as const
+export type ContactKind = (typeof contactKinds)[number]
+/** Triggers that a contact voice can sound. */
+export const contactTriggers = ['gear', 'tick', 'turn', 'cross', 'distance', 'pulse'] as const
 export const bindingKinds = [
   'gear',
   'motor',
@@ -79,6 +84,11 @@ export const bindingSchema = z.strictObject({
   reference: z.number().min(0.001).max(1e7).optional(),
   material: z.enum(frictionMaterials).optional(),
   pressure: amount.optional(),
+  voice: z.enum(contactKinds).optional(),
+  /** 0 slack to 1 tight, or the driver values that are slack and tight. */
+  tension: z
+    .union([unit, z.tuple([z.number().min(-1e7).max(1e7), z.number().min(-1e7).max(1e7)])])
+    .optional(),
 })
 const clip = z.strictObject({
   assetId: id,
@@ -94,6 +104,7 @@ const fields = {
   foley: z.boolean(),
   ground: z.enum(['steel', 'gravel', 'grass']),
   gain,
+  send: gain,
   mute: z.boolean(),
   solo: z.boolean(),
   impact: amount,
@@ -112,8 +123,22 @@ function sparse<T extends Record<string, z.ZodType>>(shape: T) {
 export const sourcePatch = sparse(fields)
 const source = z.strictObject(fields).partial().extend({ targetId: id })
 const profile = voiceFields.extend({ id })
+/** Places with a natural tail. Without one, the mix keeps its short echoes. */
+export const spaces = ['cabinet', 'room', 'workshop', 'hall'] as const
+export type Space = (typeof spaces)[number]
 export const mixSchema = z
-  .strictObject({ gain, room: unit, spatial: unit, seed: z.int().min(0).max(0x7fffffff), mute: z.boolean() })
+  .strictObject({
+    gain,
+    room: unit,
+    spatial: unit,
+    seed: z.int().min(0).max(0x7fffffff),
+    mute: z.boolean(),
+    space: z.enum(spaces),
+    /** How much the microphone moves with the camera, from 0 to 1. */
+    perspective: unit,
+    /** Apparent camera distance in mm that keeps the level of a source. */
+    reference: z.number().min(1).max(1e7),
+  })
   .partial()
 export const MAX_SOURCES = 256,
   MAX_PROFILES = 64
@@ -151,4 +176,6 @@ export const MAX_STRIKES = 8192
 export const MAX_SUSTAINS = 8192
 export const MAX_CURVE_POINTS = 160000
 export const MAX_DRIVER_STEPS = 12_000_000
+/** Apparent distance in mm at which perspective changes nothing. */
+export const DEFAULT_REFERENCE = 600
 export const baseRate = 48000

@@ -1,4 +1,4 @@
-import { baseRate as R, MAX_VOICES, type Mix } from './schema'
+import { baseRate as R, DEFAULT_REFERENCE, MAX_VOICES, type Mix } from './schema'
 import { clamp, db } from './materials'
 import { lerp, type Score } from './events'
 import { sampleIndex, type MonoReader } from './sdt'
@@ -6,6 +6,7 @@ import type { Camera, Vec3 } from '../core/schema'
 import type { Stems, Segment } from './voices'
 import { cursor } from './curves'
 import { delivery, type Block, type Range } from './resample'
+import { spaceStage } from './space'
 
 export { MAX_VOICES } from './schema'
 export { generate, type Bank, type Stems } from './voices'
@@ -67,6 +68,26 @@ export function stereo(view: Camera, at: Vec3, space: number, closeRange?: numbe
   return [Math.sqrt(0.5 - 0.5 * pan) * gain, Math.sqrt(0.5 + 0.5 * pan) * gain]
 }
 
+/** Where the microphone is. A long lens far away sees, and should hear, the
+ * same close-up as a short lens near the part. */
+export interface Microphone {
+  amount: number
+  reference: number
+}
+const plain = Math.tan((18 * Math.PI) / 180)
+/** Level and side of the direct sound, and how much treble the air keeps. */
+export function perspective(view: Camera, at: Vec3, space: number, mic: Microphone, closeRange?: number) {
+  const [x, y, z] = view.position
+  const lens = view.projection === 'orthographic' ? 1 : Math.tan((view.fov * Math.PI) / 360) / plain
+  const away = Math.max(1, Math.hypot(at[0] - x, at[1] - y, at[2] - z) * lens) / mic.reference
+  const level = clamp(away ** -mic.amount, 0.06, 2.8)
+  // Pan as before, without the fixed distance curve of stereo().
+  const [l, r] = stereo(view, at, space, closeRange)
+  const norm = Math.hypot(l, r)
+  const treble = away > 1 ? clamp(away ** (-0.8 * mic.amount), 0.12, 1) : 1
+  return { l: l / norm, r: r / norm, level, treble }
+}
+
 const reflections = [
   [0.0063, 0.162],
   [0.0117, -0.14],
@@ -113,6 +134,7 @@ function roomStage(room: number) {
   }
 }
 
+type Wet = { left: Float32Array; right: Float32Array }
 function spatialVoice(
   score: Score,
   segment: Segment,
@@ -122,7 +144,9 @@ function spatialVoice(
   first: number,
   last: number,
   space: number,
-  view?: Camera,
+  view: Camera | undefined,
+  wet: Wet | undefined,
+  mic: Microphone | undefined,
 ) {
   const { offset, point, path } = segment
   const stationary = !path && (view || score.cameras.length === 1)
@@ -134,13 +158,26 @@ function spatialVoice(
       const { a, b, u } = position.seek(t)
       at = a === b ? a.point : lerp(a.point, b.point, u)
     }
-    return stereo(view ?? cameraAt(score.cameras, t), at, space, segment.closeRange)
+    const eye = view ?? cameraAt(score.cameras, t)
+    if (!mic) {
+      const [a, b] = stereo(eye, at, space, segment.closeRange)
+      return [a, b, a * send, b * send]
+    }
+    const p = perspective(eye, at, space, mic, segment.closeRange)
+    treble = p.treble
+    // The room hears the source itself, however far the microphone is.
+    return [p.l * p.level, p.r * p.level, p.l * send, p.r * send]
   }
-  let [l, r] = gains(0)
+  const send = wet ? db(score.instruments.get(segment.id)?.settings.send) : 0
+  let treble = 1,
+    soft = 0
+  let [l, r, wl, wr] = gains(0)
   let i = 0,
     until = 0,
     dl = 0,
-    dr = 0
+    dr = 0,
+    dwl = 0,
+    dwr = 0
   return (start: number, left: Float32Array, right: Float32Array, scratch: Float32Array) => {
     const stop = Math.min(length, start + left.length - offset)
     const begin = i
@@ -150,14 +187,27 @@ function spatialVoice(
       // request can end anywhere inside a ramp without moving its endpoints.
       if (i === until) {
         until = Math.min(length, i + 384)
-        const [a, b] = stationary ? [l, r] : gains(until)
-        dl = (a - l) / (until - i)
-        dr = (b - r) / (until - i)
+        const [a, b, c, d] = stationary ? [l, r, wl, wr] : gains(until)
+        const span = until - i
+        dl = (a - l) / span
+        dr = (b - r) / span
+        dwl = (c - wl) / span
+        dwr = (d - wr) / span
       }
       const end = Math.min(stop, until)
       for (; i < end; i++) {
-        const j = offset + i,
-          s = scratch[i - begin]
+        const j = offset + i
+        let s = scratch[i - begin]
+        if (wet) {
+          wet.left[j - start] += wl * s
+          wet.right[j - start] += wr * s
+          wl += dwl
+          wr += dwr
+        }
+        if (mic) {
+          soft += treble * (s - soft)
+          s = soft
+        }
         left[j - start] += l * s
         right[j - start] += r * s
         if (j >= first && j < last) {
@@ -188,7 +238,12 @@ export function* mixBlocks(
     throw Error('Choose an audio block from one sample through one second.')
   const n = sampleIndex(score.duration)
   const { first, last, add } = delivery(n, range ?? { rate: R, start: 0, duration: score.duration })
-  const room = roomStage(mix.room ?? 0.22)
+  const room = roomStage(mix.space ? 0 : (mix.room ?? 0.22))
+  const answer = mix.space && spaceStage(mix.space, mix.room ?? 0.22)
+  const wet = answer && { left: new Float32Array(blockSize), right: new Float32Array(blockSize) }
+  const mic = mix.perspective
+    ? { amount: mix.perspective, reference: mix.reference ?? DEFAULT_REFERENCE }
+    : undefined
   const gain = mix.mute ? 0 : db(mix.gain ?? -1.5)
   const levels = new Map<string, Float32Array>()
   const scratch = new Float32Array(blockSize)
@@ -241,10 +296,26 @@ export function* mixBlocks(
         envelope = new Float32Array(Math.ceil((last - first) / (R / meterRate)))
         levels.set(id, envelope)
       }
-      const play = spatialVoice(score, part, voice, length, envelope, first, last, mix.spatial ?? 0.95, view)
+      const play = spatialVoice(
+        score,
+        part,
+        voice,
+        length,
+        envelope,
+        first,
+        last,
+        mix.spatial ?? 0.95,
+        view,
+        wet,
+        mic,
+      )
       if (play(base, left, right, scratch)) playing.push(play)
     }
-    room(left, right)
+    if (answer && wet) {
+      answer(left, right, wet.left, wet.right)
+      wet.left.fill(0)
+      wet.right.fill(0)
+    } else room(left, right)
     for (let i = 0; i < left.length; i++) {
       const frame = base + i
       const k = gain * Math.min(1, frame / 50, (n - 1 - frame) / 480)

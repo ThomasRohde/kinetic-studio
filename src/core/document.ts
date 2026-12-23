@@ -153,7 +153,11 @@ function requiresV4(d: SceneDocument) {
         productionMaterial(n.material) ||
         (n.geometry?.kind === 'source' && (usesProfiles(n.geometry.source) || nodeRegions(n).length)),
     ) ||
-    d.sound?.sources.some((s) => s.bindings?.some((b) => String(b.kind) === 'friction'))
+    d.sound?.sources.some((s) => s.bindings?.some((b) => String(b.kind) === 'friction' || b.voice)) ||
+    d.sound?.sources.some((s) => s.send !== undefined) ||
+    d.sound?.mix?.space ||
+    d.sound?.mix?.perspective !== undefined ||
+    d.sound?.mix?.reference !== undefined
   )
 }
 

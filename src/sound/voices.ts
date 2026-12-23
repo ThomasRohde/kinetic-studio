@@ -5,6 +5,7 @@ import type { Vec3 } from '../core/schema'
 import { controls, type Curve } from './curves'
 import { Pickup, motor, sampleVoice, sampleIndex, type MonoReader } from './sdt'
 import { friction } from './friction'
+import { contact, contactLead, contactOf } from './contact'
 
 export type Bank = Map<string, Float32Array>
 export interface Segment {
@@ -66,6 +67,7 @@ export function generate(
       path?: Curve,
       closeRange?: number,
       hit?: Segment['hit'],
+      start = time,
     ) => {
       let dry: Float32Array | undefined
       const open = () => {
@@ -77,7 +79,7 @@ export function generate(
         return buffered(dry)
       }
       parts.push({
-        offset: sampleIndex(time),
+        offset: sampleIndex(start),
         id,
         point,
         path,
@@ -117,7 +119,19 @@ export function generate(
             hit.kind === 'hoof' || hit.kind === 'grassStep' ? 14000 : undefined,
             info(),
           )
-        else if (!clip || clip.layer)
+        else if ((!clip || clip.layer) && v.voice) {
+          // The slide comes first, so that the impact meets the tooth.
+          const lead = Math.min(contactLead(v.voice), time)
+          put(
+            id,
+            hit.point,
+            () => contact(contactOf(v, inst, seed, lead)),
+            undefined,
+            undefined,
+            info(),
+            time - lead,
+          )
+        } else if (!clip || clip.layer)
           put(
             id,
             hit.point,
@@ -157,5 +171,7 @@ export function generate(
         })
     }
   }
+  // The mixer starts voices in order of offset. A slide can move one ahead.
+  if (score.hits.some((h) => h.strikes.some((v) => v.voice))) parts.sort((a, b) => a.offset - b.offset)
   return { parts }
 }
